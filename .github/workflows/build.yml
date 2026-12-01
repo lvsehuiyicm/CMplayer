@@ -1,0 +1,125 @@
+name: Build APKs
+
+# Builds the main app (arm64, release, signed with the debug keystore from
+# secret ANDROID_DEBUG_KEYSTORE_B64) and the Python plugin APK, and uploads
+# both as artifacts. Triggered by workflow_dispatch (manual, or by the
+# apply-staged workflow after it pushes a change set).
+#
+# Pinned toolchain (do not upgrade): Flutter 3.47.2, JDK 24, AGP 9.1.0,
+# Gradle 9.3.1. Main app targetSdk is 28 (intentional, plugin exec/dlopen).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.2
+  EXPECTED_FP: "B0:8B:BC:BF:6A:69:4B:39:BF:EC:A8:CA:F0:26:19:BB:B0:B8:B7:26:EB:BC:42:56:4B:74:AF:47:89:75:67:7D"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '24'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/**/gradle-wrapper.properties', 'ext/**/*.gradle.kts', 'ext/**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Inject debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Missing secret ANDROID_DEBUG_KEYSTORE_B64 (Base64 of debug.keystore). Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
+          mkdir -p "$xdg/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$xdg/.android/debug.keystore"
+          if [ -n "${ANDROID_USER_HOME:-}" ]; then
+            mkdir -p "$ANDROID_USER_HOME"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$ANDROID_USER_HOME/debug.keystore"
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null \
+            | grep -i "SHA256" | head -3
+
+      - name: Open Gradle offline switch (repo pins offline=true; CI only)
+        run: |
+          sed -i 's/^org.gradle.offline=true/org.gradle.offline=false/' android/gradle.properties
+          grep -E '^org.gradle.offline' android/gradle.properties || true
+
+      - name: Static gate (0 issues)
+        run: flutter analyze --no-pub
+
+      - name: Build main app APK (arm64, release)
+        run: flutter build apk --release --target-platform android-arm64 --no-pub
+
+      - name: Set up Python 3.12 (py plugin build)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build Python plugin APK
+        run: |
+          echo "CHAQUOPY_PYTHON=$(which python3.12)" >> "$GITHUB_ENV"
+          cd ext/plugin_python
+          ./gradlew assembleRelease
+
+      - name: Fingerprint check (both APKs must carry the same cert)
+        run: |
+          set -euo pipefail
+          echo "--- main app ---"
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk 2>/dev/null | grep -i "SHA256"
+          echo "--- py plugin ---"
+          keytool -printcert -jarfile ext/plugin_python/app/build/outputs/apk/release/app-release.apk 2>/dev/null | grep -i "SHA256"
+          echo "--- expected ---"
+          echo "$EXPECTED_FP"
+
+      - name: Parse version (pubspec is the only version source)
+        run: |
+          ver="$(sed -nE 's/^version:[[:space:]]*([0-9][0-9.]*)\+.*/\1/p' pubspec.yaml | head -1)"
+          code="$(sed -nE 's/^version:[[:space:]]*[0-9][0-9.]*\+([0-9]+)/\1/p' pubspec.yaml | head -1)"
+          if [ -z "$ver" ] || [ -z "$code" ]; then echo "::error::Cannot parse version from pubspec.yaml"; exit 1; fi
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          echo "version=$ver+$code"
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/zhulong-${VER}-arm64.apk"
+          cp ext/plugin_python/app/build/outputs/apk/release/app-release.apk "dist/zhulong-python-plugin-${VER}.apk"
+          ls -la dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhulong-apks
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

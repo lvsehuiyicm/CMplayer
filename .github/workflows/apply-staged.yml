@@ -1,0 +1,111 @@
+name: Apply staged changes
+
+# Applies a pre-staged change set (a tarball produced by Muse) to the
+# master branch, commits it, and triggers the "Build APKs" workflow.
+# The tarball is produced by Muse and hosted on a short-lived Muse
+# storage link; its sha256 is verified before use.
+#
+# Inputs (workflow_dispatch):
+#   tarball_url    - https URL of the staged-changes tarball
+#   tarball_sha256 - sha256 of the tarball (verified before extraction)
+#   commit_message - commit message for the applied changes
+#
+# The tarball must contain a top-level run*/ directory mirroring the repo
+# layout (lib/, android/, ext/, pubspec.yaml, ...). Files to DELETE must be
+# listed one per line in run*/deletions.txt (this workflow runs git rm on
+# them). run*/NOTES.md is ignored (documentation only).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tarball_url:
+        description: 'URL of the staged-changes tarball'
+        required: true
+        type: string
+      tarball_sha256:
+        description: 'sha256 of the tarball'
+        required: true
+        type: string
+      commit_message:
+        description: 'Commit message'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Download and verify staged tarball
+        env:
+          TARBALL_URL: ${{ inputs.tarball_url }}
+          TARBALL_SHA256: ${{ inputs.tarball_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/staged
+          curl -fsSL -o /tmp/staged/changes.tar.gz "$TARBALL_URL"
+          echo "$TARBALL_SHA256  /tmp/staged/changes.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/staged/changes.tar.gz -C /tmp/staged
+          echo "--- staged top level ---"
+          ls /tmp/staged
+          echo "--- staged tree (first 40) ---"
+          find /tmp/staged -maxdepth 3 | head -40
+
+      - name: Apply staged files
+        run: |
+          set -euo pipefail
+          STAGED=$(find /tmp/staged -maxdepth 1 -type d -name 'run*' | head -n 1)
+          echo "STAGED=$STAGED"
+          test -d "$STAGED"
+          rsync -a --exclude 'NOTES.md' --exclude 'deletions.txt' \
+            --exclude '.github/workflows/' --exclude '.git' \
+            "$STAGED/" ./
+          if [ -f "$STAGED/deletions.txt" ]; then
+            echo "--- deleting listed files ---"
+            while IFS= read -r path; do
+              [ -n "$path" ] && git rm --ignore-unmatch "$path"
+            done < "$STAGED/deletions.txt"
+          fi
+          echo "--- applied; git status ---"
+          git status --short | head -80
+
+      - name: Verify before commit
+        run: |
+          set -euo pipefail
+          echo "--- diff check ---"
+          git diff --check
+          echo "--- staged stat ---"
+          git add -A
+          git status --short | head -100
+          git diff --cached --stat
+
+      - name: Commit and push
+        env:
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        run: |
+          set -euo pipefail
+          git config user.name "lvsehuiyicm"
+          git config user.email "20523906@qq.com"
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin master
+          echo "--- new HEAD ---"
+          git log -1 --format="%H %s"
+          echo "NEW_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Trigger build workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/lvsehuiyicm/OpenDsPlayer/actions/workflows/build.yml/dispatches" -f ref=master
+          echo "Build workflow dispatched for commit $NEW_SHA"
