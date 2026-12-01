@@ -32,18 +32,40 @@ class QjsSourceStore {
     try {
       final dir = await localDir();
       if (!dir.existsSync()) return [];
-      return dir
-          .listSync()
-          .whereType<File>()
-          .where((f) =>
-              f.path.toLowerCase().endsWith('.js') &&
-              !f.uri.pathSegments.last.startsWith('_lib.'))
-          .map(siteFromLocalFile)
-          .toList();
+      return _scanDir(dir);
     } catch (_) {
       return [];
     }
   }
+
+  /// 多目录扫描（文件夹导入的同步入口）：内置目录 + 导入文件夹列表；
+  /// 各目录只扫顶层（与单目录行为一致）；同 stem 撞 key 时后扫的覆盖；
+  /// 不存在的目录跳过。
+  static List<T4Site> scanLocalSitesIn(List<String> dirPaths) {
+    final merged = <String, T4Site>{};
+    for (final dirPath in dirPaths) {
+      try {
+        final dir = Directory(dirPath);
+        if (!dir.existsSync()) continue;
+        for (final site in _scanDir(dir)) {
+          merged[site.key] = site; // 后扫覆盖先扫
+        }
+      } catch (_) {
+        // 单目录失败跳过，不拖垮整批
+      }
+    }
+    return merged.values.toList();
+  }
+
+  /// 单目录顶层扫描（.js 文件，`_lib.` 前缀依赖库不成源）。
+  static List<T4Site> _scanDir(Directory dir) => dir
+      .listSync()
+      .whereType<File>()
+      .where((f) =>
+          f.path.toLowerCase().endsWith('.js') &&
+          !f.uri.pathSegments.last.startsWith('_lib.'))
+      .map(siteFromLocalFile)
+      .toList();
 
   /// 把本地源文件包装成 qjs-local 站点条目。
   /// api = 文件绝对路径（worker 原样读取，相对依赖走同目录）。

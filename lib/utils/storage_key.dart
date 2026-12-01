@@ -318,6 +318,10 @@ abstract final class SettingBoxKey {
   /// 插件中心插件卡置顶集合（JSON 字符串数组：descriptor marketId /
   /// binary 实体名 / 桌面槽位 `runtime:<id>`，2026-10-13）
   static const String pinnedPlugins = 'pinnedPlugins';
+  /// 用户导入的源文件夹列表（JSON 字符串数组：绝对路径有序表；
+  /// 文件夹导入时持久化，本地源同步除内置目录外一并扫描，
+  /// 直接读原文件夹不复制）
+  static const String importedSourceFolders = 'importedSourceFolders';
   static const String defaultSpeed = 'defaultSpeed';
   static const String rememberSpeed = 'rememberSpeed';
   // 双内核

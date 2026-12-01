@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:collection/collection.dart';
 
 import 'package:ds_player/utils/storage_key.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/url_normalize.dart';
 import 'package:get/get.dart';
 
@@ -348,7 +349,17 @@ class SiteController extends GetxController {
       final scanRoot = await QjsSourceStore.localDir().catchError(
         (_) => Directory('dsplayer_local_unavailable'),
       );
-      final scanned = await QjsSourceStore.scanLocalSites();
+      // 导入文件夹被删/移走时扫描跳过并记一条（不阻塞同步）
+      for (final folder in Pref.importedSourceFolders) {
+        if (!Directory(folder).existsSync()) {
+          debugPrint('[qjs_local] imported folder missing, skipped: $folder');
+        }
+      }
+      // 内置目录 + 导入文件夹列表一起扫（直接读原文件夹，不复制）
+      final scanned = QjsSourceStore.scanLocalSitesIn([
+        scanRoot.path,
+        ...Pref.importedSourceFolders,
+      ]);
       pruneMissingLocalSites(
         isLocalOf: (s) => QjsSourceStore.isLocalKey(s.key),
         isKeyOf: QjsSourceStore.isLocalKey,
@@ -597,10 +608,20 @@ class SiteController extends GetxController {
       if (!granted) return;
       // 授权通过即建目录：用户马上可以把 py 文件放进 sdcard
       PySourceStore.ensureLocalDir();
+      // 导入文件夹被删/移走时扫描跳过并记一条（不阻塞同步）
+      for (final folder in Pref.importedSourceFolders) {
+        if (!Directory(folder).existsSync()) {
+          debugPrint('[py_local] imported folder missing, skipped: $folder');
+        }
+      }
       // 扫描 + 读取 + sha256 + 文件头解析全在后台 isolate：73 个源约 3MB，
       // 主 isolate 逐文件 readAsBytesSync+sha256 是打开管理页卡顿的主源
+      // 内置目录 + 导入文件夹列表一起扫（直接读原文件夹，不复制）
       final t0 = sw.elapsedMilliseconds;
-      final scanned = await PySourceStore.scanLocalSourcesParsed();
+      final scanned = await PySourceStore.scanLocalSourcesParsedIn([
+        PySourceStore.localDirPath,
+        ...Pref.importedSourceFolders,
+      ]);
       scanMs = sw.elapsedMilliseconds - t0;
       debugPrint('[py_local] scanned ${scanned.length} in ${scanMs}ms');
       // key 规则 = local_py_<文件名去源后缀>（siteFromLocalFile 同款）

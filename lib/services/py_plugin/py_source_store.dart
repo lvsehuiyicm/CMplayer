@@ -277,12 +277,25 @@ abstract final class PySourceStore {
 
   /// 扫描 + 逐文件读取 + sha256 + 文件头解析，全部在后台 isolate 完成
   ///（UI 线程零磁盘 IO）。返回纯数据，状态写入/Hive 落库留在主 isolate。
-  static Future<List<PyScannedSource>> scanLocalSourcesParsed() {
-    // 路径必须在主 isolate 求值后按 String 捕获：appSupportDirPath 是
-    // late final，子 isolate 里是另一份未初始化变量（Windows 会抛
-    // LateInitializationError）
-    final dirPath = localDirPath;
-    return Isolate.run(() => _scanLocalSourcesParsed(dirPath));
+  static Future<List<PyScannedSource>> scanLocalSourcesParsed() =>
+      scanLocalSourcesParsedIn([localDirPath]);
+
+  /// 多目录扫描 + 解析（文件夹导入的同步入口）：内置目录 + 导入文件夹列表。
+  /// 各目录在独立后台 isolate 扫描；同 stem 跨目录撞 key 时后扫的目录
+  /// 覆盖（列表越靠后优先级越高）；不存在的目录跳过。
+  /// 目录路径必须是主 isolate 求值后的 String：子 isolate 里
+  /// appSupportDirPath 等 late final 是另一份未初始化变量。
+  static Future<List<PyScannedSource>> scanLocalSourcesParsedIn(
+      List<String> dirPaths) async {
+    final merged = <String, PyScannedSource>{};
+    for (final dirPath in dirPaths) {
+      if (!Directory(dirPath).existsSync()) continue;
+      final scanned = await Isolate.run(() => _scanLocalSourcesParsed(dirPath));
+      for (final s in scanned) {
+        merged[s.stem] = s; // 后扫覆盖先扫
+      }
+    }
+    return merged.values.toList();
   }
 
   /// 把 sdcard 上的文件包装成 py-local 站点条目（默认元数据，三开关全关，§6.3）

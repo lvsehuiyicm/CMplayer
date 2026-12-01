@@ -1,13 +1,16 @@
-import 'dart:io' show File;
+import 'dart:io' show Directory, File;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/utils/platform_utils.dart';
+import 'package:ds_player/utils/recursive_list.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -269,6 +272,96 @@ class _PySourcesPageState extends State<PySourcesPage>
       await SiteController.to.syncPyLocalSources(force: true);
       SmartDialog.showToast(
         '已导入 ${result.imported} 个${result.errors.isEmpty ? '' : '，失败 ${result.errors.length} 个'}',
+      );
+      if (!mounted) return;
+      setState(() {});
+    } catch (e) {
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('导入失败：$e');
+    }
+  }
+
+  /// 导入文件夹：选一个文件夹，里面的 .py/.js 一次全导成源。
+  /// 直接读原文件夹，不复制文件——文件夹路径持久化进导入列表，
+  /// 以后同步时一并扫描，文件夹内新增/删除/修改自动跟进。
+  /// py 递归 2 层、js 只扫顶层（与各路扫描一致）；同名撞 key 时
+  /// 后扫的覆盖（导入列表越靠后优先级越高），撞输的计入失败。
+  Future<void> _importFolder() async {
+    try {
+      final folderPath = await PathPicker.pickDirectory();
+      if (folderPath == null) return; // 用户取消或解析失败（PathPicker 已 toast）
+      final dir = Directory(folderPath);
+      if (!dir.existsSync()) {
+        SmartDialog.showToast('文件夹不存在或无法访问');
+        return;
+      }
+      SmartDialog.showLoading(msg: '正在导入文件夹…');
+      // 枚举候选（复用扫描逻辑，不复制文件）
+      final pyScanned =
+          await PySourceStore.scanLocalSourcesParsedIn([folderPath]);
+      final jsScanned = QjsSourceStore.scanLocalSitesIn([folderPath]);
+      // 跳过计数：walk 一次（比扫描多探几层，把超深文件也计入跳过），
+      // 排除已是候选的文件
+      final pyPaths = pyScanned.map((s) => s.path).toSet();
+      final jsPaths = jsScanned.map((s) => s.api).toSet();
+      final dirDepth =
+          dir.uri.pathSegments.where((s) => s.isNotEmpty).length;
+      var skipped = 0;
+      for (final f in listFilesDeep(dir, maxDepth: 10)) {
+        if (pyPaths.contains(f.path)) continue;
+        final depth =
+            f.uri.pathSegments.where((s) => s.isNotEmpty).length;
+        if (depth == dirDepth + 1 && jsPaths.contains(f.path)) continue;
+        skipped++;
+      }
+      // 持久化文件夹（去重）：以后同步时一并扫描
+      final folders = Pref.importedSourceFolders;
+      if (!folders.contains(folderPath)) {
+        Pref.importedSourceFolders = [...folders, folderPath];
+      }
+      // 同步（强制重扫，绕过 15s 去重窗口）
+      final beforeKeys = SiteController.to.sites.map((s) => s.key).toSet();
+      await SiteController.to.syncPyLocalSources(force: true);
+      await SiteController.to.syncQjsLocalSources();
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      // 报数：新增 / 失败（撞 key 被覆盖、回收站、解析失败）/ 跳过
+      final afterSites = SiteController.to.sites;
+      final afterKeys = afterSites.map((s) => s.key).toSet();
+      var newPy = 0, newJs = 0;
+      final failed = <String>[];
+      for (final s in pyScanned) {
+        final key = '${PySourceStore.localKeyPrefix}${s.stem}';
+        if (!afterKeys.contains(key)) {
+          failed.add(s.stem);
+          continue;
+        }
+        if (!beforeKeys.contains(key)) {
+          newPy++;
+          continue;
+        }
+        // 已存在：撞 key 且解析路径不是本文件 = 被别处同名文件覆盖
+        if (PySourceStore.localSourcePath(key) != s.path) {
+          failed.add(s.stem);
+        }
+      }
+      for (final s in jsScanned) {
+        final stem = s.key.substring(QjsSourceStore.localKeyPrefix.length);
+        if (!afterKeys.contains(s.key)) {
+          failed.add(stem);
+          continue;
+        }
+        if (!beforeKeys.contains(s.key)) {
+          newJs++;
+          continue;
+        }
+        final existing = afterSites.firstWhereOrNull((e) => e.key == s.key);
+        if (existing != null && existing.api != s.api) {
+          failed.add(stem);
+        }
+      }
+      SmartDialog.showToast(
+        '已导入 $newPy 个 py、$newJs 个 js，失败 ${failed.length} 个，跳过 $skipped 个'
+        '${failed.isEmpty ? '' : '（${failed.take(2).join('、')}…）'}',
       );
       if (!mounted) return;
       setState(() {});
@@ -574,6 +667,16 @@ class _PySourcesPageState extends State<PySourcesPage>
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.file_upload_outlined, size: 20),
                 onPressed: _busy ? null : _importLocal,
+              ),
+              IconButton(
+                tooltip: '导入文件夹（直接读原文件夹，.py/.js 一次全导）',
+                icon: _busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.folder_open, size: 20),
+                onPressed: _busy ? null : _importFolder,
               ),
               IconButton(
                 tooltip: '多选操作',

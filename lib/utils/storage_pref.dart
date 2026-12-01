@@ -846,6 +846,21 @@ abstract final class Pref {
   static set pinnedPlugins(List<String> v) => _setting.put(
       SettingBoxKey.pinnedPlugins, v.isEmpty ? '' : jsonEncode(v));
 
+  /// 用户导入的源文件夹列表（绝对路径有序表；文件夹导入时持久化，
+  /// 本地源同步时除内置目录外一并扫描；文件夹被删/移走时扫描跳过）
+  static List<String> get importedSourceFolders {
+    final raw = _setting.get(SettingBoxKey.importedSourceFolders);
+    if (raw is String && raw.isNotEmpty) {
+      final list = JsonUtils.parseStrict(raw);
+      if (list is List) return list.cast<String>().toList();
+    }
+    return [];
+  }
+
+  static set importedSourceFolders(List<String> v) => _setting.put(
+      SettingBoxKey.importedSourceFolders,
+      v.isEmpty ? '' : JsonUtils.encode(v));
+
   /// 小说/漫画详情页自动全屏阅读（默认开，2026-10-13：书架直点的丝滑
   /// 全屏体验推广到所有详情入口；关闭 = 进详情先看选集手动点章）
   static bool get readerAutoFullscreen =>
