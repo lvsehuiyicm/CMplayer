@@ -11,6 +11,7 @@
       "version": "1.2.2",
       "type": "apk",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-python-plugin-1.0.2.apk",
+      "md5": "d26571b8b27c5c317aeb28bb744ed765",
       "tags": [
         "引擎"
       ],
@@ -30,6 +31,7 @@
       "version": "1.0.2",
       "type": "import",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-mpv-plugin-1.0.2.apk",
+      "md5": "675735e607ac4237eba89700d78aaf94",
       "tags": [
         "内核"
       ],
@@ -50,6 +52,7 @@
       "version": "1.0.2",
       "type": "apk",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ijk-plugin-1.0.2.apk",
+      "md5": "ec2a46f58ccfa4451da4bab4766e1e09",
       "tags": [
         "内核"
       ],
@@ -66,6 +69,7 @@
       "version": "1.0.5",
       "type": "import",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-qjs-plugin-1.0.2.apk",
+      "md5": "c18d5e754217f4b9d6adf25834cc2d8c",
       "tags": [
         "引擎"
       ],
@@ -85,6 +89,7 @@
       "version": "1.0.2",
       "type": "apk",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ffmpeg-plugin-1.0.2.apk",
+      "md5": "1dc4fe697ea07b17b6ffb869c1dab131",
       "tags": [
         "解码"
       ],
@@ -101,6 +106,7 @@
       "version": "1.1.0",
       "type": "import",
       "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-agent-plugin-1.0.2.apk",
+      "md5": "588b7523b87c8ea0923db45acc0a8921",
       "tags": [
         "界面",
         "AI"
