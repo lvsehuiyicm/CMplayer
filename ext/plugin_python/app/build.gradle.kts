@@ -72,8 +72,8 @@ chaquopy {
     defaultConfig {
         version = "3.12"
         // Windows 构建机钉 Python 3.12（17.0.0 硬性要求主次版本一致；本机已验证 3.12.3）
-        // CI (Linux) 用 CHAQUOPY_PYTHON 环境变量；本地 Windows 构建机沿用原来的路径.
-        buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "D:/Program Files/Python312/python.exe")
+        // 用 CHAQUOPY_PYTHON 环境变量；没设置时用 PATH 里的 python3.12.
+        buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "python3.12")
         pip {
             // 国内镜像加速纯 Python 包（清华源实测包下载 403，换阿里源）；
             // lxml/pycryptodome 的 Android wheel 只在 chaquo 官方仓库
