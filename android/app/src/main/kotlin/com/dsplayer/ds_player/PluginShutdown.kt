@@ -1,7 +1,6 @@
 package com.dsplayer.ds_player
 
 import android.app.Activity
-import android.content.Intent
 import java.io.File
 
 /**
@@ -15,7 +14,6 @@ import java.io.File
  *    目录全扫（不点名服务类型），cmdline 含本宿主包名才杀——宿主 spawn
  *    的二进制/脚本路径必含包名段，他进程 cmdline 不会含，防 pid 复用
  *    误杀同时天然全量
- * 3. 宿主内常驻组件（音乐 AudioService）
  *
  * 无进程形态的插件（mpv/qjs/ffmpeg/ijk 纯 so 载体、agent 资源壳、bundle
  * 安装器）随宿主进程消灭，无需注册。运行期优雅停止走 Dart 侧
@@ -46,13 +44,5 @@ object PluginShutdown {
         } catch (_: Exception) {
         }
 
-        // 3. 宿主内常驻组件：音乐前台服务（Dart 退出清算已 stopAndClear，
-        //    此处防 engine 销毁竞态漏网——2026-09-13 实锤）
-        try {
-            act.stopService(
-                Intent(act, com.ryanheise.audioservice.AudioService::class.java)
-            )
-        } catch (_: Exception) {
-        }
     }
 }
