@@ -1,8 +1,8 @@
 name: Build APKs
 
 # Builds the main app (arm64, release, signed with the debug keystore from
-# secret ANDROID_DEBUG_KEYSTORE_B64) and all six plugin APKs (py, ijk, mpv,
-# qjs, ffmpeg, agent), and uploads all seven as artifacts. Triggered by
+# secret ANDROID_DEBUG_KEYSTORE_B64) and all five plugin APKs (py, ijk, mpv,
+# qjs, ffmpeg), and uploads all six as artifacts. Triggered by
 # workflow_dispatch (manual, or by the apply-staged workflow after it pushes
 # a change set).
 #
@@ -128,13 +128,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Build plugin APKs (ijk, mpv, qjs, ffmpeg, agent)
+      - name: Build plugin APKs (ijk, mpv, qjs, ffmpeg)
         run: |
           # The five convention plugins (dsplayer.plugin-convention) build
           # with their own gradlew; no Python/Chaquopy needed. Signing comes
           # from the convention (debug keystore injected above, USERPROFILE
           # falls back to user.home on Linux). gradlew ships without +x.
-          for p in ijk mpv qjs ffmpeg agent; do
+          for p in ijk mpv qjs ffmpeg; do
             echo "--- plugin_$p ---"
             cd "ext/plugin_$p"
             chmod +x gradlew
@@ -142,7 +142,7 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           done
 
-      - name: Fingerprint check (7 APKs must carry the same cert)
+      - name: Fingerprint check (6 APKs must carry the same cert)
         run: |
           set -euo pipefail
           # keytool -printcert -jarfile only reads v1 (JAR) signatures, but
@@ -165,7 +165,7 @@ jobs:
             test "$fp" = "$EXPECTED_FP_NORM" || { echo "$label fingerprint mismatch"; exit 1; }
           }
           check_apk "main" "build/app/outputs/flutter-apk/app-release.apk"
-          for p in python ijk mpv qjs ffmpeg agent; do
+          for p in python ijk mpv qjs ffmpeg; do
             check_apk "plugin_$p" "ext/plugin_$p/app/build/outputs/apk/release/app-release.apk"
           done
 
@@ -188,7 +188,6 @@ jobs:
           cp ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk "dist/zhulong-mpv-plugin-${VER}.apk"
           cp ext/plugin_qjs/app/build/outputs/apk/release/app-release.apk "dist/zhulong-qjs-plugin-${VER}.apk"
           cp ext/plugin_ffmpeg/app/build/outputs/apk/release/app-release.apk "dist/zhulong-ffmpeg-plugin-${VER}.apk"
-          cp ext/plugin_agent/app/build/outputs/apk/release/app-release.apk "dist/zhulong-agent-plugin-${VER}.apk"
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
