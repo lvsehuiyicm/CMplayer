@@ -119,6 +119,9 @@ jobs:
         run: |
           echo "CHAQUOPY_PYTHON=$(which python3.12)" >> "$GITHUB_ENV"
           cd ext/plugin_python
+          # gradlew ships without the +x bit in the repo checkout; make it
+          # executable (Build #4 failed here: Permission denied, exit 126).
+          chmod +x gradlew
           ./gradlew assembleRelease
 
       - name: Fingerprint check (both APKs must carry the same cert)
