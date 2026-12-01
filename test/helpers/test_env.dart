@@ -29,7 +29,7 @@ Future<void> initTestEnv() async {
 /// createTemp + GStorage.init 的等价替代，AGILE-FOUNDATION-PLAN T3）。
 /// L1 备份 JSON 同步清理：box 空 + 备份在 = SiteController 等启动链的
 /// 还原触发条件，不清则上一用例数据经备份「复活」进下一用例。
-/// 合法名 = GStorage 的 10 个静态 box 字段名。
+/// 合法名 = GStorage 的 7 个静态 box 字段名。
 Future<void> resetBoxes(List<String> names) async {
   final all = {
     'setting': GStorage.setting,
@@ -39,9 +39,6 @@ Future<void> resetBoxes(List<String> names) async {
     'site': GStorage.site,
     'history': GStorage.history,
     'favorite': GStorage.favorite,
-    'novelShelf': GStorage.novelShelf,
-    'musicFav': GStorage.musicFav,
-    'musicLocal': GStorage.musicLocal,
   };
   await Future.wait([for (final n in names) all[n]!.clear()]);
   // L1 备份同步作废（discard = 删文件 + 置位令排队快照跳过）：box 空 +
