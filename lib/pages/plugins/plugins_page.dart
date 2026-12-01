@@ -561,6 +561,10 @@ class _PluginsPageState extends State<PluginsPage>
               '使用，不支持从插件导入',
             );
             return;
+          case PluginImportKind.agentUi:
+            // agent-ui 资源包：Stage 5a 已随 agent 插件移除，不再支持导入
+            SmartDialog.showToast('agent-ui 插件已移除，不再支持导入');
+            return;
           case PluginImportKind.binary:
             break; // 组件包走下方安装链（同名覆盖确认 + 运行中停服务）
           case PluginImportKind.soPack:
