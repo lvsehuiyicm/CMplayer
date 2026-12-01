@@ -130,12 +130,23 @@ jobs:
       - name: Fingerprint check (both APKs must carry the same cert)
         run: |
           set -euo pipefail
+          # keytool -printcert -jarfile only reads v1 (JAR) signatures, but
+          # AGP 9 signs APKs with v2/v3 only, so it prints nothing and grep
+          # exits 1 (Build #6 failed here). apksigner reads all schemes.
+          APKSIGNER=$(ls -d "${ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          test -x "$APKSIGNER" || { echo "apksigner not found under $ANDROID_SDK_ROOT/build-tools"; exit 1; }
           echo "--- main app ---"
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk 2>/dev/null | grep -i "SHA256"
+          ls -l build/app/outputs/flutter-apk/app-release.apk
+          MAIN_FP=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256 digest" | awk '{print $NF}' | tr 'a-z' 'A-Z')
+          echo "main: $MAIN_FP"
           echo "--- py plugin ---"
-          keytool -printcert -jarfile ext/plugin_python/app/build/outputs/apk/release/app-release.apk 2>/dev/null | grep -i "SHA256"
+          ls -l ext/plugin_python/app/build/outputs/apk/release/app-release.apk
+          PLUGIN_FP=$("$APKSIGNER" verify --print-certs ext/plugin_python/app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256 digest" | awk '{print $NF}' | tr 'a-z' 'A-Z')
+          echo "plugin: $PLUGIN_FP"
           echo "--- expected ---"
           echo "$EXPECTED_FP"
+          test "$MAIN_FP" = "$EXPECTED_FP" || { echo "main APK fingerprint mismatch"; exit 1; }
+          test "$PLUGIN_FP" = "$EXPECTED_FP" || { echo "plugin APK fingerprint mismatch"; exit 1; }
 
       - name: Parse version (pubspec is the only version source)
         run: |
