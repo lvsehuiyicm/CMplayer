@@ -4,7 +4,6 @@ import 'package:ds_player/pages/child_lock/child_lock_controller.dart';
 import 'package:ds_player/pages/child_lock/widgets/seven_segment_lock.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/log/log_settings.dart';
-import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -303,10 +302,6 @@ class _ChildLockPageState extends State<ChildLockPage> {
   }
 
   Future<void> _exitApp() async {
-    // 音乐组件随主体销毁（前台服务拉住进程不退，直接 pop 实锤音乐继续播）
-    if (Get.isRegistered<MusicController>()) {
-      await MusicController.to.stopAndClear();
-    }
     if (Platform.isAndroid) {
       SystemNavigator.pop();
     } else {

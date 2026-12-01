@@ -42,11 +42,7 @@ class HomeController extends PagedController<T4Vod>
   String get sourceMode =>
       ProCatalog.homeSourceModeEffective(Pref.homeSourceMode);
 
-  /// 浏览器模式：首页不拉任何影视源，内容区让位内置 WebView
-  bool get isBrowserMode => sourceMode == ProCatalog.homeSourceModeBrowser;
-
   T4Client? _clientOf() {
-    if (isBrowserMode) return null;
     // 首页用独立配置的首页源（设置-源管理），点播换源不影响首页
     final site = SiteController.to.homeSite;
     if (site == null) return null;
@@ -61,8 +57,6 @@ class HomeController extends PagedController<T4Vod>
 
   @override
   String? precheck() {
-    // 浏览器模式不拉源（2026-10-20）：未授权时首页恒为此模式
-    if (isBrowserMode) return '浏览器首页（不带规则源）';
     return SiteController.to.homeSite == null
         ? '请先在「我的 → 源管理」配置接口'
         : null;
@@ -74,17 +68,7 @@ class HomeController extends PagedController<T4Vod>
     // 未指定首页源（跟随模式）时，点播换源联动刷新；指定了首页源则只听首页源。
     // 换源 = 新语境：旧源分类/筛选无意义，清列表出骨架防「新源名+旧源卡片」
     // （ever 监听统一走 HomeSiteFeed，AUDIT §N2）
-    if (isBrowserMode) return; // 浏览器态不建换源监听（见 loadFirst）
     HomeSiteFeed.instance.listen(_onHomeSiteChanged);
-  }
-
-  /// 浏览器模式下首屏加载空转（2026-10-20）。
-  /// 基类 onInit 会调本方法拉源；浏览器态没有影视源，若照常跑会白发起
-  /// 一轮请求并落空态（用户明确反对「不可用的功能还在后台跑」）。
-  @override
-  Future<void> loadFirst() async {
-    if (isBrowserMode) return;
-    await super.loadFirst();
   }
 
   Future<void> _onHomeSiteChanged() async {

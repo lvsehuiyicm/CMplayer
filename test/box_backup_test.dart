@@ -1,4 +1,4 @@
-// 六箱 L1 防损通用层检查（lib/utils/box_backup.dart，G2）。
+// 四箱 L1 防损通用层检查（lib/utils/box_backup.dart，G2）。
 // 场景 = hive_ce 静默清空（强杀撞写盘）后整箱还原；范式照 history_backup_test。
 // 覆盖：拍/空箱不拍/discard 闭环/节流/saveNow 绕节流/snapshotEmpty 特例/
 // extra 附带键/rescue 子目录不干扰开箱。
@@ -52,20 +52,20 @@ void main() {
   });
 
   test('空箱不拍（默认）：空箱 save 不落文件，旧备份保留', () async {
-    final bak = BoxBackup('musicFav');
+    final bak = BoxBackup('history');
     // 先造一份有效备份
-    GStorage.musicFav.put('t1', {'title': 'X'});
+    GStorage.history.put('t1', {'title': 'X'});
     bak.saveNow();
     await bak.flush();
-    final f = File('${temp.path}/musicFav_backup.json');
+    final f = File('${temp.path}/history_backup.json');
     expect(f.existsSync(), isTrue);
 
     // 清空后再拍：空箱不落盘，备份文件保留旧内容（供损坏恢复）
-    await GStorage.musicFav.clear();
+    await GStorage.history.clear();
     bak.saveNow();
     await bak.flush();
     expect(f.existsSync(), isTrue);
-    await GStorage.musicFav.clear();
+    await GStorage.history.clear();
     expect(bak.restoreIfNeeded(), 1, reason: '空箱拍被跳过，旧备份仍可还原');
   });
 
@@ -106,17 +106,17 @@ void main() {
 
   test('extra 附带键随 payload 顶层持久化（SiteBackup customLiveUrl 同款）', () async {
     final bak = BoxBackup(
-      'novelShelf',
+      'localCache',
       extra: () => {'customLiveUrl': 'http://live.example/x.m3u'},
     );
-    GStorage.novelShelf.put('bk1', {'title': '书'});
+    GStorage.localCache.put('bk1', {'title': '书'});
     bak.saveNow();
     await bak.flush();
     final raw = bak.loadRaw();
     expect(raw, isNotNull);
     expect(raw!['customLiveUrl'], 'http://live.example/x.m3u');
     expect((raw['entries'] as Map)['bk1'], isNotNull);
-    await GStorage.novelShelf.clear();
+    await GStorage.localCache.clear();
   });
 
   test('rescue 子目录存在不干扰开箱（G1 rescue 残留兼容）', () async {

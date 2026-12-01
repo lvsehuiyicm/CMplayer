@@ -98,7 +98,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       'theme.preset_daozhang': _showPresetPicker,
       'nav.home_tab': () => _setHomeTab(!Pref.showHomeTab),
       'nav.search_tab': () => _setSearchTab(!Pref.showSearchTab),
-      'nav.shelf_tab': () => _setShelfTab(!Pref.showShelfTab),
       'nav.agent_tab': () => _setAgentTab(!Pref.showAgentTab),
       'nav.lab_tab': () => _setLabTab(!Pref.showLabTab),
       'nav.vod_tab': () => _setVodTab(!Pref.showVodTab),
@@ -627,16 +626,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
           ),
           // 底部导航常驻书架（2026-09-24 用户需求）：竖屏底栏与横屏 Rail
           // 的书架入口均随开关显隐
-          SwitchListTile(
-            dense: true,
-            title: const Text('底部导航常驻书架', style: TextStyle(fontSize: 13)),
-            subtitle: const Text(
-              '关闭时隐藏书架按钮（横屏侧栏同步隐藏）',
-              style: TextStyle(fontSize: 11),
-            ),
-            value: Pref.showShelfTab,
-            onChanged: _setShelfTab,
-          ),
         ],
         // 底部导航常驻 AI 助手（2026-09-25 用户需求，默认开）：
         // AGENT-TAB-DESIGN §三——对话式遥控主入口；未装 Agent UI 插件时
@@ -815,15 +804,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
     GStorage.setting.put('showSearchTab', v);
     if (Get.isRegistered<ShellController>()) {
       ShellController.to.showSearchTab.value = v;
-    }
-    setState(() {});
-  }
-
-  /// 底部导航常驻书架开关（竖屏底栏 + 横屏 Rail 同步显隐）
-  void _setShelfTab(bool v) {
-    GStorage.setting.put('showShelfTab', v);
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.showShelfTab.value = v;
     }
     setState(() {});
   }

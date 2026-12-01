@@ -7,9 +7,6 @@ library;
 import 'package:ds_player/pages/detail/detail_controller.dart';
 import 'package:ds_player/pages/live/live_page.dart';
 import 'package:ds_player/services/history_service.dart';
-import 'package:ds_player/services/music/music_controller.dart';
-import 'package:ds_player/services/music/music_favorite_service.dart';
-import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
 import 'package:get/get.dart';
 
@@ -249,123 +246,6 @@ final List<McpToolDef> mediaTools = [
               'title': p.title,
               'range': p.rangeText,
               'isNow': p.isNow,
-            }
-        ],
-      };
-    }),
-  ),
-  McpToolDef(
-    name: 'music_status',
-    title: '音乐播放状态',
-    desc: '音乐播放器状态：当前曲目/队列/播放态/进度/循环与随机/挂件形态',
-    inputSchema: mcpSchema(const {
-      'queueLimit': {'type': 'number', 'description': '队列最多返回条数（默认 50）'},
-    }),
-    execute: (args, {onProgress}) => mcpJson(() async {
-      if (!Get.isRegistered<MusicController>()) {
-        return {'active': false, 'reason': '音乐服务未注册'};
-      }
-      final c = Get.find<MusicController>();
-      final limit = (int.tryParse('${args['queueLimit']}') ?? 50).clamp(1, 500);
-      final cur = c.current;
-      return {
-        'active': c.isActive,
-        'playState': c.playState.value.name,
-        'resolving': c.resolving.value,
-        'index': c.index.value,
-        'positionMs': c.positionMs.value,
-        'durationMs': c.durationMs.value,
-        'mode': c.mode.value.name,
-        'shuffle': c.shuffle.value,
-        'widgetForm': c.widgetForm.value.name,
-        'widgetVisible': c.widgetVisible,
-        'canFavorite': c.canFavorite,
-        'isCurrentFav': c.isCurrentFav,
-        'current': cur == null
-            ? null
-            : {
-                'title': cur.title,
-                'artist': cur.artist,
-                'url': cur.url,
-                'cover': cur.cover,
-                'durationMs': cur.durationMs,
-                'vodKey': cur.vodKey,
-              },
-        'queueCount': c.queue.length,
-        'queue': [
-          for (var i = 0; i < c.queue.length && i < limit; i++)
-            {
-              'index': i,
-              'title': c.queue[i].title,
-              'artist': c.queue[i].artist,
-              'broken': c.queue[i].broken,
-            }
-        ],
-      };
-    }),
-  ),
-  McpToolDef(
-    name: 'music_fav_list',
-    title: '音乐收藏',
-    desc: '音乐收藏列表（歌名/歌手/直链/时长，按加入时间倒序）',
-    inputSchema: mcpSchema(const {'limit': 'number'}),
-    execute: (args, {onProgress}) => mcpJson(() async {
-      final limit = (int.tryParse('${args['limit']}') ?? 100).clamp(1, 1000);
-      final list = Get.isRegistered<MusicFavoriteService>()
-          ? List.of(Get.find<MusicFavoriteService>().favorites)
-          : const <dynamic>[];
-      return {
-        'count': list.length,
-        'list': [
-          for (final t in list.take(limit))
-            {
-              'title': t.title,
-              'artist': t.artist,
-              'url': t.url,
-              'durationMs': t.durationMs,
-              'cover': t.cover,
-            }
-        ],
-      };
-    }),
-  ),
-  McpToolDef(
-    name: 'shelf_list',
-    title: '书架列表',
-    desc: '书架/下载条目（书名/源/类型/状态/章数进度/上次阅读位置）',
-    inputSchema: mcpSchema(const {
-      'kind': {'type': 'string', 'description': 'novel/comic/全部（省略=全部）'},
-      'limit': {'type': 'number', 'description': '最多条数（默认 100）'},
-    }),
-    execute: (args, {onProgress}) => mcpJson(() async {
-      if (!Get.isRegistered<NovelDownloadService>()) {
-        return {'count': 0, 'list': <Object>[]};
-      }
-      final c = Get.find<NovelDownloadService>();
-      final kind = args['kind']?.toString();
-      final limit = (int.tryParse('${args['limit']}') ?? 100).clamp(1, 1000);
-      final items = c.items.values
-          .where((i) => kind == null || kind.isEmpty || i.sourceKind == kind)
-          .toList()
-        ..sort((a, b) => b.shelfTime.compareTo(a.shelfTime));
-      return {
-        'count': items.length,
-        'list': [
-          for (final i in items.take(limit))
-            {
-              'key': i.key,
-              'vodName': i.vodName,
-              'vodId': i.vodId,
-              'author': i.author,
-              'siteKey': (i.site)['key'],
-              'kind': i.kind,
-              'sourceKind': i.sourceKind,
-              'status': i.status,
-              'chapterTotal': i.chapterTotal,
-              'doneCount': i.doneCount,
-              'failedCount': i.failedCount,
-              'lastReadChapter': i.lastReadChapter,
-              'lastReadRatio': i.lastReadRatio,
             }
         ],
       };

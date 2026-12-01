@@ -648,7 +648,6 @@ Future<void> applyFactoryReset() async {
       ..showVodTab.value = Pref.showVodTab
       ..showLiveTab.value = Pref.showLiveTab
       ..showSearchTab.value = Pref.showSearchTab
-      ..showShelfTab.value = Pref.showShelfTab
       ..showAgentTab.value = Pref.showAgentTab
       ..showLabTab.value = Pref.showLabTab
       ..customTabs.assignAll(Pref.customTabs)

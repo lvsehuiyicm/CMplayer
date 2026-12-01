@@ -3,7 +3,6 @@ import 'package:ds_player/build_config.dart';
 import 'package:ds_player/models/common/super_resolution_type.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
-import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/settings/parse_manage_page.dart';
 import 'package:ds_player/pages/settings/sniff_rules_page.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
@@ -11,9 +10,6 @@ import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/log/audit_log.dart';
-import 'package:ds_player/services/music/island_overlay.dart';
-import 'package:ds_player/services/music/music_controller.dart';
-import 'package:ds_player/services/music/music_widget_spec.dart';
 import 'package:ds_player/services/t4/danmaku_match_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -275,16 +271,6 @@ class _PlayerTabState extends State<PlayerTab> {
             Pref.rememberSpeed,
             (v) => GStorage.setting.put('rememberSpeed', v),
           ),
-          // 小说/漫画自动全屏（2026-10-13）：与阅读设置面板「其他」tab 开关
-          // 同一 Pref 双入口（设置页此处在满足「不进阅读器就能关」的可发现性）
-          _switchTile(
-            '小说/漫画详情页自动全屏阅读',
-            Pref.readerAutoFullscreen,
-            (v) {
-              Pref.readerAutoFullscreen = v;
-              SmartDialog.showToast(v ? '已开启：进详情直接阅读' : '已关闭：进详情先看选集');
-            },
-          ),
           _switchTile(
             '控制栏长时间显示（唤起后 30 秒才自动隐藏，排查切播加载更从容；'
             '关闭为 3 秒）',
@@ -307,101 +293,6 @@ class _PlayerTabState extends State<PlayerTab> {
             '跳过片尾（秒）',
             Pref.skipTailSeconds,
             (v) => GStorage.setting.put('skipTailSeconds', v),
-          ),
-        ]),
-        _group(context, '音乐播放器', [
-          SwitchListTile(
-            dense: true,
-            title: const Text('音乐播放器', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              Pref.musicPlayerEnabled
-                  ? '开：详情页选集起播 → 音频直链/纯音频自动进音乐播放器（整季懒解析入队）'
-                  : '关：详情页选集照旧 Exo/MPV 视频内核播放（默认）',
-              style: const TextStyle(fontSize: 11),
-            ),
-            value: Pref.musicPlayerEnabled,
-            onChanged: (v) {
-              GStorage.setting.put('musicPlayerEnabled', v);
-              Audit.log('pref.set',
-                  target: '音乐播放器', after: {'v': '$v'});
-              SmartDialog.showToast(
-                  '已${v ? '开启' : '关闭'}：下一次详情页起播生效，不打断当前播放');
-              setState(() {});
-            },
-          ),
-          Obx(() {
-            final form = MusicController.to.widgetForm.value;
-            return Column(children: [
-              ListTile(
-                dense: true,
-                title:
-                    const Text('前台挂件形态', style: TextStyle(fontSize: 13)),
-                subtitle: Text(
-                  switch (form) {
-                    MusicWidgetForm.ball =>
-                      '常态旋转悬浮球 · 单击原地展开迷你条 · 长按/拖底熔断区隐藏（播放不停）',
-                    MusicWidgetForm.island =>
-                      '前台贴顶包住挖孔摄像头的岛形胶囊 · 后台可选悬浮窗岛接力',
-                    MusicWidgetForm.off => '无前台挂件，仅系统通知/锁屏控制',
-                  },
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final f in MusicWidgetForm.values)
-                      ChoiceChip(
-                        label: Text(musicWidgetFormTitle(f),
-                            style: const TextStyle(fontSize: 12)),
-                        selected: form == f,
-                        onSelected: (_) {
-                          MusicController.to.setWidgetForm(f);
-                          Audit.log('pref.set',
-                              target: '前台挂件形态',
-                              after: {'v': musicWidgetFormTitle(f)});
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            ]);
-          }),
-          if (!PlatformUtils.isDesktop)
-            SwitchListTile(
-              dense: true,
-              title: const Text('后台灵动岛（悬浮窗）',
-                  style: TextStyle(fontSize: 13)),
-              subtitle: Text(
-                Pref.musicIslandBg
-                    ? '退到桌面/后台时在状态栏正下方保留岛 · 点岛拉起 app'
-                    : '岛形胶囊形态下退后台仍显示 · 需「显示在其他应用上层」权限；'
-                        'MIUI 点岛拉起还需「后台弹出界面」权限',
-                style: const TextStyle(fontSize: 11),
-              ),
-              value: Pref.musicIslandBg,
-              onChanged: (v) async {
-                if (v && !await IslandOverlay.isPermissionGranted()) {
-                  await IslandOverlay.requestPermission();
-                  SmartDialog.showToast(
-                      '请先授予「显示在其他应用上层」权限，授权后重开此开关');
-                  return;
-                }
-                Pref.musicIslandBg = v;
-                SmartDialog.showToast(
-                    v ? '已开启：退到桌面/后台时呈现灵动岛' : '已关闭：退后台不再显示悬浮岛');
-                setState(() {});
-              },
-            ),
-          ListTile(
-            dense: true,
-            title: const Text('我的音乐管理', style: TextStyle(fontSize: 13)),
-            subtitle: const Text('收藏列表 / 播放全部 / 清理失效',
-                style: TextStyle(fontSize: 11)),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => Get.to<void>(() => const MusicLibraryPage()),
           ),
         ]),
         _group(context, '渲染与解码', [

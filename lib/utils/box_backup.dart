@@ -160,11 +160,10 @@ class BoxBackup {
   }
 }
 
-/// 六箱 L1 防损实例（G2c）+ DataGuard 聚合注册表。
+/// 四箱 L1 防损实例（G2c）+ DataGuard 聚合注册表。
 ///
-/// musicLocal / localCache 显式不做（扫描可重建 / 近空置，拍快照白付写
-/// 放大）；site / history 由既有 SiteBackup / HistoryBackup 门面持有实例
-/// （语义特殊，不进本表）。
+/// localCache 显式不做（近空置，拍快照白付写放大）；site / history 由既有
+/// SiteBackup / HistoryBackup 门面持有实例（语义特殊，不进本表）。
 abstract final class BoxBackups {
   /// setting：全设置 + siteBackup 大快照，节流 60s 防写放大
   static final setting = BoxBackup('setting', throttle: const Duration(seconds: 60));
@@ -172,18 +171,11 @@ abstract final class BoxBackups {
   static final video = BoxBackup('video');
   static final historyWord = BoxBackup('historyWord');
   static final favorite = BoxBackup('favorite');
-  static final musicFav = BoxBackup('musicFav');
-
-  /// novelShelf：下载期每章 _persist，节流 60s
-  static final novelShelf = BoxBackup('novelShelf', throttle: const Duration(seconds: 60));
-
   static List<BoxBackup> get all => [
         setting,
         video,
         historyWord,
         favorite,
-        musicFav,
-        novelShelf,
       ];
 
   /// 按 box 名取实例（测试隔离 helper 用；site/history 走门面不在此表）

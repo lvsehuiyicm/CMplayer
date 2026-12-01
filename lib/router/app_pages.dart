@@ -9,11 +9,7 @@ import 'package:ds_player/pages/category/category_page.dart';
 import 'package:ds_player/pages/shared/route_backdrop.dart';
 import 'package:ds_player/pages/settings/custom_tabs_page.dart';
 import 'package:ds_player/pages/child_lock/child_lock_page.dart';
-import 'package:ds_player/pages/downloads/downloads_page.dart';
-import 'package:ds_player/pages/shelf/shelf_page.dart';
 import 'package:ds_player/pages/web/web_fullscreen_page.dart';
-import 'package:ds_player/pages/reader/novel_reader_page.dart';
-import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/action/action_page.dart';
 import 'package:ds_player/pages/action/self_search_page.dart';
@@ -26,8 +22,6 @@ import 'package:ds_player/pages/shared/vod_entry.dart' show FolderArgs;
 import 'package:ds_player/pages/folder/folder_controller.dart';
 import 'package:ds_player/pages/folder/folder_page.dart';
 import 'package:ds_player/pages/history/history_page.dart';
-import 'package:ds_player/pages/music/music_library_page.dart';
-import 'package:ds_player/pages/music/music_player_page.dart';
 import 'package:ds_player/pages/plugins/plugins_page.dart';
 import 'package:ds_player/pages/plugins/py_sources_page.dart';
 import 'package:ds_player/pages/profile/disclaimer_page.dart';
@@ -55,8 +49,6 @@ abstract final class Routes {
   static const String plugins = '/plugins';
   static const String serviceWeb = '/plugins/service-web';
   static const String pySources = '/py-sources';
-  /// 书架独立路由页（2026-10-20）：书架常驻默认关后，需保留「我的」侧入口
-  static const String shelf = '/shelf';
   /// 编程调试 IDE 单页（docs/plugin/PLAYGROUND-DESIGN.md）
   static const String workspace = '/workspace';
   static const String lab = '/lab';
@@ -75,9 +67,6 @@ abstract final class Routes {
   static const String action = '/action';
   static const String actionWebview = '/action-webview';
   static const String actionSearch = '/action-search';
-  /// 全屏沉浸阅读页（参数经 detail 域 ReaderController 共享，无独立 args）
-  static const String reader = '/reader';
-  static const String downloads = '/downloads';
   /// folder 目录浏览页（嵌套 = 同路由重复 push，必须 preventDuplicates: false）
   static const String folder = '/folder';
   /// cr 跳转分类页（演员词条 → 多 tab 列表，arguments = CategoryArgs）
@@ -86,9 +75,6 @@ abstract final class Routes {
   static const String customTabs = '/custom-tabs';
   /// 手机推送引导页（docs/ui/TV-KEYBOARD-PUSH-DESIGN.md §5.4）
   static const String push = '/push';
-  /// 音乐播放页/我的音乐（docs/music/MUSIC-PLAYER-DESIGN.md）
-  static const String music = '/music';
-  static const String musicLib = '/music-lib';
   /// 备份中心（docs/infra/BACKUP-RESTORE-DESIGN.md §六屏 B）
   static const String backupCenter = '/backup-center';
   /// 批量源检测页（docs/t4/SOURCE-CHECK-DESIGN.md §4.1）
@@ -122,25 +108,13 @@ abstract final class Routes {
       page: () => const RouteBackdrop(child: DetailPage()),
       binding: BindingsBuilder(() {
         Get
-          ..put(DetailController())
-          // 阅读器挂 detail 域（内嵌与全屏路由共享，路由页只 Get.find）
-          ..put(ReaderController());
+          ..put(DetailController());
       }),
     ),
-    GetPage(
-        name: reader,
-        page: () => const RouteBackdrop(child: NovelReaderPage())),
-    GetPage(
-        name: downloads, middlewares: [MediaRouteGuard()],
-        page: () => const RouteBackdrop(child: DownloadsPage())),
     GetPage(
         name: favorite, middlewares: [MediaRouteGuard()], page: () => const RouteBackdrop(child: FavoritePage())),
     GetPage(
         name: history, middlewares: [MediaRouteGuard()], page: () => const RouteBackdrop(child: HistoryPage())),
-    // 书架独立路由（2026-10-20）：书架 tab 默认关，「我的」侧入口走这里。
-    // 书架页自带 AppBar，路由形态自动显返回键
-    GetPage(
-        name: shelf, page: () => const RouteBackdrop(child: ShelfPage())),
     GetPage(
         name: search, middlewares: [MediaRouteGuard()], page: () => const RouteBackdrop(child: SearchPage())),
     GetPage(name: push, page: () => const RouteBackdrop(child: PushPage())),
@@ -189,11 +163,6 @@ abstract final class Routes {
     GetPage(
         name: changelog,
         page: () => const RouteBackdrop(child: ChangelogPage())),
-    GetPage(
-        name: music, page: () => const RouteBackdrop(child: MusicPlayerPage())),
-    GetPage(
-        name: musicLib,
-        page: () => const RouteBackdrop(child: MusicLibraryPage())),
     GetPage(
         name: backupCenter,
         page: () => const RouteBackdrop(child: BackupCenterPage())),

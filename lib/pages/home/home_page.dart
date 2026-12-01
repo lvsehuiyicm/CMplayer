@@ -29,7 +29,6 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
-import 'package:ds_player/pages/home/home_browser_view.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/vod_name_text.dart';
@@ -115,14 +114,11 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() {});
   }
 
-  /// 首页源模式/授权变更：重建本页；若切回影视模式需重新拉数据
+  /// 首页源模式变更：重建本页并重新拉数据
   void _onHomeModeChanged() {
     if (!mounted) return;
     setState(() {});
-    // 从浏览器切回影视模式：控制器此前在浏览器态没拉过数据，补一次
-    if (!controller.isBrowserMode) {
-      controller.reload();
-    }
+    controller.reload();
   }
 
   /// 「正在热播」池：取推荐列表前 12（换一批时本地洗牌）
@@ -136,17 +132,6 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    // 浏览器模式（2026-10-20）**必须在 Obx 之外分支**：浏览器视图一个 Rx
-    // 都不读，包进 Obx 会触发 GetX「improper use」红屏（零依赖检测）。
-    // 模式切换/授权变更由 initState 的 revision 监听 setState 驱动重建。
-    if (controller.isBrowserMode) {
-      // 背景色与影视模式同源（AppBackground.scaffoldColor 是运行时值，
-      // 不能 const）；浏览器视图本身读 Pref 与地址栏状态，无需 Obx
-      return Scaffold(
-        backgroundColor: AppBackground.scaffoldColor,
-        body: const SafeArea(bottom: false, child: HomeBrowserView()),
-      );
-    }
     return Scaffold(
       // 背景图启用时页底透明透出壳子背景层（AppBackground）
       backgroundColor: AppBackground.scaffoldColor,

@@ -71,8 +71,6 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.history': () => Get.toNamed(Routes.history),
       'profile.stat.sources': _openSourceManage,
       'profile.grid.history': () => Get.toNamed(Routes.history),
-      'profile.grid.downloads': () => Get.toNamed(Routes.downloads),
-      'profile.grid.music': () => Get.toNamed(Routes.musicLib),
       'profile.grid.plugins': () => Get.toNamed(Routes.plugins),
       // Py 源管理/实验室已迁入实验室（2026-10-20 用户需求），「我的」页不再
       // 展示这两行；以下 id 保留为兼容入口（外部自动化/旧脚本仍可用），
@@ -975,19 +973,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (media) ...[
           tile(Icons.history, '观看历史', () => Get.toNamed(Routes.history)),
           const SizedBox(width: 10),
-          tile(
-            Icons.download_outlined,
-            '离线下载',
-            () => Get.toNamed(Routes.downloads),
-          ),
-          const SizedBox(width: 10),
         ],
-        tile(
-          Icons.music_note_outlined,
-          '音乐库',
-          () => Get.toNamed(Routes.musicLib),
-        ),
-        const SizedBox(width: 10),
         tile(
           Icons.extension_outlined,
           '插件中心',

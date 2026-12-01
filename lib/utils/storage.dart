@@ -19,16 +19,6 @@ abstract final class GStorage {
   /// 与数据同区、同步可得，测试传 dir 即天然隔离）
   static String hiveDir = '';
 
-  /// 书架：下载任务/书目元数据（docs/reader/READER-DESIGN.md §5.1，正文在文件系统）
-  static late Box<dynamic> novelShelf;
-
-  /// 「我的音乐」收藏（docs/music/MUSIC-PLAYER-DESIGN.md §五，值 = MusicTrack JSON）
-  static late Box<dynamic> musicFav;
-
-  /// 本地音乐轨缓存（升级篇 §六：key=路径 md5，值 = MusicTrack JSON；
-  /// 盒权威 + 扫描对账，可随时重建）
-  static late Box<dynamic> musicLocal;
-
   /// Web 源桥存储（docs/web/WEB-SOURCE-DESIGN.md §4.5）：
   /// key = `<siteKey>::<ns>::<k>`，值为字符串原样（页面侧 JSON 序列化自决）；
   /// 低频写，KV 语义对齐 fm.cache/ds.store
@@ -215,9 +205,6 @@ abstract final class GStorage {
         );
       }),
       _openSafe('favorite', hivePath, () => Hive.openBox('favorite')),
-      _openSafe('novelShelf', hivePath, () => Hive.openBox('novelShelf')),
-      _openSafe('musicFav', hivePath, () => Hive.openBox('musicFav')),
-      _openSafe('musicLocal', hivePath, () => Hive.openBox('musicLocal')),
       _openSafe('webStore', hivePath, () => Hive.openBox('webStore')),
     ]);
     setting = results[0];
@@ -227,10 +214,7 @@ abstract final class GStorage {
     site = results[4];
     history = results[5];
     favorite = results[6];
-    novelShelf = results[7];
-    musicFav = results[8];
-    musicLocal = results[9];
-    webStore = results[10];
+    webStore = results[7];
   }
 
   /// 搜索历史（最近在前，去重）
@@ -289,9 +273,6 @@ abstract final class GStorage {
     site.compact(),
     history.compact(),
     favorite.compact(),
-    novelShelf.compact(),
-    musicFav.compact(),
-    musicLocal.compact(),
   ]);
 
   // G1（R10 高危死代码）：clear() / importAllSettings / importAllJsonSettings /

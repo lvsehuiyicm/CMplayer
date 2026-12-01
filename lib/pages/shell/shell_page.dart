@@ -11,8 +11,6 @@ import 'dart:math' show max;
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
-import 'package:ds_player/services/browser/browser_chrome.dart';
-import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -24,7 +22,6 @@ import 'package:ds_player/pages/live/live_page.dart';
 import 'package:ds_player/pages/lab/lab_page.dart';
 import 'package:ds_player/pages/profile/profile_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
-import 'package:ds_player/pages/shelf/shelf_page.dart';
 import 'package:ds_player/pages/vod/vod_controller.dart';
 import 'package:ds_player/pages/vod/vod_page.dart';
 import 'package:ds_player/pages/shell/scoped_vod_page.dart';
@@ -57,11 +54,10 @@ class ShellController extends GetxController {
   int? vodTargetTabIndex;
 
   /// 底部导航常驻首页/搜索/书架/AI 助手/实验室开关（设置-外观）：
-  /// 首页/书架/AI 默认开、搜索与实验室默认关。关闭的项不渲染，
+  /// 首页/AI 默认开、搜索与实验室默认关。关闭的项不渲染，
   /// 其余 tab 下标相应前移。
   final showHomeTab = Pref.showHomeTab.obs;
   final showSearchTab = Pref.showSearchTab.obs;
-  final showShelfTab = Pref.showShelfTab.obs;
   final showAgentTab = Pref.showAgentTab.obs;
 
   /// 实验室常驻 tab（默认开，2026-10-20 用户需求）：孵化功能收口页
@@ -141,7 +137,6 @@ class ShellController extends GetxController {
     var n =
         3 +
         (showHomeTab.value ? 1 : 0) +
-        (showShelfTab.value ? 1 : 0) +
         (showSearchTab.value ? 1 : 0) +
         (showAgentTab.value ? 1 : 0) +
         (showLabTab.value ? 1 : 0);
@@ -220,7 +215,6 @@ class ShellController extends GetxController {
     if (media) ...['nav.vod', 'nav.live'],
     if (media)
       for (final c in enabledCustomTabs) 'nav.custom.${c.id}',
-    if (media && showShelfTab.value) 'nav.shelf',
     if (showSearchTab.value) 'nav.search',
     if (showAgentTab.value) 'nav.agent',
     if (showLabTab.value) 'nav.lab',
@@ -235,7 +229,6 @@ class ShellController extends GetxController {
 
   int get vodTabIndex => tabIndexOf('nav.vod');
   int get liveTabIndex => tabIndexOf('nav.live');
-  int get shelfTabIndex => tabIndexOf('nav.shelf');
   int get searchTabIndex => tabIndexOf('nav.search');
   int get agentTabIndex => tabIndexOf('nav.agent');
   int get labTabIndex => tabIndexOf('nav.lab');
@@ -253,7 +246,6 @@ class ShellController extends GetxController {
     if (media && showLiveTab.value) 'nav.live',
     if (media)
       for (final c in enabledCustomTabs) 'nav.custom.${c.id}',
-    if (media && showShelfTab.value) 'nav.shelf',
     if (showSearchTab.value) 'nav.search',
     if (showAgentTab.value) 'nav.agent',
     if (showLabTab.value) 'nav.lab',
@@ -392,7 +384,6 @@ class _ShellPageState extends State<ShellPage> {
     'nav.vod': () => _onRailItemTap('nav.vod'),
     'nav.live': () => _onRailItemTap('nav.live'),
     'nav.more': () => _onRailItemTap('nav.more'),
-    'nav.shelf': () => _onRailItemTap('nav.shelf'),
     'nav.search': () => _onRailItemTap('nav.search'),
     'nav.agent': () => _onRailItemTap('nav.agent'),
     'nav.lab': () => _onRailItemTap('nav.lab'),
@@ -502,15 +493,6 @@ class _ShellPageState extends State<ShellPage> {
     // 首页浏览器返回分层（关查找/覆盖层 → 全屏退出 → WebView 后退 → 关标签）；
     // 仅首页 tab 生效。宽屏焦点在 Rail 上时不抢——Rail 的返回语义是
     // 退出确认，不是网页后退；沉浸全屏（Rail 已收起）时正常走浏览器分层
-    final atHomeBrowser =
-        _shell.index.value == _shell.tabIndexOf('nav.home');
-    final wideAtRail = isWideLayout && isFocusWithinScope(_railScope);
-    if (atHomeBrowser &&
-        !wideAtRail &&
-        (BrowserChrome.backHandler?.call() ?? false)) {
-      debugPrint('[DSDEBUG] back: consumed by home browser');
-      return;
-    }
     if (isWideLayout && isFocusWithinScope(_contentScope)) {
       debugPrint('[DSDEBUG] back: content->rail');
       _focusRailCurrent();
@@ -523,15 +505,12 @@ class _ShellPageState extends State<ShellPage> {
       SmartDialog.showToast('再按一次返回键退出');
       return;
     }
-    // 音乐组件随主体销毁（停播/撤通知/停前台服务/收岛）：前台服务会把
-    // 进程拉住不退，直接 pop 实测音乐继续播（2026-09-13 实锤）；
     // binary 插件 + 用户服务子进程全量清算后再 pop——SystemNavigator.pop
     // 实为 moveTaskToBack（进程不死、onDestroy 不触发），stopAll 若
     // unawaited 会被引擎销毁竞态打断（收养服务漏杀实锤，2026-09-17）。
     // 无前台服务就没有常驻资格，全停后 autoStart 随下次启动拉回
     unawaited(() async {
       debugPrint('[DSDEBUG] back: exit-run stopAll+pop');
-      await MusicController.to.stopAndClear();
       await BinaryPluginManager.stopAll();
       await ServiceManager.stopAll();
       // PC py worker 常驻进程清算（PC-PY-EXEC-DESIGN §5.2；窗口直关 X 等
@@ -561,7 +540,6 @@ class _ShellPageState extends State<ShellPage> {
     if (_shell.media)
       for (final c in _shell.enabledCustomTabs)
         ScopedVodPage(config: c, key: ValueKey(c.id)),
-    if (_shell.media && _shell.showShelfTab.value) const ShelfPage(),
     if (_shell.showSearchTab.value) const SearchPage(),
     if (_shell.showAgentTab.value) const AgentPane(),
     if (_shell.showLabTab.value) const LabPage(),
@@ -682,48 +660,40 @@ class _ShellPageState extends State<ShellPage> {
       backgroundColor: AppBackground.scaffoldColor,
       body: Row(
         children: [
-          // 浏览器沉浸全屏时只收起左栏；内容区 scope 保持同一节点，
-          // 不随 Rail 显隐重建（FocusNode 跨分支复用最稳）
-          ValueListenableBuilder<bool>(
-            valueListenable: BrowserChrome.immersive,
-            builder: (context, immersive, _) {
-              if (immersive) return const SizedBox.shrink();
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 焦点分区：左栏 scope + 键层拦截。方向键单向通道（2026-09-26
-                  // 用户拍板）：Rail 按右进内容区 + 上下端点回绕循环（一直按下
-                  // 从「设置」回「首页」）；内容区方向键困域内，不再按左逃回
-                  // Rail——逃离只走返回键（_onBackInvoked 分层）。
-                  // 拦截必须挂 Focus.onKeyEvent 而非 DsFocusScope.onBoundary：
-                  // 方向键在焦点项的 DsFocusable Actions 层就被 DirectionalFocus
-                  // fallback 消费，scope 级 Actions 收不到边界事件（真机实锤，
-                  // 与播放器控制栏 onKeyEvent 同构方案）
-                  Focus(
-                    onKeyEvent: _onRailKey,
-                    child: DsFocusScope(
-                      node: _railScope,
-                      // 宽屏形态（TV/手机横屏/桌面）统一走 TV 式恒展开两行式 Rail
-                      //（原型 19 .rail/.ritem）——桌面并入 TV 形态（2026-10-08 用户
-                      // 拍板 PC 体验对齐 TV 版，旧 NavigationRail extended 已删）。
-                      // _buildTvRail 自含 Obx（读 index 高亮），此处不再包一层——
-                      // 双层 Obx 外层零依赖直接红屏（AVD 实锤）。
-                      // removeTop 保留（手机横屏视口 ~390dp 比TV 540 更矮，顶部
-                      // 系统栏 inset 挤占会让 Rail 项高自适应也溢出）。left 一并剥离：
-                      // 挖孔不再整边 SafeArea（~32dp 死区实锤），Rail 贴屏左缘、仅
-                      // 图标列避孔（_buildTvRail）；removeLeft 让子树读到 0 而非静默保留
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeTop: true,
-                        removeLeft: true,
-                        child: _buildTvRail(context),
-                      ),
-                    ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 焦点分区：左栏 scope + 键层拦截。方向键单向通道（2026-09-26
+              // 用户拍板）：Rail 按右进内容区 + 上下端点回绕循环（一直按下
+              // 从「设置」回「首页」）；内容区方向键困域内，不再按左逃回
+              // Rail——逃离只走返回键（_onBackInvoked 分层）。
+              // 拦截必须挂 Focus.onKeyEvent 而非 DsFocusScope.onBoundary：
+              // 方向键在焦点项的 DsFocusable Actions 层就被 DirectionalFocus
+              // fallback 消费，scope 级 Actions 收不到边界事件（真机实锤，
+              // 与播放器控制栏 onKeyEvent 同构方案）
+              Focus(
+                onKeyEvent: _onRailKey,
+                child: DsFocusScope(
+                  node: _railScope,
+                  // 宽屏形态（TV/手机横屏/桌面）统一走 TV 式恒展开两行式 Rail
+                  //（原型 19 .rail/.ritem）——桌面并入 TV 形态（2026-10-08 用户
+                  // 拍板 PC 体验对齐 TV 版，旧 NavigationRail extended 已删）。
+                  // _buildTvRail 自含 Obx（读 index 高亮），此处不再包一层——
+                  // 双层 Obx 外层零依赖直接红屏（AVD 实锤）。
+                  // removeTop 保留（手机横屏视口 ~390dp 比TV 540 更矮，顶部
+                  // 系统栏 inset 挤占会让 Rail 项高自适应也溢出）。left 一并剥离：
+                  // 挖孔不再整边 SafeArea（~32dp 死区实锤），Rail 贴屏左缘、仅
+                  // 图标列避孔（_buildTvRail）；removeLeft 让子树读到 0 而非静默保留
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    removeLeft: true,
+                    child: _buildTvRail(context),
                   ),
-                  const VerticalDivider(width: 1, thickness: 1),
-                ],
-              );
-            },
+                ),
+              ),
+              const VerticalDivider(width: 1, thickness: 1),
+            ],
           ),
           Expanded(
             // 内容区独立 scope 无边界回调：方向键到域边即停（焦点困域，
@@ -782,38 +752,31 @@ class _ShellPageState extends State<ShellPage> {
       // （插在电视后）或关「首页常驻」（首页在第 0 位，关闭后其余前移）。
       // 恢复旧版两行布局（上图标下文字）。
       // 背景启用时整体包毛玻璃（BackdropFilter）+ 半透明底色
-      // 浏览器沉浸全屏时整条收起（BrowserChrome.immersive）
-      bottomNavigationBar: ValueListenableBuilder<bool>(
-        valueListenable: BrowserChrome.immersive,
-        builder: (context, immersive, _) {
-          if (immersive) return const SizedBox.shrink();
-          return Obx(
-            () => AppBackground.glassBar(
-              brightness,
-              // 系统导航栏（金刚键）已改不透明主题色：导航条不再延伸到其后，
-              // 需自行避让系统栏 inset，防金刚键压住导航项
-              SafeArea(
-                top: false,
-                child: NavigationBar(
-                  // 玻璃条底色（半透明），配合外层毛玻璃
-                  backgroundColor: AppBackground.barColor(brightness),
-                  selectedIndex: _selectedNavIndex(),
-                  onDestinationSelected: (i) {
-                    final visible = _visibleNavIds(context);
-                    if (i < 0 || i >= visible.length) return;
-                    _onRailItemTap(visible[i]);
-                  },
-                  // 容量裁剪（2026-10-03 用户拍板：超容量收「更多」溢出菜单，
-                  // 不做横滑）：destinations 按 visibleIds 统一工厂生成
-                  destinations: [
-                    for (final id in _visibleNavIds(context))
-                      ?_destinationFor(context, id),
-                  ],
-                ),
-              ),
+      bottomNavigationBar: Obx(
+        () => AppBackground.glassBar(
+          brightness,
+          // 系统导航栏（金刚键）已改不透明主题色：导航条不再延伸到其后，
+          // 需自行避让系统栏 inset，防金刚键压住导航项
+          SafeArea(
+            top: false,
+            child: NavigationBar(
+              // 玻璃条底色（半透明），配合外层毛玻璃
+              backgroundColor: AppBackground.barColor(brightness),
+              selectedIndex: _selectedNavIndex(),
+              onDestinationSelected: (i) {
+                final visible = _visibleNavIds(context);
+                if (i < 0 || i >= visible.length) return;
+                _onRailItemTap(visible[i]);
+              },
+              // 容量裁剪（2026-10-03 用户拍板：超容量收「更多」溢出菜单，
+              // 不做横滑）：destinations 按 visibleIds 统一工厂生成
+              destinations: [
+                for (final id in _visibleNavIds(context))
+                  ?_destinationFor(context, id),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -852,11 +815,6 @@ class _ShellPageState extends State<ShellPage> {
         icon: _navIcon(Icons.live_tv_outlined, size: 22),
         selectedIcon: _selectedPill(_navIcon(Icons.live_tv, size: 22)),
         label: '电视',
-      ),
-      'nav.shelf' => NavigationDestination(
-        icon: _navIcon(Icons.menu_book_outlined, dy: -1.0),
-        selectedIcon: _selectedPill(_navIcon(Icons.menu_book, dy: -1.0)),
-        label: '书架',
       ),
       'nav.search' => NavigationDestination(
         icon: const Icon(Icons.search_outlined),
@@ -961,7 +919,6 @@ class _ShellPageState extends State<ShellPage> {
       'nav.home' => const Icon(Icons.home_outlined, size: 22),
       'nav.vod' => const Icon(Icons.movie_outlined, size: 22),
       'nav.live' => const Icon(Icons.live_tv_outlined, size: 22),
-      'nav.shelf' => const Icon(Icons.menu_book_outlined, size: 22),
       'nav.search' => const Icon(Icons.search_outlined, size: 22),
       'nav.agent' => const Icon(Icons.auto_awesome_outlined, size: 22),
       'nav.lab' => const Icon(Icons.science_outlined, size: 22),
@@ -975,7 +932,6 @@ class _ShellPageState extends State<ShellPage> {
     'nav.home' => '首页',
     'nav.vod' => '点播',
     'nav.live' => '电视',
-    'nav.shelf' => '书架',
     'nav.search' => '搜索',
     'nav.agent' => 'AI 助手',
     'nav.lab' => '实验室',
@@ -1007,8 +963,6 @@ class _ShellPageState extends State<ShellPage> {
         c.label,
         'nav.custom.${c.id}',
       ),
-    if (_shell.showShelfTab.value)
-      (Icons.menu_book_outlined, Icons.menu_book, '书架', 'nav.shelf'),
     if (_shell.showSearchTab.value)
       (Icons.search_outlined, Icons.search, '搜索', 'nav.search'),
     // AI 助手（AGENT-TAB-DESIGN §四.3：TV 式 Rail 无平台裁剪，
@@ -1040,7 +994,6 @@ class _ShellPageState extends State<ShellPage> {
       'nav.home' => _shell.showHomeTab.value ? 0 : null,
       'nav.vod' => _shell.showVodTab.value ? _shell.vodTabIndex : null,
       'nav.live' => _shell.showLiveTab.value ? _shell.liveTabIndex : null,
-      'nav.shelf' => _shell.showShelfTab.value ? _shell.shelfTabIndex : null,
       // 搜索 = 壳内 tab（TV 批次前底栏原语义）：推全屏路由会让底栏
       // 消失/高亮不跟走/壳内搜索 tab 不可达（2026-09-25 回归实锤）
       'nav.search' => _shell.showSearchTab.value ? _shell.searchTabIndex : null,

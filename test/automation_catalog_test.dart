@@ -47,16 +47,13 @@ void main() {
       'tab', 'site', 'sitecfg', 'live', 'theme', 'kernel', 'play', 'category',
       'ep', 'lastep', 'line', 'quality', 'speed', 'repeat', 'fs', 'pip',
       'danmu', 'fav', 'controls', 'channel', 'source', 'back', 'exit',
-      'dump', 'tap', 'nav', 'shelf', 'reader', 'download', 'logpull', 'svc',
-      'music_open', 'music_play_pause', 'music_next', 'music_prev',
+      'dump', 'tap', 'nav', 'logpull', 'svc',
       // B1/M1：产品能力全量补入后的关键面抽检
       'search', 'vodopen', 'install', 'mktinstall', 'sourcecheck', 'sandbox',
       'services', 'pystate', 'pydeps', 'qjs', 'webeval', 'childlock', 'fixad',
-      'music_url', 'music_download', 'local_scan', 'binplug', 'srcaction',
+      'local_scan', 'binplug', 'srcaction',
       // 服务端托管 Pro 页面（WebView DOM，唯一自动化入口）
       'prowebeval',
-      // 首页浏览器动作族（HOME-BROWSER-DESIGN §十五）
-      'browser', 'homewebnav', 'searchengine',
     ];
     for (final a in mustHave) {
       expect(AutomationCore.actionCatalog.contains('- $a'), isTrue,

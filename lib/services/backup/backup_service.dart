@@ -41,10 +41,6 @@ abstract final class BackupService {
     BackupSectionDef('favorites', '收藏', 'favorite'),
     BackupSectionDef('history', '观看历史', 'history'),
     BackupSectionDef('search', '搜索历史', 'historyWord'),
-    BackupSectionDef('shelf', '书架', 'novelShelf'),
-    BackupSectionDef('musicFav', '音乐收藏', 'musicFav'),
-    BackupSectionDef('musicLib', '本地音乐索引', 'musicLocal',
-        defaultOn: false),
     // A3：Web 源 ds.store/fm.cache 页面侧数据（WEB-SOURCE-DESIGN「自动进
     // 备份恢复体系」承诺兑现，box 直连零改造）
     BackupSectionDef('webStore', 'Web 源数据', 'webStore'),
@@ -232,7 +228,7 @@ abstract final class BackupService {
       final ok = await export(
         sectionIds: {
           for (final d in sectionDefs)
-            if (d.boxName != null && d.id != 'musicLib') d.id,
+            if (d.boxName != null) d.id,
         },
         includeFiles: includeFiles,
         tag: 'auto',

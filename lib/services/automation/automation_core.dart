@@ -49,23 +49,17 @@ abstract final class AutomationCore {
   static const String actionCatalog = '''
 壳子自动化动作清单（action [arg]）——导航与页面：
 - tab <0首页/1点播/2电视/3搜索/4插件/5我的>   切 tab（非数字=label 包含唯一匹配自定义 tab）
-- tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/shelf/search/agent/lab，省略开关=翻转
-- shelf                          切书架 tab；常驻关闭时打开独立书架路由页
+- tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/search/agent/lab，省略开关=翻转
 - labtab [on|off]                切实验室 tab；on/off 开关常驻（默认开）
-- homesource [browser|follow|custom|status]  首页内容源模式（未授权仅 browser）
-- searchengine [baidu|bing|so360|sogou|sm|google|custom:<模板含{q}>|status]  首页浏览器搜索引擎（2026-10-20）
-- homewebnav <地址或关键词>       首页浏览器地址栏提交（URL/关键词分流，走当前搜索引擎）
-- browser <open|new|tabs|tab|close|bookmark|history|find|clear|ua> [参数]  首页浏览器动作族（首页源需为浏览器）
+- homesource [follow|custom|status]  首页内容源模式
 - factoryreset yes               恢复出厂：UI 偏好重置、用户配置保留（须显式 yes）
-- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/plugins/pysources/musiclib/customtabs/backup-center/source-check/site-trash/workspace/lab/sandbox/shell-t4/music/downloads/folder/child-lock/push
+- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/plugins/pysources/customtabs/backup-center/source-check/site-trash/workspace/lab/sandbox/shell-t4/folder/child-lock/push
 - play [序号]                    进点播列表第 n 项详情并自动播放（默认 0）
 - search <关键词>                切搜索 tab 并直接发起搜索
 - vodopen <siteKey,vodId>        直开任意源任意影片详情（逗号分隔，与收藏/历史入口同构）
 - folder <名称片段>              当前列表找首个 folder 条目并进目录页
 - category <序号>                切点播分类（0=推荐，i>0=classes[i-1]）
 - subload <路径>                 按设备本地路径装载并激活字幕（TV 无 SAF 通道）
-- reader novel|pics|pagemode|font|dim   详情页进阅读视图/阅读器子通道
-- download start|pause|resume|cancel|retry_failed|export   小说下载任务
 源与配置：
 - site <名称或序号>              切换规则源（纯数字=序号，否则名称包含匹配）
 - sitecfg <接口URL>              添加接口配置并激活
@@ -96,24 +90,6 @@ abstract final class AutomationCore {
 电视（电视页已加载时）：
 - channel <名称或序号>           切台（按名包含/纯数字序号）
 - source <序号>                  当前频道切源（1 起）
-音乐：
-- music_open                     打开音乐播放页
-- music_play_pause               音乐播放/暂停
-- music_next                     下一首
-- music_prev                     上一首
-- music_queue_show               打开播放队列
-- music_fav_toggle               音乐收藏切换
-- music_url <mp3直链>            注入单轨直链播放（播放管线验收）
-- music_play_at <i>              音乐队列跳第 i 首（0 起）
-- music_sw_toggle                音乐播放器开关（on/off/无参=切换）
-- music_widget_form              前台挂件形态（arg=ball/island/off，无参循环）
-- music_ball_toggle              同 music_widget_form（旧名别名）
-- music_island_bg                后台灵动岛悬浮窗开关（on/off/无参=切换）
-- music_lib_tab local|fav        我的音乐切分区（页面已开时）
-- local_scan                     触发本地音乐扫描（剔除/补录条数走 logcat）
-- music_download all|current     收藏全量下载 / 当前曲下载
-- local_radar                    音乐雷达扫描（发现/分组/加密计数走 logcat）
-- local_radar_import all         雷达结果全选导入
 插件与市场：
 - install <zip/apk 绝对路径>     插件包导入（binary 导入链路，免 FilePicker）
 - plugininstall <zip/apk 路径>   装本地插件包（PluginCenter 完整导入链）

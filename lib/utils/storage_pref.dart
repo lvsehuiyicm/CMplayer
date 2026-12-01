@@ -1643,110 +1643,6 @@ abstract final class Pref {
   static set agentMaxLoops(int v) =>
       _setting.put(SettingBoxKey.agentMaxLoops, v.clamp(1, 100));
 
-  // ===== 音乐播放器（docs/music/MUSIC-PLAYER-DESIGN.md）=====
-  /// 音乐播放器开关（默认关）：开=详情页起播音频自动进音乐队列（懒解析），
-  /// 关=详情页照旧视频内核播放零行为变化。切换即时生效于下一次起播
-  static bool get musicPlayerEnabled =>
-      _setting.get(SettingBoxKey.musicPlayerEnabled, defaultValue: false);
-
-  static set musicPlayerEnabled(bool v) =>
-      _setting.put(SettingBoxKey.musicPlayerEnabled, v);
-
-  /// 音乐悬浮球（默认开）——旧开关，仅作挂件形态迁移源
-  static bool get musicBallEnabled =>
-      _setting.get(SettingBoxKey.musicBallEnabled, defaultValue: true);
-
-  static set musicBallEnabled(bool v) =>
-      _setting.put(SettingBoxKey.musicBallEnabled, v);
-
-  /// 音乐迷你条（默认开）——旧开关，语义并入球态单击展开，仅作迁移源
-  static bool get musicMiniBarEnabled =>
-      _setting.get(SettingBoxKey.musicMiniBarEnabled, defaultValue: true);
-
-  static set musicMiniBarEnabled(bool v) =>
-      _setting.put(SettingBoxKey.musicMiniBarEnabled, v);
-
-  /// 前台挂件形态（MusicWidgetForm index；null=未写入 → 控制器走旧双开关迁移）
-  static int? get musicWidgetForm {
-    final v = _setting.get(SettingBoxKey.musicWidgetForm);
-    if (v is int && v >= 0) return v;
-    return null;
-  }
-
-  static set musicWidgetForm(int? v) =>
-      _setting.put(SettingBoxKey.musicWidgetForm, v ?? -1);
-
-  /// 音乐循环模式（PlayRepeatMode index，独立于视频播放的 playRepeatMode）
-  static int get musicRepeatMode =>
-      _setting.get(SettingBoxKey.musicRepeatMode,
-          defaultValue: PlayRepeatMode.listLoop.index);
-
-  static set musicRepeatMode(int v) =>
-      _setting.put(SettingBoxKey.musicRepeatMode, v);
-
-  /// 音乐随机开关
-  static bool get musicShuffle =>
-      _setting.get(SettingBoxKey.musicShuffle, defaultValue: false);
-
-  static set musicShuffle(bool v) =>
-      _setting.put(SettingBoxKey.musicShuffle, v);
-
-  /// 音乐悬浮球位置（相对比例 [dx, dy]）
-  static List<double>? get musicFabPos {
-    final v = _setting.get(SettingBoxKey.musicFabPos);
-    if (v is List && v.length >= 2) return List<double>.from(v);
-    return null;
-  }
-
-  static set musicFabPos(List<double>? v) =>
-      _setting.put(SettingBoxKey.musicFabPos, v);
-
-  /// 后台灵动岛悬浮窗（岛形胶囊形态退后台在挖孔处保留岛；需悬浮窗授权）
-  static bool get musicIslandBg =>
-      _setting.get(SettingBoxKey.musicIslandBg, defaultValue: false);
-
-  static set musicIslandBg(bool v) =>
-      _setting.put(SettingBoxKey.musicIslandBg, v);
-
-  /// 系统通知权限已主动申请标记（Android 13+，MediaNotif 消费，见其类注释）
-  static bool get musicNotifAsked =>
-      _setting.get(SettingBoxKey.musicNotifAsked, defaultValue: false);
-
-  static set musicNotifAsked(bool v) =>
-      _setting.put(SettingBoxKey.musicNotifAsked, v);
-
-  /// 本地音乐目录（升级篇 §6.1）：'' = 未设置 → LocalMusicService 按平台
-  /// 解析默认（不落盘）。下载目录 = 扫描目录，同键双义
-  static String get musicLocalDir =>
-      _setting.get(SettingBoxKey.musicLocalDir, defaultValue: '');
-
-  static set musicLocalDir(String v) =>
-      _setting.put(SettingBoxKey.musicLocalDir, v);
-
-  /// 音乐雷达预设位置开关（升级篇 §9.3）：目录 md5 → bool 的 JSON 串，
-  /// 缺项默认全开；空串/解析失败 = 全开
-  static Map<String, bool> get musicRadarPresets {
-    final raw = _setting.get(SettingBoxKey.musicRadarPresets);
-    if (raw is String && raw.isNotEmpty) {
-      final json = JsonUtils.parseStrict(raw);
-      if (json is Map) {
-        return json.map((k, v) => MapEntry(k.toString(), v == true));
-      }
-    }
-    return const {};
-  }
-
-  static set musicRadarPresets(Map<String, bool> v) => _setting.put(
-      SettingBoxKey.musicRadarPresets,
-      v.isEmpty ? '' : jsonEncode(v));
-
-  /// 音乐雷达自定义扫描目录（升级篇 §9.7「管理扫描位置」）：JSON 字符串列表
-  static String get radarCustomDirs =>
-      _setting.get(SettingBoxKey.musicRadarCustomDirs, defaultValue: '');
-
-  static set radarCustomDirs(String v) =>
-      _setting.put(SettingBoxKey.musicRadarCustomDirs, v);
-
   /// 市场功能 GitHub 加速代理前缀（docs/plugin/PLUGIN-MARKET-DESIGN.md §十二）：
   /// '' = 直连；非空 = 代理前缀（以 / 结尾，拼接原始 GitHub URL）。
   /// 默认取实测最快的内置代理（与 MarketManager.githubProxies 首项一致）
@@ -1767,14 +1663,14 @@ abstract final class Pref {
 
   // ===== 首页内容源模式（2026-10-20）=====
 
-  /// 首页内容源模式：`browser`（内置浏览器，**默认**）/
-  /// `follow`（跟随点播源）/ `custom`（自定义源，即 homeSiteKey）。
+  /// 首页内容源模式：`follow`（跟随点播源，**默认**）/
+  /// `custom`（自定义源，即 homeSiteKey）。
   ///
-  /// 未授权时只有 `browser` 可用——另外两个选项在 UI 上不渲染。
-  /// 读取侧一律走 [homeSourceModeEffective]（带授权回落），
-  /// 避免「已存 follow 但没授权」时首页仍去拉源。
+  /// 默认跟随点播源（浏览器模式已随浏览器移除）。
+  /// 读取侧一律走 [homeSourceModeEffective]（旧存值 'browser' 回落为
+  /// 跟随点播源）。
   static String get homeSourceMode =>
-      _setting.get(SettingBoxKey.homeSourceMode, defaultValue: 'browser');
+      _setting.get(SettingBoxKey.homeSourceMode, defaultValue: 'follow');
 
   static set homeSourceMode(String v) =>
       _setting.put(SettingBoxKey.homeSourceMode, v);
@@ -1785,108 +1681,6 @@ abstract final class Pref {
 
   static set homeBrowserUrl(String v) =>
       _setting.put(SettingBoxKey.homeBrowserUrl, v);
-
-  /// 首页浏览器搜索引擎（2026-10-20）：内置 key 见
-  /// `lib/services/browser/search_engines.dart` 的 `SearchEngines.builtin`，
-  /// 默认 `baidu`。地址栏输入不是 URL 时按它搜索。
-  ///
-  /// 读取侧一律走 `SearchEngines.resolve(key:, customTemplate:)` ——
-  /// 未知键/坏模板自动回落百度，业务层不要直接拿字符串当引擎用。
-  static String get browserSearchEngine =>
-      _setting.get(SettingBoxKey.browserSearchEngine, defaultValue: 'baidu');
-
-  static set browserSearchEngine(String v) =>
-      _setting.put(SettingBoxKey.browserSearchEngine, v);
-
-  /// 自定义搜索引擎模板（含 `{q}`）
-  static String get browserSearchTemplate =>
-      _setting.get(SettingBoxKey.browserSearchTemplate, defaultValue: '');
-
-  static set browserSearchTemplate(String v) =>
-      _setting.put(SettingBoxKey.browserSearchTemplate, v);
-
-  // ===== 首页浏览器其余键（原始值；解码/校验统一在
-  // services/browser_prefs.dart，widget/controller 不得直读）=====
-
-  /// 会话恢复标签 `List<Map>{url,title}`
-  static List<dynamic> get browserTabs {
-    final raw =
-        _setting.get(SettingBoxKey.browserTabs, defaultValue: const []);
-    return raw is List ? raw.toList() : const [];
-  }
-
-  static set browserTabs(List<dynamic> v) =>
-      _setting.put(SettingBoxKey.browserTabs, v);
-
-  /// 上次激活标签下标
-  static int get browserActiveTab =>
-      _setting.get(SettingBoxKey.browserActiveTab, defaultValue: 0);
-
-  static set browserActiveTab(int v) =>
-      _setting.put(SettingBoxKey.browserActiveTab, v);
-
-  /// 书签 `List<Map>{url,title,createdAt}`
-  static List<dynamic> get browserBookmarks {
-    final raw =
-        _setting.get(SettingBoxKey.browserBookmarks, defaultValue: const []);
-    return raw is List ? raw.toList() : const [];
-  }
-
-  static set browserBookmarks(List<dynamic> v) =>
-      _setting.put(SettingBoxKey.browserBookmarks, v);
-
-  /// 历史 `List<Map>{url,title,visitedAt}`
-  static List<dynamic> get browserHistory {
-    final raw =
-        _setting.get(SettingBoxKey.browserHistory, defaultValue: const []);
-    return raw is List ? raw.toList() : const [];
-  }
-
-  static set browserHistory(List<dynamic> v) =>
-      _setting.put(SettingBoxKey.browserHistory, v);
-
-  /// 全局桌面版 UA
-  static bool get browserDesktopMode =>
-      _setting.get(SettingBoxKey.browserDesktopMode, defaultValue: false);
-
-  static set browserDesktopMode(bool v) =>
-      _setting.put(SettingBoxKey.browserDesktopMode, v);
-
-  /// 起始页海报模式（'builtin'=内置随机 / 'bing'=必应在线）
-  /// 默认必应每日壁纸（在线，每天一换；请求仅发生在海报模式=bing 且起始页
-  /// 挂载时，失败回落内置壁纸）。
-  static String get browserPosterMode => _setting
-      .get(SettingBoxKey.browserPosterMode, defaultValue: 'bing');
-
-  static set browserPosterMode(String v) =>
-      _setting.put(SettingBoxKey.browserPosterMode, v);
-
-  /// 站点级 UA 覆盖 `Map<host,'desktop'|'mobile'>`
-  static Map<String, dynamic> get browserSiteUa {
-    final raw =
-        _setting.get(SettingBoxKey.browserSiteUa, defaultValue: const {});
-    return raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
-  }
-
-  static set browserSiteUa(Map<String, dynamic> v) =>
-      _setting.put(SettingBoxKey.browserSiteUa, v);
-
-  /// 下载前询问（默认 true）
-  static bool get browserDownloadAsk =>
-      _setting.get(SettingBoxKey.browserDownloadAsk, defaultValue: true);
-
-  static set browserDownloadAsk(bool v) =>
-      _setting.put(SettingBoxKey.browserDownloadAsk, v);
-
-  /// 下载记录 `List<Map>{url,fileName,createdAt}`
-  static List<dynamic> get browserDownloads {
-    final raw =
-        _setting.get(SettingBoxKey.browserDownloads, defaultValue: const []);
-    return raw is List ? raw.toList() : const [];
-  }
-
-  static set browserDownloads(List<dynamic> v) =>
-      _setting.put(SettingBoxKey.browserDownloads, v);
 
   // ===== 恢复出厂设置（关于页入口）=====
   //
@@ -1905,7 +1699,7 @@ abstract final class Pref {
   //   · 全部外观/主题/背景/配色/密度/加载动画
   //   · 底部导航开关（首页/AI/实验室回默认开，点播/电视/搜索/书架回默认关）
   //   · 自定义 tab 的 enabled 全置 false（配置保留，用户随时可再开）
-  //   · 首页源模式回 browser、起始网址清空
+  //   · 首页源模式回跟随点播源（起始网址属用户配置，保留）
   //   · 「当前启用的接口」回「不使用接口」（`__none__`）——配置都在，
   //     用户重新选一个即可（用户原话：不删地址，但自动变回不使用）
   //   · 当前选中的点播源 / 首页源 / 电视源记忆清空
@@ -1922,12 +1716,6 @@ abstract final class Pref {
     SettingBoxKey.parsers, // jx 解析接口列表
     // 首页浏览器起始地址（用户自己填的网址，属用户配置）
     SettingBoxKey.homeBrowserUrl,
-    // 首页浏览器搜索引擎选择（用户偏好，属用户配置；2026-10-20）
-    SettingBoxKey.browserSearchEngine,
-    SettingBoxKey.browserSearchTemplate,
-    // 首页浏览器书签/历史（用户数据，出厂重置保留；设计稿 §十四）
-    SettingBoxKey.browserBookmarks,
-    SettingBoxKey.browserHistory,
     // 自定义标签页配置（**条目保留、enabled 在 resetToFactory 里全置 false**）
     SettingBoxKey.customTabs,
     // 插件与服务内容

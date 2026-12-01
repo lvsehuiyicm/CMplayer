@@ -1,5 +1,5 @@
 name: ds_player
-description: "烛龙 - AI 多功能智能规则聚合壳子（浏览器 · 规则编辑 · 运行环境管理）"
+description: "烛龙 - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
 version: 1.0.2+100
@@ -129,8 +129,6 @@ dependencies:
   json5: ^0.8.2
   # CMS 资源站（t0 XML）响应解析（docs/t4/CMS-ADAPTER-DESIGN.md；已在 lock 传递依赖，零新增下载）
   xml: ^7.0.1
-  audio_service: 0.18.19
-  just_audio: 0.10.6
 
   # drpy3 源运行时（2026-09-27 换核）：qjs_ultra 引擎（自研 quickjs + C 扩展
   # 核心，libquickjs_bridge.so 与「QJS 爬虫引擎插件」同源）+ drpy3 引擎 bundle

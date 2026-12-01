@@ -77,15 +77,6 @@
     <!-- 后台播放前台服务（锁屏听歌保活，设置内可关） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-    <!-- Android 13+ 通知权限（音乐媒体通知）：targetSdk 28 的老行为是系统建渠道后
-         首启自动弹一次授权框，用户点过「不允许」即永不重弹（重装才重置）；媒体
-         通知虽被 AOSP 豁免此权限，MagicOS 等国产 ROM 的通知管理层未必放行豁免
-         （荣耀 Android 16 无系统通知栏排查主 suspect）。声明后由运行时申请接管：
-         MusicController._publishTrack 咽喉点经 MediaNotif（com.dsplayer/media_notif
-         通道）起播时申请，每次安装只主动弹一次 -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- 后台灵动岛悬浮窗（岛形胶囊形态退后台在挖孔处保留岛，docs/music/MUSIC-BALL-FUSION-DESIGN.md §七） -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- 插件市场 APK 直装型（docs/plugin/PLUGIN-MARKET-DESIGN.md §6.2）：
          经系统安装器安装市场下载的插件 APK（py 引擎等 installMode=apk 插件），
          无静默安装面，用户在系统页手动确认 -->
@@ -247,26 +238,6 @@
         <service
             android:name=".ServiceHostService"
             android:exported="false"/>
-        <!-- audio_service（docs/music/MUSIC-PLAYER-DESIGN.md §八）：音乐前台服务 +
-             媒体按钮接收器（耳机线控/蓝牙控键经 MediaSession 分发回 Dart）。
-             MainActivity 同步继承 AudioServiceActivity -->
-        <service
-            android:name="com.ryanheise.audioservice.AudioService"
-            android:foregroundServiceType="mediaPlayback"
-            android:exported="true"
-            tools:ignore="Instantiatable">
-            <intent-filter>
-                <action android:name="android.media.browse.MediaBrowserService"/>
-            </intent-filter>
-        </service>
-        <receiver
-            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
-            android:exported="true"
-            tools:ignore="Instantiatable">
-            <intent-filter>
-                <action android:name="android.intent.action.MEDIA_BUTTON"/>
-            </intent-filter>
-        </receiver>
         <!-- SAF 挂载服务：把应用私有 files/cache/外部 files 暴露给系统
              文件选择器与 MT 管理器等（「添加存储」→ 选 DsPlayer），免 root
              管理应用内文件。MANAGE_DOCUMENTS 为 signature 权限，第三方只能

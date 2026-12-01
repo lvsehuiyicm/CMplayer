@@ -16,16 +16,16 @@ abstract final class ProCatalog {
   /// 该功能当前是否可用。open 版恒 true。
   static bool available(_) => true;
 
-  /// 首页内容源模式有效值（open 版原样返回存值）。
-  static String homeSourceModeEffective(String stored) => stored;
+  /// 首页内容源模式有效值（open 版原样返回存值；旧存值 'browser' 已随
+  /// 浏览器移除而失效，回落为跟随点播源）。
+  static String homeSourceModeEffective(String stored) =>
+      stored == 'browser' ? homeSourceModeFollow : stored;
 
-  static const homeSourceModeBrowser = 'browser';
   static const homeSourceModeFollow = 'follow';
   static const homeSourceModeCustom = 'custom';
 
   /// 首页可选的源模式（open 版全部可选）。
   static List<String> get homeSourceModes => const [
-        homeSourceModeBrowser,
         homeSourceModeFollow,
         homeSourceModeCustom,
       ];

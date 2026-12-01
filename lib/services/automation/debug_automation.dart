@@ -41,15 +41,6 @@ import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_exporter.dart';
 import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/log/log_settings.dart';
-import 'package:ds_player/services/music/local_music_service.dart';
-import 'package:ds_player/services/music/media_notif.dart';
-import 'package:ds_player/services/music/music_controller.dart';
-import 'package:ds_player/services/music/music_download_service.dart';
-import 'package:ds_player/services/music/music_favorite_service.dart';
-import 'package:ds_player/services/music/music_media_handler.dart';
-import 'package:ds_player/services/music/music_radar_service.dart';
-import 'package:ds_player/services/music/music_widget_spec.dart';
-import 'package:ds_player/pages/music/widgets/queue_sheet.dart';
 import 'package:ds_player/pages/live/live_page.dart';
 import 'package:ds_player/services/t4/live_profiles.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart' show FolderArgs, openVod;
@@ -70,8 +61,6 @@ import 'package:ds_player/pages/web/web_host_controller.dart';
 import 'package:ds_player/services/web/web_bridge.dart' show DsBridge;
 import 'package:ds_player/services/web/web_window_bridge.dart' show WebWindowBridge;
 import 'package:collection/collection.dart';
-import 'package:ds_player/services/media/novel_download_service.dart';
-import 'package:ds_player/services/media/txt_export.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/site_checker.dart'
     show
@@ -92,9 +81,6 @@ import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/pages/settings/tabs/about_tab.dart' show applyFactoryReset;
-import 'package:ds_player/services/browser/search_engines.dart';
-import 'package:ds_player/pages/browser/browser_controller.dart';
-import 'package:ds_player/services/browser/browser_url.dart';
 import 'package:ds_player/services/sandbox/sandbox_service.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
@@ -110,9 +96,6 @@ import 'package:get/get.dart';
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action kernel --es arg mpv  # 切内核 exo/mpv
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action hwrender --es arg 0/1
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action play                # 进当前点播列表第一个详情并自动播放
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action shelf               # 切书架 tab
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action reader --es arg novel # 详情页触发当前章解析（novel/pics 源进阅读视图）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action download --es arg start # 小说下载 start|pause|resume|cancel|retry_failed
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action live   --es arg <URL>  # 配置并启用电视地址
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action channel --es arg CCTV4  # 电视切台（按名包含/纯数字序号）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action source --es arg 2      # 当前频道切源（序号 1 起）
@@ -134,23 +117,6 @@ import 'package:get/get.dart';
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action danmaku_base --es arg <baseURL> # 弹幕接口注入（空串重置官方）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action qjs    --es arg start|ping|crash|stat # :qjs 引擎进程隔离验证
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action list                  # logcat 列出当前全部可点 id
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_open             # 进音乐播放页（队列有货时）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_play_pause      # 音乐播放/暂停
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_next            # 音乐下一首
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_prev            # 音乐上一首
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_queue_show      # 弹音乐播放列表面板
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_fav_toggle      # 收藏/取消当前曲
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_ball_toggle    # 前台挂件形态切换（ball/island/off/无参=循环）——旧「悬浮球开关」语义升级
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_widget_form    # 前台挂件形态（ball/island/off/无参=循环，融合篇 §七）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_island_bg      # 后台灵动岛悬浮窗开关（on/off/无参=切换）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_url --es arg <mp3直链>  # 注入单轨直链播放（播放管线验收）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_sw_toggle       # 音乐播放器开关（on/off/无参=切换）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_play_at --es arg <i>  # 音乐队列跳第 i 首（0 起）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_lib_tab --es arg local|fav  # 我的音乐切分区（页面已开时）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action local_scan            # 触发本地音乐扫描（logcat 报剔除/补录条数）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action music_download --es arg all|current  # 收藏全量下载 / 当前曲下载
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action local_radar           # 音乐雷达扫描（logcat 报发现/分组/加密计数）
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action local_radar_import --es arg all  # 雷达结果全选导入
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action back
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action reload               # 重载点播列表
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action install --es arg <zip/apk绝对路径>  # 插件包导入（binary 验收）
@@ -204,7 +170,7 @@ abstract final class DebugAutomation {
     'tab': (arg) async {
       final shell = Get.find<ShellController>();
       // 纯数字 = 壳页面下标（[ShellController.pageSlotIds] 位置，含恒挂载的
-      // 点播/电视）；也可直接给 nav id / 语义名（home/vod/live/shelf/
+      // 点播/电视）；也可直接给 nav id / 语义名（home/vod/live/
       // search/agent/lab/profile，2026-10-20 新增——点播/电视/实验室可关
       // 后数字下标易错位，语义名更稳）。
       // 非数字且非语义名 = 自定义 tab label contains 唯一命中才切
@@ -213,7 +179,6 @@ abstract final class DebugAutomation {
         'home': 'nav.home',
         'vod': 'nav.vod',
         'live': 'nav.live',
-        'shelf': 'nav.shelf',
         'search': 'nav.search',
         'agent': 'nav.agent',
         'lab': 'nav.lab',
@@ -245,21 +210,9 @@ abstract final class DebugAutomation {
             : 'label 含「$a」命中 ${matches.length} 个 tab，需唯一');
       }
     },
-    'shelf': (arg) async {
-      // 切书架 tab（下标随开关动态，勿写死）。tab 关闭时回落独立路由页
-      //（2026-10-20：书架常驻默认关，「我的」侧有同名入口，自动化同语义）
-      final shell = Get.find<ShellController>();
-      if (!shell.showShelfTab.value) {
-        Get.toNamed(Routes.shelf);
-        _toast('已打开书架（常驻未开启，走路由页）');
-      } else {
-        shell.switchTab(shell.shelfTabIndex);
-        _toast('已切到书架 tab');
-      }
-    },
     'labtab': (arg) async {
       // 切实验室常驻 tab（2026-10-20）：arg on/off 开关常驻，无参=切 tab。
-      // 开关关闭时提示去外观页开启（与 shelf/search 同口径，不静默压路由）
+      // 开关关闭时提示去外观页开启（与 search 同口径，不静默压路由）
       final shell = Get.find<ShellController>();
       final a = (arg ?? '').trim();
       if (a == 'on' || a == 'off') {
@@ -278,7 +231,7 @@ abstract final class DebugAutomation {
     },
     'tabcfg': (arg) async {
       // 通用底栏常驻开关（2026-10-20）：arg = `<tab> [on|off]`。
-      // tab ∈ home/vod/live/shelf/search/agent/lab；无参第二段 = 翻转。
+      // tab ∈ home/vod/live/search/agent/lab；无参第二段 = 翻转。
       // 点播/电视 2026-10-20 起也可关（新装默认只显示 首页/AI/实验室/我的）
       final shell = Get.find<ShellController>();
       final parts = (arg ?? '').trim().split(RegExp(r'\s+'));
@@ -288,14 +241,13 @@ abstract final class DebugAutomation {
         'home' => shell.showHomeTab,
         'vod' => shell.showVodTab,
         'live' => shell.showLiveTab,
-        'shelf' => shell.showShelfTab,
         'search' => shell.showSearchTab,
         'agent' => shell.showAgentTab,
         'lab' => shell.showLabTab,
         _ => null,
       };
       if (rx == null) {
-        _toast('tabcfg 需要 tab 名（home/vod/live/shelf/search/agent/lab）'
+        _toast('tabcfg 需要 tab 名（home/vod/live/search/agent/lab）'
             ' [+ on|off]，省略则翻转');
         return;
       }
@@ -307,8 +259,6 @@ abstract final class DebugAutomation {
           Pref.showVodTab = v;
         case 'live':
           Pref.showLiveTab = v;
-        case 'shelf':
-          Pref.showShelfTab = v;
         case 'search':
           Pref.showSearchTab = v;
         case 'agent':
@@ -374,39 +324,6 @@ abstract final class DebugAutomation {
       final next = (arg ?? '').isEmpty ? !cur : (arg == 'on');
       SiteController.to.setWebFullscreenDefault(site.key, next);
       _toast('${site.name} 默认全屏 → ${next ? '开' : '关'}');
-    },
-    'homewebnav': (arg) async {
-      // 首页浏览器地址栏提交（自动化通道，2026-10-20）：arg 为输入原文，
-      // 走与 UI 完全相同的判定链（URL/关键词分流 → 当前搜索引擎）。
-      // 盒子/模拟器无软键盘时 `input text` 进不了 Flutter 输入框，
-      // 地址栏功能验收靠这条动作。回执在 logcat `[homeweb]` 行。
-      final raw = (arg ?? '').trim();
-      if (raw.isEmpty) {
-        _toast('homewebnav 需要地址或关键词');
-        return;
-      }
-      final ctl = Get.isRegistered<BrowserController>()
-          ? Get.find<BrowserController>()
-          : null;
-      final activated = ctl != null && ctl.attached;
-      final input = resolveBrowserInput(raw);
-      switch (input) {
-        case BrowserUrlInput(:final url):
-          debugPrint('[homeweb] input=$raw → url=$url');
-          if (activated) ctl.openInCurrentTab(url);
-          _toast(activated ? '打开 $url' : '首页浏览器未激活（仅解析）: $url');
-        case BrowserSearchInput(:final query):
-          final engine = SearchEngines.resolve(
-            key: Pref.browserSearchEngine,
-            customTemplate: Pref.browserSearchTemplate,
-          );
-          final url = engine.urlFor(query);
-          debugPrint('[homeweb] input=$raw engine=${engine.key} → $url');
-          if (activated) ctl.openInCurrentTab(url);
-          _toast(activated
-              ? '${engine.name}搜索「$query」'
-              : '首页浏览器未激活（仅解析）：${engine.name}「$query」');
-      }
     },
     'webeval': (arg) async {
       // 页面 JS 远程求值（Web 源/booster 开发调试通道，2026-10-11）：
@@ -994,7 +911,6 @@ abstract final class DebugAutomation {
           'history': Routes.history,
           'plugins': Routes.plugins,
           'pysources': Routes.pySources,
-          'musiclib': Routes.musicLib,
           'customtabs': Routes.customTabs,
           'backup-center': Routes.backupCenter,
           'source-check': Routes.sourceCheck,
@@ -1002,8 +918,6 @@ abstract final class DebugAutomation {
           'workspace': Routes.workspace,
           'sandbox': Routes.sandbox,
           'shell-t4': Routes.shellT4,
-          'music': Routes.music,
-          'downloads': Routes.downloads,
           'folder': Routes.folder,
           'child-lock': Routes.childLock,
           'push': Routes.push,
@@ -1380,102 +1294,6 @@ abstract final class DebugAutomation {
       unawaited(VodController.to.switchTab(catIdx));
       _toast('切分类 tab=$catIdx');
     },
-    'reader': (arg) async {
-      // 升级稿 §九直达分支（pagemode/font/dim → reader scope 验收 id）：
-      // 复用 UiActions 通道，automation 不重复实现
-      switch (arg) {
-        case 'pagemode':
-          final err1 = UiActions.invoke('reader.pagemode_next');
-          _toast(err1 ?? 'reader.pagemode 已触发');
-          return;
-        case 'font':
-          final err2 = UiActions.invoke('reader.tab.font');
-          _toast(err2 ?? 'reader.font 已触发');
-          return;
-        case 'dim':
-          final err3 = UiActions.invoke('reader.dim_cycle');
-          _toast(err3 ?? 'reader.dim 已触发');
-          return;
-      }
-      // 详情页内触发当前章解析：novel/pics 源会自然进入阅读视图
-      // （play 解析是最终裁判，arg 仅作预期提示记录）
-      final c = _detail;
-      if (c == null) {
-        _toast('点播详情页未打开');
-      } else {
-        debugPrint('[DSDEBUG] reader trigger expect=$arg '
-            'ch=${c.episodeIndex.value}');
-        unawaited(c.playEpisode(c.lineIndex.value, c.episodeIndex.value));
-      }
-    },
-    'download': (arg) async {
-      // 小说离线下载控制：start(详情页书)/pause/resume/cancel(=暂停)
-      final svc = Get.isRegistered<NovelDownloadService>()
-          ? NovelDownloadService.to
-          : null;
-      if (svc == null) {
-        _toast('下载服务未注册');
-        return;
-      }
-      final keys = svc.items.keys.toList();
-      switch (arg) {
-        case 'start':
-          final c = _detail;
-          if (c == null || c.lines.isEmpty) {
-            _toast('点播详情页未打开或无章节');
-            return;
-          }
-          final line = c.lines[c.lineIndex.value];
-          unawaited(svc.startDownload(
-            tuple: SiteTuple(
-                key: c.site.key, api: c.site.api, ext: c.site.ext,
-                sourceType: c.site.sourceType),
-            vodId: c.vod.vodId,
-            vodName: c.vod.vodName,
-            vodPic: c.vod.vodPic,
-            author: c.vod.director,
-            lineIndex: c.lineIndex.value,
-            lineName: line.name,
-            episodes: line.episodes,
-          ));
-          _toast('已加入下载队列（${line.episodes.length} 章）');
-        case 'pause':
-          if (keys.isNotEmpty) svc.pause(keys.last);
-          _toast('已暂停最近任务');
-        case 'resume':
-          if (keys.isNotEmpty) svc.resume(keys.last);
-          _toast('已继续最近任务');
-        case 'cancel':
-          if (keys.isNotEmpty) svc.pause(keys.last);
-          _toast('已取消（暂停不删文件）');
-        case 'retry_failed':
-          // 重试失败章：优先最近的 partial/failed 任务
-          final target = svc.items.values
-              .toList()
-              .reversed
-              .firstWhereOrNull((t) => t.failedCount > 0);
-          if (target == null) {
-            _toast('没有失败章可重试');
-          } else {
-            svc.retryFailed(target.key);
-            _toast('《${target.vodName}》失败 ${target.failedCount} 章已重新入队');
-          }
-        case 'export':
-          // 导出 TXT：最近一个有已下章节的任务（Android 分享面板/Windows 保存框）
-          final exportable = svc.items.values
-              .toList()
-              .reversed
-              .firstWhereOrNull((t) => t.doneCount > 0);
-          if (exportable == null) {
-            _toast('没有可导出的书');
-          } else {
-            unawaited(TxtExporter.export(exportable));
-            _toast('导出《${exportable.vodName}》（${exportable.doneCount} 章）');
-          }
-        default:
-          _toast('download 需 arg=start|pause|resume|cancel|retry_failed|export');
-      }
-    },
     'srcaction': (arg) async {
       // 源内 action 通道直驱（探针源/action 条目调试，2026-09-28）：对
       // 当前源调 T4Client.action(arg)，返回与 dispatch 类型全打 logcat
@@ -1547,8 +1365,7 @@ abstract final class DebugAutomation {
       }
     },
     'homesource': (arg) async {
-      // 首页内容源模式（2026-10-20）：arg = browser / follow / custom / status。
-      // 未授权时仅 browser 可设（其余被 ProCatalog 拒绝并回执）——
+      // 首页内容源模式（2026-10-20）：arg = follow / custom / status。
       // 与设置-源管理「首页源」的单选同一写入口。
       final effective =
           ProCatalog.homeSourceModeEffective(Pref.homeSourceMode);
@@ -1569,193 +1386,6 @@ abstract final class DebugAutomation {
       ProCatalog.setHomeSourceMode(a);
       debugPrint('[DSDEBUG] homesource: set=$a');
       _toast('首页源已切换为 $a');
-    },
-    'searchengine': (arg) async {
-      // 首页浏览器搜索引擎（2026-10-20 用户需求）：arg =
-      //   ''/'status'            → 回报当前引擎
-      //   <key>                  → 切内置引擎（baidu/bing/so360/sogou/sm/google）
-      //   custom:<模板含{q}>     → 设自定义模板并启用
-      // 与地址栏引擎面板同一存储键（browserSearchEngine/browserSearchTemplate），
-      // MCP 侧走 app_action 同名动作（双通道铁律）。
-      final a = (arg ?? '').trim();
-      final current = SearchEngines.resolve(
-        key: Pref.browserSearchEngine,
-        customTemplate: Pref.browserSearchTemplate,
-      );
-      if (a.isEmpty || a == 'status') {
-        debugPrint('[DSDEBUG] searchengine: key=${current.key} '
-            'name=${current.name} host=${current.host}');
-        _toast('搜索引擎：${current.name}');
-        return;
-      }
-      if (a.startsWith('custom:')) {
-        final tpl = a.substring('custom:'.length).trim();
-        final resolved = SearchEngines.resolve(
-          key: SearchEngines.customKey,
-          customTemplate: tpl,
-        );
-        if (resolved.key != SearchEngines.customKey) {
-          _toast('自定义模板无效（须含 {q} 且为 http(s) 地址）');
-          return;
-        }
-        Pref.browserSearchTemplate = tpl;
-        Pref.browserSearchEngine = SearchEngines.customKey;
-        debugPrint('[DSDEBUG] searchengine: set=custom host=${resolved.host}');
-        _toast('搜索引擎已切换为自定义（${resolved.host}）');
-        return;
-      }
-      final known = SearchEngines.builtin.where((e) => e.key == a);
-      if (known.isEmpty) {
-        _toast('未知搜索引擎「$a」（可选 '
-            '${SearchEngines.builtin.map((e) => e.key).join('/')}）');
-        return;
-      }
-      Pref.browserSearchEngine = a;
-      debugPrint('[DSDEBUG] searchengine: set=$a');
-      _toast('搜索引擎已切换为 ${known.first.name}');
-    },
-    'browser': (arg) async {
-      // 首页浏览器动作族（HOME-BROWSER-DESIGN §十五，2026-10-20）：
-      //   open <url/关键词> / new [url] / tabs / tab <n> / close [n] /
-      //   bookmark [url] / history [n] / find <关键词> /
-      //   clear [history|cookies|cache|all] / ua desktop|mobile
-      // 与 UI 走同一 BrowserController（MCP app_action 同链路）
-      final ctl = Get.isRegistered<BrowserController>()
-          ? Get.find<BrowserController>()
-          : null;
-      if (ctl == null || !ctl.attached) {
-        _toast('首页浏览器未激活（首页源需为「浏览器」）');
-        return;
-      }
-      final raw = (arg ?? '').trim();
-      final cmd = raw.isEmpty ? '' : raw.split(RegExp(r'\s+')).first;
-      final rest = raw.length > cmd.length ? raw.substring(cmd.length).trim() : '';
-      switch (cmd) {
-        case '':
-        case 'status':
-        case 'tabs':
-          final snap = ctl.snapshot();
-          lastData = snap;
-          debugPrint('[DSDEBUG] browser: ${jsonEncode(snap)}');
-          _toast('浏览器 ${ctl.tabs.length}/${ctl.tabLimit} 个标签，'
-              '当前 ${ctl.activeTab?.displayTitle ?? '起始页'}');
-          return;
-        case 'open':
-          if (rest.isEmpty) {
-            _toast('browser open 需要地址或关键词');
-            return;
-          }
-          final url = ctl.resolveInput(rest);
-          if (url == null) {
-            _toast('browser open 参数为空');
-            return;
-          }
-          ctl.openInCurrentTab(url);
-          debugPrint('[DSDEBUG] browser open: $url');
-          _toast('打开 $url');
-          return;
-        case 'new':
-          final url = rest.isEmpty ? '' : (ctl.resolveInput(rest) ?? '');
-          final tab = ctl.newTab(url: url);
-          if (tab == null) {
-            _toast('已达标签上限 ${ctl.tabLimit}，请先关闭');
-            return;
-          }
-          _toast('已新建标签（${ctl.tabs.length}/${ctl.tabLimit}）');
-          return;
-        case 'tab':
-          final n = int.tryParse(rest);
-          if (n == null || n < 1 || n > ctl.tabs.length) {
-            _toast('browser tab 需要序号 1..${ctl.tabs.length}');
-            return;
-          }
-          ctl.switchTab(n - 1);
-          _toast('已切到标签 $n');
-          return;
-        case 'close':
-          final n = rest.isEmpty
-              ? ctl.activeIndex.value + 1
-              : int.tryParse(rest);
-          if (n == null || n < 1 || n > ctl.tabs.length) {
-            _toast('browser close 需要序号 1..${ctl.tabs.length}');
-            return;
-          }
-          ctl.closeTab(n - 1);
-          _toast('已关闭标签 $n（剩余 ${ctl.tabs.length}）');
-          return;
-        case 'bookmark':
-          if (rest.isEmpty) {
-            final t = ctl.activeTab;
-            if (t == null || t.url.value.trim().isEmpty) {
-              _toast('当前没有网页可收藏');
-              return;
-            }
-            ctl.addBookmark();
-          } else {
-            ctl.addBookmark(url: rest);
-          }
-          _toast('已添加书签（共 ${ctl.bookmarks.length} 条）');
-          return;
-        case 'history':
-          final n = int.tryParse(rest) ?? 20;
-          final items = [
-            for (final e in ctl.history.take(n.clamp(1, 500)))
-              {
-                'url': e.url,
-                'title': e.title,
-                'visitedAt': e.visitedAt.millisecondsSinceEpoch,
-              },
-          ];
-          lastData = {'count': items.length, 'history': items};
-          debugPrint('[DSDEBUG] browser history: ${jsonEncode(items)}');
-          _toast('最近 ${items.length} 条历史（logcat [DSDEBUG]）');
-          return;
-        case 'find':
-          ctl.startFind();
-          if (rest.isNotEmpty) ctl.find(rest);
-          _toast(rest.isEmpty ? '页内查找已打开' : '页内查找：$rest');
-          return;
-        case 'clear':
-          final target = rest.isEmpty ? 'all' : rest;
-          final targets = <BrowserClearTarget>{};
-          if (target == 'all' || target == 'history') {
-            targets.add(BrowserClearTarget.history);
-          }
-          if (target == 'all' || target == 'cookies') {
-            targets.add(BrowserClearTarget.cookies);
-          }
-          if (target == 'all' || target == 'cache') {
-            targets.add(BrowserClearTarget.cache);
-          }
-          if (targets.isEmpty) {
-            _toast('browser clear 参数：history|cookies|cache|all');
-            return;
-          }
-          await ctl.clearData(targets);
-          _toast('已清除：${targets.map((e) => e.name).join('/')}');
-          return;
-        case 'ua':
-          final host = browserHostOf(ctl.activeTab?.url.value ?? '');
-          if (host.isEmpty) {
-            _toast('当前没有网页可切 UA');
-            return;
-          }
-          if (rest == 'desktop' || rest == 'mobile') {
-            ctl.setSiteUa(host, rest);
-          } else if (rest.isEmpty) {
-            ctl.toggleDesktopForCurrent();
-          } else {
-            _toast('browser ua 参数：desktop|mobile');
-            return;
-          }
-          debugPrint('[DSDEBUG] browser ua: host=$host '
-              'mode=${ctl.desktopForCurrent ? 'desktop' : 'mobile'}');
-          _toast('本站 UA → ${ctl.desktopForCurrent ? '桌面版' : '手机版'}');
-          return;
-        default:
-          _toast('未知 browser 子命令「$cmd」'
-              '（open/new/tabs/tab/close/bookmark/history/find/clear/ua）');
-      }
     },
     'factoryreset': (arg) async {
       // 恢复出厂（自动化/售后通道，2026-10-20）：与关于页确认框**同一实现**
@@ -1854,219 +1484,6 @@ abstract final class DebugAutomation {
           _toast('log 需要 arg=on|off|export|dump|stress');
       }
     },
-    'music_open': (arg) async {
-      // 进音乐播放页（队列有货才可进；无货提示先起播音乐）
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        MusicController.to.openPlayerPage();
-        _toast('已打开音乐播放页');
-      } else {
-        _toast('音乐队列为空，先开开关播音乐源选集');
-      }
-    },
-    'music_play_pause': (arg) async {
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        unawaited(MusicController.to.playPause());
-        _toast('音乐播放/暂停已触发');
-      } else {
-        _toast('音乐队列为空');
-      }
-    },
-    'music_next': (arg) async {
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        unawaited(MusicController.to.playNext());
-        _toast('音乐下一首已触发');
-      } else {
-        _toast('音乐队列为空');
-      }
-    },
-    'music_prev': (arg) async {
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        unawaited(MusicController.to.playPrev());
-        _toast('音乐上一首已触发');
-      } else {
-        _toast('音乐队列为空');
-      }
-    },
-    'music_queue_show': (arg) async {
-      // 弹播放列表面板（播放页/任意页均可，用 navigator context）
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        unawaited(showQueueSheet(Get.context!));
-        _toast('已弹播放列表面板');
-      } else {
-        _toast('音乐队列为空');
-      }
-    },
-    'music_fav_toggle': (arg) async {
-      if (Get.isRegistered<MusicController>() && MusicController.to.isActive) {
-        unawaited(MusicController.to.toggleFav().then(
-            (fav) => debugPrint('[DSDEBUG] music_fav=$fav')));
-      } else {
-        _toast('音乐队列为空');
-      }
-    },
-    'music_url': (arg) async {
-      // 注入单轨直链（播放管线/收藏链/封面 artUri 验收：arg=url,标题,封面url；
-      // 分隔符用逗号——| 会被 adb shell 的设备端 sh 当管道拆串）
-      final parts = (arg ?? '').split(',');
-      final testUrl = parts.first.trim();
-      if (testUrl.isEmpty || !testUrl.startsWith('http')) {
-        _toast('music_url 需 arg=http直链[,标题[,封面url]]');
-        return;
-      }
-      final fakeSite = T4Site(
-          key: 'music-test',
-          name: '验收直链',
-          api: '',
-          category: '音乐');
-      await MusicController.to.openFromDetail(
-        site: fakeSite,
-        vod: T4Vod(
-            vodId: 'test',
-            vodName: '验收单曲',
-            vodPic: parts.length > 2 ? parts[2].trim() : '',
-            playUrl: testUrl),
-        episodes: [
-          T4Episode(
-              name: parts.length > 1 ? parts[1] : '验收曲目', url: testUrl)
-        ],
-        startIndex: 0,
-        lineName: '直链',
-        resolvedStart: T4PlayResult(
-            type: PlayType.direct, url: testUrl),
-      );
-      _toast('已注入直链轨道：$testUrl');
-    },
-    // 双标签等价动作（原 switch 双 case 共享 body）：初始化后补别名映射
-    'music_widget_form': (arg) async {
-      // 前台挂件形态（融合篇 §七）：arg=ball/island/off 显式；无参=三态循环
-      final c = MusicController.to;
-      final MusicWidgetForm target;
-      switch (arg) {
-        case 'ball':
-          target = MusicWidgetForm.ball;
-        case 'island':
-          target = MusicWidgetForm.island;
-        case 'off':
-          target = MusicWidgetForm.off;
-        default:
-          target = nextWidgetForm(c.widgetForm.value);
-      }
-      c.setWidgetForm(target);
-      _toast('前台挂件：${musicWidgetFormTitle(target)}');
-    },
-    'music_sw_toggle': (arg) async {
-      // 音乐播放器总开关：on/off 显式；无参=切换（生效于下一次起播）
-      final target = arg == 'on'
-          ? true
-          : arg == 'off'
-              ? false
-              : !Pref.musicPlayerEnabled;
-      Pref.musicPlayerEnabled = target;
-      Audit.log('pref.set', target: '音乐播放器', after: {'v': '$target'});
-      _toast('音乐播放器开关 ${target ? '开' : '关'}（下一次起播生效）');
-    },
-    'music_island_bg': (arg) async {
-      // 后台灵动岛悬浮窗开关：on/off/无参=切换（岛形胶囊形态退后台生效）
-      final target = arg == 'on'
-          ? true
-          : arg == 'off'
-              ? false
-              : !Pref.musicIslandBg;
-      Pref.musicIslandBg = target;
-      _toast('后台灵动岛开关 ${target ? '开' : '关'}（退后台生效）');
-    },
-    'music_play_at': (arg) async {
-      // 音乐队列跳播（arg=下标 0 起）：驱动播放列表语义通道，
-      // 本地分区行播放钮无 id 时的等价驱动（列表=当前队列）
-      final i = int.tryParse(arg ?? '');
-      if (!Get.isRegistered<MusicController>() ||
-          !MusicController.to.isActive) {
-        _toast('音乐队列为空');
-        return;
-      }
-      if (i == null || i < 0 || i >= MusicController.to.queue.length) {
-        _toast('music_play_at 需 arg=0..${MusicController.to.queue.length - 1}');
-        return;
-      }
-      unawaited(MusicController.to.playTrackAt(i));
-      _toast('已跳第 $i 首');
-    },
-    'music_lib_tab': (arg) async {
-      // 我的音乐切分区（arg=local|fav，缺省=fav）：经 UiActions 直驱
-      // 页面分段控件（music_lib scope 随页面挂载，页面未开则提示未找到）
-      final err = UiActions.invoke(
-          arg == 'local' ? 'music_lib.tab.local' : 'music_lib.tab.fav');
-      _toast(err ?? '已切分区：${arg == 'local' ? '本地' : '收藏'}');
-    },
-    'local_scan': (arg) async {
-      // 触发本地音乐扫描（logcat 报剔除/补录条数，DSDEBUG local_music scan）
-      if (!Get.isRegistered<LocalMusicService>()) {
-        _toast('LocalMusicService 未注册');
-        return;
-      }
-      unawaited(LocalMusicService.to.scan().then((r) {
-        debugPrint('[DSDEBUG] local_scan: -${r.$1} +${r.$2} '
-            'total=${LocalMusicService.to.tracks.length}');
-        _toast('本地扫描完成：失效 ${r.$1}，新增 ${r.$2}');
-      }));
-    },
-    'music_download': (arg) async {
-      // 收藏全量下载（arg=all）/ 当前曲下载（current）
-      if (arg == 'all') {
-        final favs = MusicFavoriteService.to.favorites
-            .where((t) => t.canFavorite)
-            .toList();
-        if (favs.isEmpty) {
-          _toast('收藏无已解析音频直链可下载');
-          return;
-        }
-        for (final t in favs) {
-          unawaited(MusicDownloadService.to.enqueue(t));
-        }
-        _toast('已入队 ${favs.length} 首下载');
-      } else {
-        final cur = Get.isRegistered<MusicController>()
-            ? MusicController.to.current
-            : null;
-        if (cur == null) {
-          _toast('音乐队列为空');
-          return;
-        }
-        await MusicDownloadService.to.enqueue(cur);
-        _toast('已入队当前曲下载');
-      }
-    },
-    'local_radar': (arg) async {
-      // 音乐雷达扫描（logcat 报 MediaStore 已索引/新发现/加密/分组计数，
-      // DSDEBUG music_radar 行）；结果落雷达 sheet 数据源，UI 打开即结果态
-      if (!Get.isRegistered<MusicRadarService>()) {
-        _toast('MusicRadarService 未注册');
-        return;
-      }
-      unawaited(MusicRadarService.to.scan().then((_) {
-        final s = MusicRadarService.to;
-        debugPrint('[DSDEBUG] local_radar done: store=${s.storeCount.value} '
-            'found=${s.foundCount.value} encrypted=${s.encryptedCount.value} '
-            'groups=${s.groups.length}');
-        _toast('雷达扫描完成：新发现 ${s.foundCount.value}，'
-            '加密 ${s.encryptedCount.value}');
-      }));
-    },
-    'local_radar_import': (arg) async {
-      // 雷达结果导入（arg=all=全部新发现；无结果提示先扫描）
-      if (!Get.isRegistered<MusicRadarService>()) {
-        _toast('MusicRadarService 未注册');
-        return;
-      }
-      final s = MusicRadarService.to;
-      if (s.groups.isEmpty) {
-        _toast('无雷达结果，先跑 local_radar');
-        return;
-      }
-      if (arg == 'all') s.excluded.clear(); // 全选 = 清空排除集
-      unawaited(s.importSelected().then((n) =>
-          debugPrint('[DSDEBUG] local_radar_import: +$n')));
-    },
     'lock': (arg) async {
       // 童锁旁路（自动化验收用，与 DS_SELFTEST 旁路同语义）：arg=off 关锁
       // 即进 shell；arg=on 恢复开锁
@@ -2111,12 +1528,10 @@ abstract final class DebugAutomation {
     },
     'exit': (arg) async {
       _toast('exit');
-      // 音乐组件随主体销毁（前台服务拉住进程不退，直接 pop 实锤音乐继续播）；
       // binary 插件 + 用户服务全停（含 keepAlive）后再 pop——无前台服务就
       // 没有常驻资格，孤儿进程用户不可见不可管（2026-09-17 用户拍板）；
       // pop 实为 moveTaskToBack，stopAll 若 unawaited 会被引擎销毁打断
       //（收养服务漏杀实锤）；autoStart 随下次启动拉回
-      await MusicController.to.stopAndClear();
       await BinaryPluginManager.stopAll();
       await ServiceManager.stopAll();
       await PyWorkerClient.shutdown(); // PC py worker 常驻进程清算（§5.2）
@@ -2441,8 +1856,6 @@ abstract final class DebugAutomation {
       }
     },
   };
-    // 原 switch 双 case 共享 body 的别名（music_ball_toggle = music_widget_form）
-    m['music_ball_toggle'] = m['music_widget_form']!;
     return m;
   }
 
@@ -2467,7 +1880,7 @@ abstract final class DebugAutomation {
     // 纯读性能采样
     'perf',
     // 导航（不改变持久化配置、不触发外部副作用）
-    'tab', 'nav', 'shelf', 'labtab', 'back', 'reload',
+    'tab', 'nav', 'labtab', 'back', 'reload',
     // 授权门控自检（只读，配合测试使用）
     'homesource',
   };
@@ -2569,26 +1982,6 @@ abstract final class DebugAutomation {
         }
         debugPrint('[DSDEBUG] gateway=${LocalGatewayDump.line} '
             'mcpToken=${Pref.mcpToken.isEmpty ? '-' : Pref.mcpToken}');
-        final mc =
-            Get.isRegistered<MusicController>() ? MusicController.to : null;
-        debugPrint('[DSDEBUG] music: sw=${Pref.musicPlayerEnabled} '
-            'active=${mc?.isActive ?? false} '
-            'state=${mc?.playState.value.name ?? '-'} '
-            'idx=${mc?.index.value ?? '-'} queue=${mc?.queue.length ?? '-'} '
-            'track=${mc?.current?.title ?? '-'} pos=${mc?.positionMs.value ?? '-'} '
-            'mode=${mc?.modeTitle ?? '-'} '
-            'form=${mc?.widgetForm.value.name ?? '-'} '
-            'hidden=${mc?.widgetHidden.value ?? '-'} '
-            'videoFg=${mc?.videoForeground.value ?? '-'}');
-        // 音乐媒体通知诊断（荣耀等「能放歌没通知栏」排查，logpull 取）：
-        // handlerAttached=false = AudioService.init 失败（无媒体会话无通知）；
-        // notifEnabled=false = 系统通知权限/总开关被关
-        final notifHandlerAttached = MusicMediaHandler.instance != null;
-        unawaited(() async {
-          debugPrint('[DSDEBUG] musicMedia: handlerAttached=$notifHandlerAttached '
-              'notifEnabled=${await MediaNotif.isEnabled()} '
-              'notifAsked=${Pref.musicNotifAsked}');
-        }());
   }
 
   static void _toast(String msg) {

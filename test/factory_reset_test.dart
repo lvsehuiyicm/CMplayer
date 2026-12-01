@@ -90,7 +90,7 @@ void main() {
     expect(Pref.showLabTab, isTrue);
   });
 
-  test('自定义 tab：配置保留但全部停用；首页源模式回浏览器', () async {
+  test('自定义 tab：配置保留但全部停用；首页源模式回跟随点播源', () async {
     Pref.customTabs = const [
       CustomTabConfig(id: 'a', label: '小说'),
       CustomTabConfig(id: 'b', label: '音乐', enabled: false),
@@ -102,7 +102,7 @@ void main() {
     expect(tabs, hasLength(2), reason: '配置不删');
     expect(tabs.every((c) => !c.enabled), isTrue, reason: '全部停用');
     expect(tabs.first.label, '小说', reason: 'label 等字段原样保留');
-    expect(Pref.homeSourceMode, 'browser');
+    expect(Pref.homeSourceMode, 'follow');
     expect(Pref.homeBrowserUrl, 'https://example.com',
         reason: '用户填的网址属用户配置，保留');
   });

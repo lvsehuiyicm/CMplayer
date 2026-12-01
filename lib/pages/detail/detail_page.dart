@@ -27,10 +27,6 @@ import 'package:ds_player/pages/detail/widgets/cover_viewer.dart';
 import 'package:ds_player/pages/detail/widgets/detail_dialogs.dart';
 import 'package:ds_player/pages/detail/widgets/player_settings_sheet.dart';
 import 'package:ds_player/pages/detail/widgets/play_link_dialog.dart';
-import 'package:ds_player/pages/reader/comic_reader_view.dart';
-import 'package:ds_player/pages/reader/novel_reader_view.dart';
-import 'package:ds_player/pages/reader/reader_controller.dart';
-import 'package:ds_player/pages/reader/widgets/chapter_picker_sheet.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/data_status.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view_config.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
@@ -39,8 +35,6 @@ import 'package:ds_player/plugin/player_kernel/player_kernel.dart'
 import 'package:ds_player/plugin/player_kernel/widgets/binge_chrome_layer.dart';
 import 'package:ds_player/services/media/idm_downloader.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
-import 'package:ds_player/services/music/music_controller.dart';
-import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -86,8 +80,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
     UiActions.bindScope('detail', {
       // 横屏详情无 AppBar：页内显式返回（不依赖系统 BACK）
       'detail.back': Get.back<void>,
-      // 音乐播放中横幅（详情页顶部）→ 音乐播放页
-      'music.open': () => MusicController.to.openPlayerPage(),
       'detail.title': () => _showTitleToast(controller),
       'detail.fav': controller.toggleFavorite,
       // 刷剧模式入口（与胶囊/面板同源收口；形态不支持时 enter 内 toast）
@@ -97,7 +89,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
         controller.lineIndex.value,
         controller.episodeIndex.value,
       ),
-      'detail.download': () => _downloadBook(controller),
       'detail.link': () => _showPlayLinkDialog(controller),
       'detail.download_video': () => _downloadViaIdm(controller),
       'detail.nextvod': () {
@@ -154,38 +145,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// 预判小说源：选章下载（docs/reader/READER-DESIGN.md §八 P1 预判 + P2-1；
-  /// 协议前缀仍是最终裁判——预判 video 的源返回 novel:// 照样进阅读器）
-  Future<void> _downloadBook(DetailController c) async {
-    if (c.lines.isEmpty) {
-      SmartDialog.showToast('章节表未加载，稍后再试');
-      return;
-    }
-    final line = c.lines[c.lineIndex.value];
-    final key = NovelDownloadService.shelfKey(c.site.key, c.vod.vodId);
-    final statuses =
-        NovelDownloadService.to.items[key]?.chapterStatus ?? const <int>[];
-    final indices = await showChapterPicker(
-      context,
-      names: [for (final e in line.episodes) e.name],
-      statuses: statuses,
-    );
-    if (indices == null) return; // 用户放弃
-    await NovelDownloadService.to.startDownload(
-      tuple: SiteTuple(
-          key: c.site.key, api: c.site.api, ext: c.site.ext, sourceType: c.site.sourceType),
-      vodId: c.vod.vodId,
-      vodName: c.vod.vodName,
-      vodPic: c.vod.vodPic,
-      author: c.vod.director,
-      lineIndex: c.lineIndex.value,
-      lineName: line.name,
-      episodes: line.episodes,
-      indices: indices,
-    );
-    SmartDialog.showToast('已选 ${indices.length} 章加入下载队列');
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -198,13 +157,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
         if (player != null) {
           player.onPopInvokedWithResult(false, null);
         } else {
-          // 内嵌阅读器预览 chrome 开着：BACK 语义归阅读器（其 PopEntry
-          // 回调在本遍历里收栏），详情页不得退出（九期实锤：同一回调
-          // 遍历里 Get.back() 把详情页直接带走，「BACK 收不了栏」）
-          if (Get.isRegistered<ReaderController>() &&
-              Get.find<ReaderController>().previewChromeVisible) {
-            return;
-          }
           Get.back();
         }
       },
@@ -316,58 +268,7 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
       width: width ?? double.infinity,
       height: playerHeight,
       child: Obx(() {
-        // 阅读形态分叉（docs/reader/READER-DESIGN.md §3.4）：解析结果为 novel/pics
-        // 时播放区原位替换为阅读视图（loading/resolving 期间不命中，防换源残留）
-        final result = c.currentPlayResult.value;
-        if (!c.loading.value && !c.resolving.value) {
-          if (result?.type == PlayType.novel) {
-            return const ClipRect(child: NovelReaderView());
-          }
-          if (result?.type == PlayType.pics) {
-            return const ClipRect(child: ComicReaderView());
-          }
-        }
         final player = c.player;
-        // 音乐接管态（2026-09-12 体验修正）：音频已交音乐播放器起播，内核
-        // 未装载只会黑屏转圈——播放区原位显示封面图，点按进音乐播放页
-        if (c.audioTakeover.value) {
-          // TV：播放区是音乐播放页唯一入口，OK 直达（2026-10-07 焦点审计）
-          return DsFocusable(
-            autofocus: true,
-            showBadge: false,
-            onActivate: MusicController.to.openPlayerPage,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: MusicController.to.openPlayerPage,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const ColoredBox(color: Colors.black),
-                  if (c.vod.vodPic.isNotEmpty)
-                    T4Image(c.vod.vodPic, fit: BoxFit.cover),
-                  Positioned(
-                    left: 10,
-                    bottom: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text(
-                        '♪ 音乐播放中 · 点按进入播放页',
-                        style: TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
         final busy = c.loading.value || c.resolving.value;
         // 预判阅读源：文案按「内容」而非「播放地址」（§八 P1 预判接线）
         final isReaderKind = resolveSourceKind(c.site) != SourceKind.video;
@@ -939,13 +840,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if (kind == SourceKind.novel) ...[
-                  const SizedBox(width: 6),
-                  _headerIconButton(
-                    Icons.download_outlined,
-                    onTap: () => _downloadBook(c),
-                  ),
-                ],
               ] else ...[
                 _headerIconButton(
                   Icons.link,
@@ -1111,14 +1005,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    if (kind == SourceKind.novel) ...[
-                      const SizedBox(width: 6),
-                      // 纯图标钮（24×24 描边框，与收藏/回形针同家族）
-                      _headerIconButton(
-                        Icons.download_outlined,
-                        onTap: () => _downloadBook(c),
-                      ),
-                    ],
                   ] else if (_showBingePill(c)) ...[
                     // 刷剧模式入口（docs/ui/BINGE-WATCH-DESIGN.md §3.1 入口 A）：
                     // 竖屏视频源操作行右侧空位；TV/横屏/桌面不提供（形态边界）

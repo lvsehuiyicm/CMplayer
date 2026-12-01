@@ -13,9 +13,7 @@ import 'package:ds_player/services/player/fast_play_service.dart' show FastPlayS
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/pages/detail/widgets/parser_sheet.dart';
 import 'package:ds_player/pages/danmaku/danmaku_view.dart';
-import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/pages/sniff/sniff_runner.dart';
-import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/data_source.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/data_status.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/play_status.dart';
@@ -30,10 +28,8 @@ import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart'
     show clearDrpy3SegCache;
-import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
-import 'package:ds_player/services/music/music_track.dart' show musicAudioExtOf;
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/traffic_stat.dart';
 import 'package:ds_player/services/media/net_speed.dart';
@@ -286,7 +282,7 @@ class DetailController extends GetxController {
   bool _autoNextCounting = false;
 
   /// 页面退出代际（幽灵播放根治，2026-10-01）：onClose 置真后，所有播放
-  /// 启动汇聚点（_startPlay / _handlePlayStall / _audioFallbackCheck）与
+  /// 启动汇聚点（_startPlay / _handlePlayStall）与
   /// playEpisode 各长等待后检查此标志直接中止——退出发生在解析/嗅探
   /// 窗口（最长 20s）内时，onClose 的 pause 打在空 player 或打早了，
   /// 迟到的 _startPlay→setDataSource(autoplay) 会把播放拉起，页面已卸
@@ -721,7 +717,6 @@ class DetailController extends GetxController {
     currentParseUrl.value = ''; // jx 待解析 url 每集重置（弹窗两行门控）
     isJxEpisode.value = false; // jx 类标记每集重置（_playJxResult 重新置真）
     _proxyFallbackDone = false; // 代理回退每集一次
-    _musicTakeoverDone = false; // 音乐接管每集一次（分流/兜底共用）
     audioTakeover.value = false; // 播放区封面态每集重置（音乐接管后置真）
     castTakeover.value = false; // 投屏占位态每集重置（换投/本地起播后按需置真）
     if (resolveSourceKind(site) == SourceKind.video) {
@@ -835,58 +830,19 @@ class DetailController extends GetxController {
       currentPlayResult.value = result;
       _resultGen = seq;
 
-      // 阅读协议分派（docs/reader/READER-DESIGN.md §3.1）：novel/pics 不创建内核，
-      // 内容交 detail 域 ReaderController（内嵌视图替换播放区）
+      // 阅读协议分派：novel/pics 当前版本不支持阅读（v1 已拿掉阅读器）
       if (result.type == PlayType.novel || result.type == PlayType.pics) {
         resolving.value = false;
         playing.value = false;
-        final reader = Get.isRegistered<ReaderController>()
-            ? Get.find<ReaderController>()
-            : null;
-        if (reader == null) {
-          SmartDialog.showToast('阅读器不可用');
-          return; // 过渡态由 finally 兜底解除
-        }
-        // 章内进度恢复（旧记录缺字段按 0）：**仅当解析章 == 历史记录章**
-        // 才生效——进详情按历史自动恢复时二者相等（回到上次位置）；
-        // 用户从选集板切到其他章时必须从头，否则上一章的页码/滚动比例
-        // 会被带进新章（实锤：切选集新章从 33/58 开始）。
-        // 阅读器内翻章走 ReaderController.openChapter，自带清零，不经此路。
-        final history = HistoryService.to.get(site.key, vod.vodId);
-        final sameChapter = history != null &&
-            (history['episodeIndex'] as int? ?? -1) == episode;
-        reader
-          ..novelScrollRatio = sameChapter
-                ? ((history['readerScrollRatio'] as num?)?.toDouble() ?? 0)
-                : 0
-          ..comicPage =
-              sameChapter ? ((history['readerPage'] as int?) ?? 0) : 0
-          ..accept(result);
-        // 自动全屏阅读：解析出阅读内容即自动进全屏阅读路由（等价替用户点
-        // 「沉浸阅读」）。**只触发一次**（跳转即复位 _autoReader，2026-10-13
-        // 用户拍板）：返回详情后点选集是「窗口内嵌预览/换章」意图，不再
-        // 强跳全屏——想再全屏点「沉浸阅读」入口即可
-        if (_autoReader) {
-          // 过渡态结束：跳转发起即置 false，让正文渲染逻辑恢复正常
-          // （用户从阅读返回时详情数据已就绪，直接看到详情页而非纯色底）
-          _autoReader = false;
-          rxAutoReaderTransition.value = false;
-          Get.toNamed(Routes.reader);
-        }
+        SmartDialog.showToast('该源为小说/漫画，当前版本不支持阅读');
         return;
       }
 
-      // 弹幕：切集/换源 clear + 重载（清三件套须在音乐接管 return 之前，
-      // 防上一集弹幕残留到封面态）。装载点在各视频分派分支内——音乐接管
-      // 不碰弹幕（2026-09-22 实锤：音乐播放曾误触发接口匹配）
+      // 弹幕：切集/换源 clear + 重载（防上一集弹幕残留）。装载点在各视频分派分支内
       danmaku.clear();
       danmakuHasItems.value = false;
       danmakuCandidates.clear();
       if (result.type == PlayType.direct && result.url.isNotEmpty) {
-        // 音乐播放器单点分流（docs/music/MUSIC-PLAYER-DESIGN.md §四）：开关开且
-        // 产物为音频直链 → MusicController 接管（整季懒解析入队），不创建
-        // 视频内核。分流判定收口此处，禁止散落选集面板/列表入口
-        if (await _tryMusicTakeover(result)) return;
         _startDanmakuLoad(result);
         // 视频内容才创建内核（阅读源预判豁免，docs/reader/READER-DESIGN.md §3.6）
         final plPlayer = await ensureLiveKernel(result: result);
@@ -1259,15 +1215,10 @@ class DetailController extends GetxController {
     clearDrpy3SegCache();
     _prefetched = null;
     _prefetchKey = null;
-    // 音乐接管态随片/源失效：audioTakeover 卡 true 时播放区永远显示封面
-    // 不渲染内核（「没法播」的视觉根因）；接管中的旧队列属旧 vod，即行
-    // 终止（新片/源为音乐源时会在接管时重建队列）
+    // 接管态随片/源失效：audioTakeover 卡 true 时播放区永远显示封面
+    // 不渲染内核（「没法播」的视觉根因）
     if (audioTakeover.value) {
       audioTakeover.value = false;
-      _musicTakeoverDone = false;
-      if (Get.isRegistered<MusicController>()) {
-        unawaited(MusicController.to.stopAndClear());
-      }
     }
     // 清阅读/播放状态：防旧 currentPlayResult 残留渲染旧内容
     currentPlayResult.value = null;
@@ -1737,9 +1688,6 @@ class DetailController extends GetxController {
     }
   }
 
-  /// 音乐接管兜底标记（每轮 playEpisode 重置；_startPlay 的 isAudioTrack
-  /// 延迟检查与直链分流共用，防二次接管）
-  bool _musicTakeoverDone = false;
 
   /// 弹幕接口匹配（todo4#11）：当前集候选列表与挂载防竞态标记
   final danmakuCandidates = <DanmakuCandidate>[];
@@ -1917,138 +1865,6 @@ class DetailController extends GetxController {
   /// 变 false 自动回落
   final castTakeover = false.obs;
 
-  /// 音乐接管态选集联动（todo8#2）：挂件/播放页/通知栏切歌时
-  /// MusicController.index 变化 → 同步选集选中态（episodeIndex），否则
-  /// 选集板高亮停在接管时的那一集。接管发生时注册（页面销毁随 worker
-  /// 释放），仅同部影片（vodKey 匹配）回写，跨详情页的队列不联动
-  Worker? _musicIndexWorker;
-
-  void _ensureMusicIndexWorker() {
-    if (_musicIndexWorker != null) return;
-    if (!Get.isRegistered<MusicController>()) return;
-    _musicIndexWorker = ever<int>(MusicController.to.index, (_) {
-      if (!audioTakeover.value) return;
-      final t = MusicController.to.current;
-      final epIdx = t?.episodeIndex;
-      if (t == null || epIdx == null) return;
-      if (t.vodKey != '${site.key}:${vod.vodId}') return;
-      final line = lines[lineIndex.value.clamp(0, lines.length - 1)];
-      if (epIdx < line.episodes.length) {
-        episodeIndex.value = epIdx;
-      }
-    });
-  }
-
-  /// 音乐源判定（drpyS `类型` 字段 + 源名 [听] 标签，DS音乐[听] 实锤）：
-  /// 音乐源的 direct 产物语义上就是音频——php 中转/无后缀直链常态存在
-  /// （kg.php?type=mp3 302→mp3），后缀白名单会整类漏掉，故音乐源免后缀
-  /// 门禁直接接管（非音乐源仍严格走白名单，防普通影视误分流）
-  bool _isMusicSite() =>
-      const ['音乐', '听', '听书'].contains(site.category) ||
-      site.name.contains('[听]');
-
-  /// 音乐分流判定 + 接管（docs/music/MUSIC-PLAYER-DESIGN.md §四，单点收口）：
-  /// 开关关 / 产物非音频直链返回 false（照旧视频）。判定链 §六：
-  /// type=direct（到达此分支已是）+ 后缀白名单（主 url，其次画质列表）；
-  /// 音乐源产物免后缀门禁（见 _isMusicSite）；`music://` 前缀剥离产物
-  /// （musicHint）为源显式音频声明，同样免门禁。命中即把整季选集交
-  /// MusicController 懒解析入队并起播本集。
-  Future<bool> _tryMusicTakeover(T4PlayResult result) async {
-    if (!Pref.musicPlayerEnabled || _musicTakeoverDone) return false;
-    var url = result.url;
-    var ext = musicAudioExtOf(url);
-    if (ext == null && result.qualities.isNotEmpty) {
-      // 多画质：逐个找首个音频后缀命中项
-      for (final q in result.qualities) {
-        final e = musicAudioExtOf(q.url);
-        if (e != null) {
-          url = q.url;
-          ext = e;
-          break;
-        }
-      }
-    }
-    final isMusicSite = _isMusicSite();
-    if (ext == null && !isMusicSite && !result.musicHint) return false;
-    _musicTakeoverDone = true;
-    audioTakeover.value = true;
-    _ensureMusicIndexWorker();
-    resolving.value = false;
-    playing.value = false;
-    Audit.log('play.start',
-        target: '${site.name}·${vod.vodName} ${lines[lineIndex.value].episodes[episodeIndex.value].name}',
-        after: {
-          'via': 'music',
-          'ext': ext ?? (result.musicHint ? 'music://' : 'site'),
-        });
-    await MusicController.to.openFromDetail(
-      site: site,
-      vod: vod,
-      episodes: lines[lineIndex.value].episodes,
-      startIndex: episodeIndex.value,
-      lineName: lines[lineIndex.value].name,
-      // 产物原样透传：音乐源 lazy 附带的 lrc/pic 随直链入轨（歌词/单曲封面）
-      resolvedStart: result,
-      mergeMode: _mergeMode,
-    );
-    return true;
-  }
-
-  /// 产物 URL 尾部带明确视频容器后缀（含 `#.mp4` fragment 形态）→ 视频意图
-  /// 明确，P1 兜底不接管。MPV 对代理流常先起 rawaudio demux（音频轨先就绪、
-  /// 视频轨迟到），isAudioTrack 的 2s 窗口在此误判——红果果短剧实锤（视频
-  /// 起播变音乐，2026-09-22）。只豁免确定性视频容器；ts/m3u8/mpd 等流形态
-  /// 不豁免（纯音频 HLS 场景仍靠接管）
-  static bool _videoExtHintOf(String url) {
-    return RegExp(
-      r'\.(mp4|mkv|avi|mov|webm|flv)([?#].*)?$',
-      caseSensitive: false,
-    ).hasMatch(url.trim());
-  }
-
-  /// P1 兜底接管（设计 §四分流判定 2）：产物为嗅探/HLS/无后缀类（未命中
-  /// 后缀白名单），内核起播 2s 后 `isAudioTrack` 判真（纯音频流）→ 交
-  /// MusicController 接管（可播但非直链不可收藏，audioExt='' 置灰）。
-  /// 视频暂停让渡，音乐页路由由接管方打开。
-  Future<void> _audioFallbackCheck() async {
-    if (!Pref.musicPlayerEnabled || _musicTakeoverDone) return;
-    await Future<void>.delayed(const Duration(seconds: 2));
-    if (_musicTakeoverDone) return;
-    final p = player;
-    final result = currentPlayResult.value;
-    if (p == null ||
-        result == null ||
-        result.type != PlayType.direct ||
-        result.url.isEmpty ||
-        _videoExtHintOf(result.url) ||
-        !p.isAudioTrack.value) {
-      return;
-    }
-    // 页面已退出：起播后 2s 的迟到检查不得再触发音乐接管
-    if (_closed) return;
-    _musicTakeoverDone = true;
-    // 视频先让渡（abts 实锤 2026-09-22）：接管方起播/解析可能耗时甚至
-    // 跳歌链长跑，pause/封面态切换若排在 await 之后，跳歌期间视频音乐
-    // 并存播放。先停视频、切封面态、清弹幕，再交音乐核心起播
-    await p.pause(); // 让渡音频焦点
-    audioTakeover.value = true;
-    // 音频流不留弹幕（2026-09-22）：直链装载的弹幕（含自动匹配）可能已
-    // 在 2s 窗口内注入，接管即弃——播放区已换封面态，弹幕无意义
-    danmaku.clear();
-    danmakuHasItems.value = false;
-    _ensureMusicIndexWorker();
-    await MusicController.to.takeoverFromVideo(
-      site: site,
-      vod: vod,
-      episodes: lines[lineIndex.value].episodes,
-      startIndex: episodeIndex.value,
-      lineName: lines[lineIndex.value].name,
-      url: result.url,
-      headers: result.headers,
-    );
-    resolving.value = false;
-    playing.value = false;
-  }
 
   Future<void> _startPlay(
     String url,
@@ -2095,11 +1911,6 @@ class DetailController extends GetxController {
       upstream: currentPlayResult.value?.rawUrl,
     );
     final plPlayer = player!;
-    // 视频互斥（docs/music/MUSIC-PLAYER-DESIGN.md §三）：视频起播让渡音频焦点，
-    // 返回不自动恢复
-    if (Get.isRegistered<MusicController>()) {
-      unawaited(MusicController.to.pauseForVideo());
-    }
     // ignore: cascade_invocations
     plPlayer
       ..removeStatusLister(_onStatusChanged)
@@ -2142,9 +1953,6 @@ class DetailController extends GetxController {
     // 杀进程后历史回退上一集——mergeList 合并儿歌源真机实锤
     _lastRecordPos = 0;
     _record(seekSeconds);
-    // P1 兜底：非音频直链产物（HLS/无后缀）起播 2s 后按 isAudioTrack 判定
-    // 是否纯音频 → 音乐接管（判定内部自检开关，视频流无感知）
-    unawaited(_audioFallbackCheck());
     // 首帧 watchdog（§5.1）：捕获当轮代际，12s 无首帧触发降级状态机
     _lastPlayUrl = url;
     _lastPlayHeaders = headers;
@@ -2290,7 +2098,6 @@ class DetailController extends GetxController {
     switch (repeatMode.value) {
       case PlayRepeatMode.stop:
         _autoNextCounting = false; // 播完停止
-        _musicVideoStopped();
         _maybeAutoNextVod();
       case PlayRepeatMode.oneLoop:
         SmartDialog.showToast('单集循环');
@@ -2307,8 +2114,7 @@ class DetailController extends GetxController {
         } else {
           _autoNextCounting = false;
           SmartDialog.showToast('播放完毕');
-          _musicVideoStopped();
-          _maybeAutoNextVod();
+            _maybeAutoNextVod();
         }
     }
   }
@@ -2368,11 +2174,6 @@ class DetailController extends GetxController {
     Pref.autoPlayNextVod = next;
     SmartDialog.showToast(
         next ? '已开启续播：播完自动播放来源列表下一部' : '已关闭续播');
-  }
-
-  /// 视频播放终止（播完停止/整列表播完）：音乐挂件回前台（融合篇 §三）
-  void _musicVideoStopped() {
-    if (Get.isRegistered<MusicController>()) MusicController.to.videoStopped();
   }
 
   /// 控制栏循环按钮：循环切换模式并持久化（显式选择后不再由旧开关推导）
@@ -2658,7 +2459,6 @@ class DetailController extends GetxController {
       ..pause()
       ..releasePlayCount();
     BackgroundPlay.stop();
-    if (Get.isRegistered<MusicController>()) MusicController.to.videoStopped();
   }
 
   /// 投上即停本地（DLNA-CAST §6，对齐 FongMi onCasted）：pause 本地内核
@@ -2677,7 +2477,6 @@ class DetailController extends GetxController {
     }
     k.pause();
     BackgroundPlay.stop();
-    if (Get.isRegistered<MusicController>()) MusicController.to.videoStopped();
   }
 
   void toggleFavorite() {
@@ -2686,27 +2485,6 @@ class DetailController extends GetxController {
       vod,
     );
     isFavorite.value = FavoriteService.to.isFav(site.key, vod.vodId);
-    // 统一书柜联动（docs/reader/BOOKSHELF-DESIGN.md §3.3）：小说/漫画源收藏时
-    // 书架同步生成在线条目（「我的收藏」行为不变）；取消收藏同步摘除，
-    // 已下载/本地导入的条目仅摘标记保留
-    final kind = resolveSourceKind(site);
-    if (kind != SourceKind.video && !vod.isAction) {
-      final tuple =
-          SiteTuple(key: site.key, api: site.api, ext: site.ext, sourceType: site.sourceType);
-      if (isFavorite.value) {
-        NovelDownloadService.to.addOnlineEntry(
-          tuple: tuple,
-          vodId: vod.vodId,
-          vodName: vod.vodName,
-          vodPic: vod.vodPic,
-          author: vod.director,
-          sourceKind: kind == SourceKind.comic ? 'comic' : 'novel',
-        );
-      } else {
-        NovelDownloadService.to
-            .removeOnlineEntry(tuple: tuple, vodId: vod.vodId);
-      }
-    }
   }
 
   /// 换源入口：弹出站源选择 → 搜索同名影片切换
@@ -2840,13 +2618,8 @@ class DetailController extends GetxController {
     _record();
     _disarmFirstFrameWatch(); // 宿主销毁：在飞 watchdog 一并取消
     _dsWorker?.dispose();
-    _musicIndexWorker?.dispose();
     // 字幕会话状态销毁（cue 表释放；position 监听随内核解绑，无独立订阅）
     subtitle.dispose();
-    // 阅读进度最后兜底落盘（防抖之外的退出时机，§3.5）
-    if (Get.isRegistered<ReaderController>()) {
-      Get.find<ReaderController>().recordProgress();
-    }
     // 定时关闭回调随页面销毁（服务单例的定时器可跨页存活，回调置空防悬挂）
     sleepTimerService
       ..onPause = null
@@ -2869,7 +2642,6 @@ class DetailController extends GetxController {
     NetSpeedMonitor.stop();
     BackgroundPlay.stop();
     // 页面销毁=视频会话结束：音乐挂件回前台（融合篇 §三）
-    if (Get.isRegistered<MusicController>()) MusicController.to.videoStopped();
     super.onClose();
   }
 }

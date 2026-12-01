@@ -42,11 +42,6 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
-import 'package:ds_player/pages/browser/browser_controller.dart';
-import 'package:ds_player/pages/browser/widgets/clear_data_dialog.dart';
-import 'package:ds_player/pages/browser/widgets/engine_picker_sheet.dart';
-import 'package:ds_player/services/browser_prefs.dart';
-import 'package:ds_player/services/browser/search_engines.dart';
 
 /// 源管理（含「接口配置」多 profile 分组）
 class SiteManageTab extends StatefulWidget {
@@ -191,12 +186,11 @@ class _SiteManageTabState extends State<SiteManageTab> {
   /// 当前启用的电视地址（空 = 接口默认）
   String get _activeLiveUrl => LiveProfiles.activeUrl;
 
-  /// 首页内容源当前生效模式（带授权回落：未授权恒 browser）
+  /// 首页内容源当前生效模式
   String get _homeModeEffective =>
       ProCatalog.homeSourceModeEffective(Pref.homeSourceMode);
 
   String _modeTitle(String mode) => switch (mode) {
-        ProCatalog.homeSourceModeBrowser => '浏览器',
         ProCatalog.homeSourceModeFollow => '跟随点播源',
         ProCatalog.homeSourceModeCustom => '自定义源',
         _ => mode,
@@ -205,8 +199,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
   String _modeSubtitle(String mode,
       {required T4Site? home, required bool fixed}) {
     switch (mode) {
-      case ProCatalog.homeSourceModeBrowser:
-        return '首页为内置网页浏览器，可自行输入网址（不依赖自定义规则）';
       case ProCatalog.homeSourceModeFollow:
         return home == null
             ? '跟随点播当前源（当前未配置点播源）'
@@ -601,8 +593,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
         children: [
           SizedBox(height: 260, child: _lockedView(cs)),
           const Divider(height: 8),
-          _groupTitle(context, '浏览器'),
-          _browserSettingsCard(context),
         ],
       );
     }
@@ -819,13 +809,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
             );
           }),
         ),
-        const SizedBox(height: 8),
-        const Divider(height: 8),
-        // 浏览器设置（HOME-BROWSER-DESIGN §七「浏览器设置」）：
-        // 搜索引擎 / 桌面版默认 / 下载前询问 / 起始页 / 清除数据入口。
-        // 未授权用户同样可用（浏览器是中立门面，不进 Pro 门）。
-        _groupTitle(context, '浏览器'),
-        _browserSettingsCard(context),
         const SizedBox(height: 8),
         const Divider(height: 8),
         _groupTitle(context, '电视源'),
@@ -1345,204 +1328,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
   }
 
   // ── 浏览器设置卡（HOME-BROWSER-DESIGN §七）──
-  Widget _browserSettingsCard(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final engine = BrowserPrefs.engine;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        children: [
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.search, size: 18),
-            title: const Text('搜索引擎', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              '地址栏输入关键词时使用：${engine.name}',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => _pickBrowserEngine(context),
-          ),
-          SwitchListTile(
-            dense: true,
-            secondary: const Icon(Icons.desktop_windows_outlined, size: 18),
-            title: const Text('桌面版网站（默认）',
-                style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              '站点级设置优先（浏览器菜单里可单独切换本站）',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-            value: BrowserPrefs.globalDesktop,
-            onChanged: (v) {
-              final ctl = Get.isRegistered<BrowserController>()
-                  ? Get.find<BrowserController>()
-                  : null;
-              if (ctl != null) {
-                ctl.setGlobalDesktop(v);
-              } else {
-                BrowserPrefs.globalDesktop = v;
-              }
-              setState(() {});
-            },
-          ),
-          SwitchListTile(
-            dense: true,
-            secondary: const Icon(Icons.download_outlined, size: 18),
-            title: const Text('下载前询问', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              '关闭后直接加入系统下载',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-            value: BrowserPrefs.downloadAsk,
-            onChanged: (v) {
-              BrowserPrefs.downloadAsk = v;
-              setState(() {});
-            },
-          ),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.image_outlined, size: 18),
-            title: const Text('起始页海报', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              BrowserPrefs.posterOnline ? '必应每日壁纸（在线，每天一换）' : '内置壁纸（随机）',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => _pickPosterMode(context),
-          ),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.home_outlined, size: 18),
-            title: const Text('起始页地址', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              BrowserPrefs.startUrl.isEmpty
-                  ? '未设置（显示浏览器起始页）'
-                  : BrowserPrefs.startUrl,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => _editBrowserStartUrl(context),
-          ),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.delete_sweep_outlined, size: 18),
-            title: const Text('清除浏览数据', style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              '记录 / Cookie 与站点数据 / 缓存',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () => _clearBrowserData(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _pickBrowserEngine(BuildContext context) async {
-    final picked = await showAppSheetBox<SearchEngine>(
-      context,
-      builder: (_) => EnginePickerSheet(current: BrowserPrefs.engine),
-    );
-    if (picked == null || !context.mounted) return;
-    SearchEngine selected;
-    if (picked.key == SearchEngines.customKey) {
-      final template = await showCustomEngineDialog(
-        context,
-        BrowserPrefs.engineTemplate,
-      );
-      if (template == null) return;
-      selected = SearchEngine(
-        key: SearchEngines.customKey,
-        name: '自定义',
-        template: template,
-      );
-    } else {
-      selected = picked;
-    }
-    // 浏览器页已挂载时走 controller，地址栏 hint 即时刷新
-    final ctl = Get.isRegistered<BrowserController>()
-        ? Get.find<BrowserController>()
-        : null;
-    if (ctl != null) {
-      ctl.selectEngine(selected);
-    } else {
-      BrowserPrefs.setEngine(selected);
-    }
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _pickPosterMode(BuildContext context) async {
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: const Text('起始页海报'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(dialogContext).pop('builtin'),
-            child: const Text('内置壁纸（随机）'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(dialogContext).pop('bing'),
-            child: const Text('必应每日壁纸（在线，每天一换）'),
-          ),
-        ],
-      ),
-    );
-    if (picked == null) return;
-    BrowserPrefs.posterOnline = picked == 'bing';
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _editBrowserStartUrl(BuildContext context) async {
-    final ctrl = TextEditingController(text: BrowserPrefs.startUrl);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('浏览器起始页'),
-        content: ClearableTextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            isDense: true,
-            hintText: 'https://example.com（留空 = 起始页）',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(ctrl.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    ); // 勿 whenComplete(dispose ctrl)：showDialog 的 future 在 pop 即完成（不等退出动画），动画期 TextField 仍持引用，拆树 removeListener 撞 disposed 断言红屏（真机实锤），交 GC 回收
-    if (value == null) return;
-    BrowserPrefs.setStartUrl(value);
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _clearBrowserData(BuildContext context) async {
-    // 浏览器页未挂载时也要能清（设置是独立入口）：按需建常驻控制器，
-    // 只做数据清理，不挂 WebView（attached 仍为 false）
-    final ctl = Get.isRegistered<BrowserController>()
-        ? Get.find<BrowserController>()
-        : Get.put(BrowserController(), permanent: true);
-    final targets = await showClearDataDialog(context);
-    if (targets == null || targets.isEmpty) return;
-    await ctl.clearData(targets);
-    if (mounted) {
-      SmartDialog.showToast('已清除所选浏览数据');
-      setState(() {});
-    }
-  }
-
   Widget _groupTitle(BuildContext context, String title) {
     final cs = Theme.of(context).colorScheme;
     return Padding(

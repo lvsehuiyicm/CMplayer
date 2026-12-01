@@ -13,8 +13,6 @@ import 'package:ds_player/plugin/player_kernel/models/data_status.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/history_service.dart' show HistoryService;
 import 'package:ds_player/services/media/idm_downloader.dart' show IdmDownloader;
-import 'package:ds_player/services/music/music_controller.dart'
-    show MusicController, MusicPlayState;
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
 import 'package:ds_player/services/site/site_service.dart'
@@ -987,7 +985,7 @@ class DsBridge {
   }
 
   /// fm.stat（设计 §4.2.2）：会话解析静态优先级 DetailController >
-  /// MusicController > 空态（Get.isRegistered 才 find，零新注册表）
+  /// 空态（Get.isRegistered 才 find，零新注册表）
   Map<String, dynamic> _playerStat() {
     final d =
         Get.isRegistered<DetailController>() ? Get.find<DetailController>() : null;
@@ -1021,24 +1019,6 @@ class DsBridge {
         title: title,
         artist: '',
         artwork: d.vod.vodPic,
-      );
-    }
-    final m =
-        Get.isRegistered<MusicController>() ? Get.find<MusicController>() : null;
-    if (m != null) {
-      final t = m.current;
-      final st = m.playState.value;
-      return fmStatOf(
-        hasSession: t != null,
-        playing: m.isPlaying,
-        paused: st == MusicPlayState.paused,
-        buffering: st == MusicPlayState.buffering,
-        durationSec: m.durationMs.value ~/ 1000,
-        positionSec: m.positionMs.value ~/ 1000,
-        url: t?.url ?? '',
-        title: t?.title ?? '',
-        artist: t?.artist ?? '',
-        artwork: t?.cover ?? '',
       );
     }
     return fmStatOf(
@@ -1080,29 +1060,6 @@ class DsBridge {
         case 'replay':
           await k.seekTo(Duration.zero);
           await k.play();
-      }
-      return {'ok': true};
-    }
-    final m =
-        Get.isRegistered<MusicController>() ? Get.find<MusicController>() : null;
-    if (m != null && m.current != null) {
-      switch (action) {
-        case 'play':
-          await m.playPause();
-        case 'pause':
-          await m.pause();
-        case 'stop':
-          // 音乐 stop 用 pause：stopAndClear 会销毁队列+撤通知，语义过重
-          await m.pause();
-        case 'prev':
-          await m.playPrev();
-        case 'next':
-          await m.playNext();
-        case 'loop':
-          m.cycleMode();
-        case 'replay':
-          await m.seek(Duration.zero);
-          if (!m.isPlaying) await m.playPause();
       }
       return {'ok': true};
     }

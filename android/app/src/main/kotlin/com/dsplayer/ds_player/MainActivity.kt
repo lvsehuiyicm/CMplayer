@@ -1,18 +1,12 @@
 package com.dsplayer.ds_player
 
 import android.app.ActivityManager
-import android.app.DownloadManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.net.Uri
-import android.os.Environment
 import android.provider.MediaStore
 import android.view.KeyEvent
 import android.os.Build
@@ -30,97 +24,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
-import com.ryanheise.audioservice.AudioServiceActivity
 import com.dsplayer.ds_player.qjs.QjsEngineBridge
 import com.dsplayer.ds_player.kernel_bridge.FfmpegDecoderLoader
 import com.dsplayer.ds_player.kernel_bridge.KernelBridgeHost
 
-// AudioServiceActivity（docs/music/MUSIC-PLAYER-DESIGN.md §八）：音乐前台服务/
-// MediaSession 生命周期宿主基类（audio_service 要求，功能等同 FlutterActivity）
-class MainActivity : AudioServiceActivity() {
+class MainActivity : FlutterActivity() {
     private var engineRef: FlutterEngine? = null
-
-    /** 下载入队等待存储权限的结果（Android 9 及以下需要 WRITE） */
-    private class PendingDownload(
-        val args: Map<*, *>,
-        val result: MethodChannel.Result,
-    )
-
-    private var pendingDownload: PendingDownload? = null
-
-    /**
-     * 首页浏览器下载入队（HOME-BROWSER-DESIGN §8.3）。
-     *
-     * Android 10+ 走系统 DownloadManager 不需要写存储权限；9 及以下
-     * （targetSdk 28 的 legacy 路径）先申请 WRITE_EXTERNAL_STORAGE。
-     */
-    private fun enqueueBrowserDownload(args: Map<*, *>, result: MethodChannel.Result) {
-        val url = args["url"]?.toString()?.trim().orEmpty()
-        if (url.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://"))) {
-            result.error("bad_args", "下载地址无效", null)
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            if (pendingDownload != null) {
-                result.error("busy", "正在等待存储权限", null)
-                return
-            }
-            pendingDownload = PendingDownload(args, result)
-            requestPermissions(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQ_DOWNLOAD_STORAGE,
-            )
-            return
-        }
-        doEnqueueDownload(args, result)
-    }
-
-    private fun doEnqueueDownload(args: Map<*, *>, result: MethodChannel.Result) {
-        val url = args["url"]?.toString()?.trim().orEmpty()
-        val rawName = args["fileName"]?.toString().orEmpty()
-        val fileName = sanitizeDownloadName(rawName)
-        val title = args["title"]?.toString()?.takeIf { it.isNotBlank() } ?: fileName
-        val mime = args["mimeType"]?.toString()?.takeIf { it.isNotBlank() }
-        val ua = args["userAgent"]?.toString()?.takeIf { it.isNotBlank() }
-        try {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(title)
-                setDescription("DsPlayer 浏览器下载")
-                setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
-                )
-                setDestinationInExternalPublicDir(
-                    "${Environment.DIRECTORY_DOWNLOADS}/DsPlayer",
-                    fileName,
-                )
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(true)
-                if (ua != null) addRequestHeader("User-Agent", ua)
-                if (mime != null) setMimeType(mime)
-            }
-            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
-            result.success("已加入下载：$fileName")
-        } catch (e: Exception) {
-            result.error("enqueue_failed", e.message ?: "下载入队失败", null)
-        }
-    }
-
-    /** DownloadManager 文件名限制：去路径分隔符/控制字符，兜底 download；
-     *  全点文件名（'.'/'..'）会被解析成当前/父目录，必须拒绝 */
-    private fun sanitizeDownloadName(name: String): String {
-        val cleaned = name
-            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        if (cleaned.isEmpty() || Regex("^\\.+$").matches(cleaned)) {
-            return "download"
-        }
-        return if (cleaned.length <= 120) cleaned else cleaned.substring(0, 120)
-    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,50 +42,12 @@ class MainActivity : AudioServiceActivity() {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        ensureMusicNotificationChannel()
-    }
-
-    /**
-     * 媒体通知渠道预占坑（锁屏显示修复，2026-09-30 大佬反馈实锤）：
-     * audio_service fork 创建渠道写死 IMPORTANCE_LOW 且不设 lockscreenVisibility
-     * （AudioService.java:691）——LOW 渠道部分 ROM 锁屏不显示、PRIVATE 默认
-     * 锁屏隐藏内容。渠道属性在 O+ 固化（同 ID 重建不更新属性），故：
-     * ①换新 ID com.dsplayer.music.v2 并在此预创建 IMPORTANCE_DEFAULT +
-     *   VISIBILITY_PUBLIC；audio_service 侧 getNotificationChannel 非空即
-     *   跳过创建（AudioService.java:689），属性保持 ours，零 fork 改动；
-     * ②删除旧 com.dsplayer.music 渠道（固化的 LOW+PRIVATE 无法代码更新）。
-     * Dart 侧 config（main.dart）的 androidNotificationChannelId 与此同步。
-     */
-    private fun ensureMusicNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        try {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            val channel = NotificationChannel(
-                MUSIC_NOTIFICATION_CHANNEL_ID,
-                "音乐播放",
-                NotificationManager.IMPORTANCE_DEFAULT,
-            )
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC)
-            channel.setDescription("音乐播放控制")
-            manager.createNotificationChannel(channel)
-            // 旧渠道（固化的 LOW+PRIVATE）清理；已删除渠道 delete 为 no-op
-            manager.deleteNotificationChannel("com.dsplayer.music")
-        } catch (_: Exception) {
-            // 渠道准备失败不阻塞启动：audio_service 会按 config 兜底自建
-        }
     }
 
     // QJS 引擎进程隔离桥（docs/plugin/QJS-PROCESS-ISOLATION-DESIGN.md §3.1）
     private val qjsEngineBridge by lazy { QjsEngineBridge(applicationContext) }
 
     companion object {
-        // 媒体通知渠道 ID（ensureMusicNotificationChannel 预占坑；与 main.dart
-        // AudioServiceConfig.androidNotificationChannelId 双处同步，勿只改一处）
-        const val MUSIC_NOTIFICATION_CHANNEL_ID = "com.dsplayer.music.v2"
-
-        // 首页浏览器下载：Android 9 及以下的 WRITE_EXTERNAL_STORAGE 请求码
-        private const val REQ_DOWNLOAD_STORAGE = 0xD5
-
         // 图片原生下载池（进程级常驻，docs/infra/IMAGE-PY-PERF-DEV-PLAN.md T5）：
         // 池尺寸防线程创建抖动，并发与池尺寸统一经 setImageWorkers 热调整
         // （docs/ui/VOD-PERF-OPT-DESIGN.md P0-3：Dart 侧并发 = imageWorkers，
@@ -194,8 +65,6 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 回前台强制收后台岛（IslandOverlay 悬浮窗兜底收起，防与前台岛叠影）
-        IslandOverlay.forceHideIfShowing()
         // 智能安装转发（2026-10-14）：ImportGate 经进程内静态通道塞的
         // aiScan payload（主任务被 moveTaskToFront 拉回的场景没有新
         // intent，onResume 是唯一触发点）；Dart 未就绪时暂存 pendingIncoming
@@ -232,17 +101,6 @@ class MainActivity : AudioServiceActivity() {
         if (requestCode == PyPluginBridge.REQ_STORAGE) {
             PyPluginBridge.onPermissionResult(
                 grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
-        }
-        if (requestCode == REQ_DOWNLOAD_STORAGE) {
-            val pending = pendingDownload
-            pendingDownload = null
-            if (pending == null) return
-            if (grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                doEnqueueDownload(pending.args, pending.result)
-            } else {
-                pending.result.error("permission", "未授予存储权限，无法保存到下载目录", null)
-            }
         }
     }
 
@@ -368,20 +226,6 @@ class MainActivity : AudioServiceActivity() {
         }
         // PDF 预览桥（TEXT-PREVIEW-ACTION-DESIGN §五）：PdfRenderer 按页渲 PNG
         PdfBridge.register(flutterEngine.dartExecutor.binaryMessenger)
-        // 首页浏览器下载（HOME-BROWSER-DESIGN §8.3）：系统 DownloadManager
-        // 入队，通知栏进度/完成后点按打开都由系统提供
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "com.dsplayer/download",
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "enqueue" -> enqueueBrowserDownload(
-                    call.arguments as? Map<*, *> ?: emptyMap<Any, Any>(),
-                    result,
-                )
-                else -> result.notImplemented()
-            }
-        }
         // 图片原生下载：部分图床（如豆瓣）按 TLS 指纹风控，dart:io 带
         // 正确 Referer/UA 仍 403，原生 HttpURLConnection 可过。仅 Android 用。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/image")
@@ -1114,34 +958,6 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // 后台灵动岛悬浮窗桥（docs/music/MUSIC-BALL-FUSION-DESIGN.md §七）：权限探测/
-        // 授权跳转 + 退后台呈现/回前台收岛 + 后台期间曲目与播放态跟随
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/island")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "isPermission" -> result.success(IslandOverlay.isPermission(this))
-                    "requestPermission" -> {
-                        IslandOverlay.requestPermission(this)
-                        result.success(true)
-                    }
-                    "show", "update" -> {
-                        val title = call.argument<String>("title") ?: ""
-                        val cover = call.argument<String>("cover")
-                        val playing = call.argument<Boolean>("playing") ?: false
-                        if (call.method == "show") {
-                            IslandOverlay.show(applicationContext, title, cover, playing)
-                        } else {
-                            IslandOverlay.update(applicationContext, title, cover, playing)
-                        }
-                        result.success(true)
-                    }
-                    "hide" -> {
-                        IslandOverlay.hide()
-                        result.success(true)
-                    }
-                    else -> result.notImplemented()
-                }
-            }
         // 播放诊断环境快照（docs/player/HARMONY-DIAG-DESIGN.md §4.2）：只读 Build
         // 设备信息，鸿蒙 4.2 远程排查用（.os.Build 不可变，无隐私敏感项）
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/device_info")
@@ -1214,29 +1030,6 @@ class MainActivity : AudioServiceActivity() {
                                 }
                             }
                         }.start()
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-        // 系统通知权限桥（Android 13+ POST_NOTIFICATIONS，音乐媒体通知）：
-        // targetSdk 28 的一次性系统弹窗点拒后永不重弹，Dart 侧 MediaNotif 在
-        // 起播时经此通道探测/申请（每次安装只主动弹一次，见 MediaNotif 注释）
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/media_notif")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "isEnabled" -> result.success(
-                        // NotificationManagerCompat 兼容 API < 24（恒 true），免版本判断
-                        Build.VERSION.SDK_INT < 33 ||
-                            NotificationManagerCompat.from(this).areNotificationsEnabled()
-                    )
-                    "request" -> {
-                        // 结果不回调：授予后下一轮 notify（进度 1s 节流）即重评显示，
-                        // Dart 侧以 Pref.musicNotifAsked 防重入
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            requestPermissions(
-                                arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x7004)
-                        }
-                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

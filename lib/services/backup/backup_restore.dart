@@ -7,8 +7,6 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/log/audit_log.dart';
-import 'package:ds_player/services/music/music_favorite_service.dart';
-import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/box_backup.dart';
@@ -209,7 +207,7 @@ abstract final class BackupRestore {
     final pre = await BackupService.export(
       sectionIds: {
         for (final d in BackupService.sectionDefs)
-          if (d.boxName != null && d.id != 'musicLib') d.id,
+          if (d.boxName != null) d.id,
       },
       includeFiles: false,
       tag: 'pre_restore',
@@ -271,14 +269,6 @@ abstract final class BackupRestore {
         HistoryService.to.reloadFromBox();
       }
       // 音乐收藏/书架的 Rx 内存态同步重建（缺了会显示恢复前旧数据到重启）
-      if (selected.contains('musicFav') &&
-          Get.isRegistered<MusicFavoriteService>()) {
-        MusicFavoriteService.to.reloadFromBox();
-      }
-      if (selected.contains('shelf') &&
-          Get.isRegistered<NovelDownloadService>()) {
-        NovelDownloadService.to.reloadFromBox();
-      }
       // 外观完成态刷新：settings 恢复后主题/背景即时生效——bumpRevision
       // 驱动 MyApp rebuild 换 ThemeData（forceAppUpdate=ANR 实锤禁用；
       // Get.appUpdate 够不到 ThemeData 生成，theme_utils 头注释）
@@ -485,8 +475,6 @@ abstract final class BackupRestore {
       if (selected.contains('player')) BoxBackups.video.saveNow();
       if (selected.contains('search')) BoxBackups.historyWord.saveNow();
       if (selected.contains('favorites')) BoxBackups.favorite.saveNow();
-      if (selected.contains('shelf')) BoxBackups.novelShelf.saveNow();
-      if (selected.contains('musicFav')) BoxBackups.musicFav.saveNow();
     } catch (_) {}
   }
 }
