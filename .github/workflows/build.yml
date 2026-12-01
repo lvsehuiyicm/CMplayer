@@ -56,24 +56,33 @@ jobs:
             echo "::error::Missing secret ANDROID_DEBUG_KEYSTORE_B64 (Base64 of debug.keystore). Add it in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
+          # Decode ONCE, verify it is a real keystore, then copy it to every
+          # location AGP might read. (Build #2 lesson: decoding three times
+          # and only checking the last copy left an empty file undetected
+          # until keytool hit EOFException.)
+          printf '%s' "$KEYSTORE_B64" | base64 -d > /tmp/debug.keystore
+          KS_SIZE=$(stat -c%s /tmp/debug.keystore)
+          echo "decoded keystore size: $KS_SIZE bytes (expected 2706)"
+          if [ "$KS_SIZE" -eq 0 ]; then
+            echo "::error::Decoded keystore is empty (0 bytes). The ANDROID_DEBUG_KEYSTORE_B64 secret is wrong or empty; re-set it from the base64 of debug.keystore."
+            exit 1
+          fi
           mkdir -p ~/.android
-          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-          xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
-          mkdir -p "$xdg/.android"
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$xdg/.android/debug.keystore"
+          cp /tmp/debug.keystore ~/.android/debug.keystore
           # AGP 9 reads the debug keystore from the XDG path (no dot):
           # $XDG_CONFIG_HOME/android/debug.keystore. Build #1 failed here:
           # KeytoolException reading AndroidDebugKey from
           # /home/runner/.config/android/debug.keystore (it never looked at
           # ~/.android/debug.keystore), so write the same keystore there too.
-          mkdir -p "$xdg/android"
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$xdg/android/debug.keystore"
+          xdg="${XDG_CONFIG_HOME:-$HOME/.config}"
+          mkdir -p "$xdg/.android" "$xdg/android"
+          cp /tmp/debug.keystore "$xdg/.android/debug.keystore"
+          cp /tmp/debug.keystore "$xdg/android/debug.keystore"
           if [ -n "${ANDROID_USER_HOME:-}" ]; then
             mkdir -p "$ANDROID_USER_HOME"
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$ANDROID_USER_HOME/debug.keystore"
+            cp /tmp/debug.keystore "$ANDROID_USER_HOME/debug.keystore"
           fi
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null \
-            | grep -i "SHA256" | head -3
+          ls -l ~/.android/debug.keystore "$xdg/android/debug.keystore"
           # Verify the copy Gradle actually reads; fail fast if unreadable.
           keytool -list -keystore "$xdg/android/debug.keystore" -storepass android
 
