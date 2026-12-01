@@ -6,7 +6,7 @@ android {
     namespace = "com.dsplayer.plugin.mpv"
 
     defaultConfig {
-        applicationId = "com.dsplayer.plugin.mpv"
+        applicationId = "com.zhulong.plugin.mpv"
         versionCode = 6
         // 插件升版本双处同步：必须与 assets/plugin.json 的 pluginVersion 一起改
         //（convention 的 checkPluginVersion task 强制校验）

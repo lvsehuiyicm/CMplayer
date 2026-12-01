@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="DsPlayer IJK 内核"
+        android:label="烛龙 IJK 内核"
         android:icon="@android:mipmap/sym_def_app_icon">
         <!-- 占位组件（无 UI，打开即 finish）：不注册 MAIN/LAUNCHER——
              桌面不显示图标，与 py/mpv 插件一致。本体经 DexClassLoader

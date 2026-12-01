@@ -18,7 +18,7 @@ configurations.all {
 
 // DsPlayer Open 为 1.0.0 后继版：release 必须与已发布的 1.0.0（v1.0.0，用
 // debug keystore 签名）**同签名**，否则老用户无法覆盖升级。故 release 恒用
-// debug keystore（本地 ~/.android/debug.keystore，指纹 342f445d…f7b3），
+// debug keystore（本地 ~/.android/debug.keystore，指纹 b08bbcbf…77d），
 // 不引入独立 release keystore——open 版无授权校验，签名无安全意义，维护
 // 可覆盖升级优先。这样任何构建环境（有没有 key.properties）签名都一致。
 
@@ -71,7 +71,7 @@ android {
         // 身份 = 1.0.0 后继版（open）：包名与已发布的 1.0.0 一致，配合
         // v1.0.0 同款 debug keystore 签名 ⇒ 老用户可直接覆盖安装升级、数据保留。
         // namespace 保持 com.dsplayer.ds_player 不动（Kotlin 目录/插件桥同包名）。
-        applicationId = "com.dsplayer.ds_player"
+        applicationId = "com.zhulong.tv"
         // minSdk/targetSdk 显式钉死，不随 Flutter SDK 漂移（flutter.minSdkVersion=24）
         minSdk = 24
         // targetSdk 28：为「端内执行插件」（app 数据目录 dlopen/exec 下载的二进制/脚本引擎）

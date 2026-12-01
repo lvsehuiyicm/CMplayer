@@ -3,12 +3,15 @@
     <!-- 内核插件可见性（Android 11+ 包可见性；targetSdk 28 下不过滤，
          此声明为未来提升 targetSdk 的保险 + 插件整合包横幅检测用） -->
     <queries>
-        <package android:name="com.dsplayer.plugin.mpv" />
+        <package android:name="com.zhulong.plugin.mpv" />
         <!-- Python 爬虫引擎插件（docs/plugin/PY-PLUGIN-DESIGN.md §6.1） -->
-        <package android:name="com.dsplayer.plugin.python" />
+        <package android:name="com.zhulong.plugin.python" />
         <!-- QJS 引擎 / Agent UI（曾漏声明，2026-09-12 补齐） -->
-        <package android:name="com.dsplayer.plugin.qjs" />
-        <package android:name="com.dsplayer.plugin.agent" />
+        <package android:name="com.zhulong.plugin.qjs" />
+        <package android:name="com.zhulong.plugin.agent" />
+        <!-- IJK 内核 / FFmpeg 软解（2026-12-01 补齐：跨包加载需包可见性，原版漏声明导致检测不到） -->
+        <package android:name="com.zhulong.plugin.ijk" />
+        <package android:name="com.zhulong.plugin.ffmpeg" />
         <!-- 插件整合包安装器（docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五） -->
         <package android:name="com.dsplayer.plugin.bundle" />
     </queries>
@@ -30,7 +33,7 @@
          已知代价：**release 包的 adb 自动化不再可用**（安全优先；debug 包
          用明文注册，开发/验收流程不受影响）。MCP 控制面不受影响（走进程内
          通道，不经广播）。-->
-    <!-- 权限名按 applicationId 派生：release = com.dsplayer.ds_player
+    <!-- 权限名按 applicationId 派生：release = com.zhulong.tv
          .permission.DEBUG_BUS；debug 用明文注册不声明本权限。
          **勿改成固定字面量**——debug/release 同签名不同包名，声明同名
          signature 权限会让第二个包 INSTALL_FAILED_DUPLICATE_PERMISSION
@@ -98,7 +101,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false"/>
     <application
-        android:label="DsPlayer Open"
+        android:label="烛龙"
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
@@ -213,15 +216,15 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
-            <!-- dsplayer://sub?lang=xx&name=xx&url=xx 订阅导入深链：
+            <!-- zhulong://sub?lang=xx&name=xx&url=xx 订阅导入深链：
                  校验 → 确认 → 下载 → 落盘 sdcard/dsplayer 对应 lang 目录
                  （json/jx 专属，其余 spider/<lang>）；完成即终结回来源。
-                 open 版沿用 dsplayer://sub（与 1.0 同 scheme）。 -->
+                 烛龙版用 zhulong://sub（原 dsplayer://sub 已改名）。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="dsplayer" android:host="sub"/>
+                <data android:scheme="zhulong" android:host="sub"/>
             </intent-filter>
         </activity>
         <!-- Web 源多开挂机窗口（docs/web/WEB-WINDOW-DESIGN.md）：独立

@@ -59,7 +59,7 @@ abstract final class DanmakuService {
     try {
       final req = await client.getUrl(Uri.parse(url));
       // 带 UA、不带 Referer（T4 通用约定）
-      req.headers.set('user-agent', 'DsPlayer/0.1');
+      req.headers.set('user-agent', 'Zhulong/1.0');
       final resp = await req.close();
       // Dart HttpClient 只自动解 gzip（http_impl.dart 仅 == gzip 分支）；
       // B 站 list.so 返回 deflate，必须按 Content-Encoding 手工解压

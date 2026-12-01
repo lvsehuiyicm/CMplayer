@@ -777,9 +777,9 @@ class MainActivity : AudioServiceActivity() {
                     "uninstallPluginApk" -> {
                         // 一键转换的收尾：跳系统卸载确认页（app 无静默卸载权限，
                         // 用户点一次系统确认即移除插件 APK 与桌面图标）。
-                        // 包名可指定（mpv 缺省；qjs 插件传 com.dsplayer.plugin.qjs）
+                        // 包名可指定（mpv 缺省；qjs 插件传 com.zhulong.plugin.qjs）
                         val pluginPkg = call.argument<String>("package")
-                            ?: "com.dsplayer.plugin.mpv"
+                            ?: "com.zhulong.plugin.mpv"
                         try {
                             val i = Intent(
                                 Intent.ACTION_DELETE,

@@ -1,5 +1,5 @@
 {
-  "name": "DsPlayer MPV 内核",
+  "name": "烛龙 MPV 内核",
   "kind": "mpv-kernel",
   "pluginVersion": "1.0.2",
   "component": "mpv",

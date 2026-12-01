@@ -36,7 +36,7 @@ class MpvPluginInfo {
 ///
 /// 本体为 Exo-only：media_kit 的 mpv/ffmpeg native 库在打包时剔除
 /// （gradle packaging.jniLibs.excludes），由独立安装的
-/// 「MPV 插件 APK」（com.dsplayer.plugin.mpv）提供 so。
+/// 「MPV 插件 APK」（com.zhulong.plugin.mpv）提供 so。
 /// 加载：跨包 dlopen 插件 nativeLibraryDir 下的 so（系统解压目录，
 /// 只读可执行——不受 W^X 数据目录限制）。
 abstract final class KernelPluginManager {

@@ -41,10 +41,8 @@ class PySpiderService : Service() {
          * （`DsPlayer/test/plugin_trust_pins_test.dart` 有守卫）。
          */
         private val TRUSTED_CERTS = setOf(
-            // release（android/app/dsplayer-pro-release.jks）
-            "7b31df3df540095926a0888d424aa4853566d92fc3c6fe241582920bdc1ef0c7",
-            // debug（本机 ~/.android/debug.keystore，也是插件包的签名）
-            "342f445d72d45c2b00796a6a4f2ca77eb42297495121c6bf44b61f8228f7b7f3",
+            // 烛龙只用一把 keystore（debug.keystore，CN=烛龙）签全部包，release 与 debug 同指纹
+            "b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d",
         )
 
         /**
@@ -53,15 +51,12 @@ class PySpiderService : Service() {
          * 包名在单台设备上唯一：真本体装着时第三方占不到这些名字，所以按
          * 包名放行等价于「放行真本体」，同时不要求自编译用户改插件。
          *
-         * 列表务必**前缀精确**（`com.dsplayer.ds_player` 与其 `.pro` /
-         * `.pro.debug` 变体），不要用 startsWith 判断——否则
-         * `com.dsplayer.ds_player.pro.evil` 之类会被误放行。
+         * 列表务必**前缀精确**（`com.zhulong.tv` 与其 `.debug` 变体），
+         * 不要用 startsWith 判断——否则 `com.zhulong.tv.evil` 之类会被误放行。
          */
         private val TRUSTED_PACKAGES = setOf(
-            "com.dsplayer.ds_player",
-            "com.dsplayer.ds_player.pro",
-            "com.dsplayer.ds_player.pro.debug",
-            "com.dsplayer.ds_player.debug",
+            "com.zhulong.tv",
+            "com.zhulong.tv.debug",
         )
     }
 
@@ -143,12 +138,11 @@ class PySpiderService : Service() {
      * MANAGE_EXTERNAL_STORAGE / INTERNET。等于把「任意代码执行 + 全盘读」
      * 免费送给任何已安装应用。
      *
-     * 不能靠 `android:permission` + signature 级自定义权限：插件用 debug
-     * keystore 签名、release 本体用发布证书，两者不同签名 → 权限授不出去，
-     * 正版用户反而 bind 不上。
+     * 不能靠 `android:permission` + signature 级自定义权限：插件与本体
+     * 虽同用一把 keystore，但仍保留白名单 + 证书双判定（与本体侧一致）。
      *
      * 判定两条，命中任一即放行：
-     * 1. **包名在白名单**（`com.dsplayer.ds_player.*`）。包名在单台设备上唯一，
+     * 1. **包名在白名单**（`com.zhulong.tv.*`）。包名在单台设备上唯一，
      *    真本体装着的时候第三方**占不到**这个名字——这条同时覆盖了
      *    「用户自己用别的 keystore 编译本体」的场景（自编译版本无需改插件）。
      * 2. **证书命中 [TRUSTED_CERTS]**：兜住包名白名单之外的官方构建（例如

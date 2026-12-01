@@ -1,5 +1,5 @@
 {
-  "name": "DsPlayer FFmpeg 软解",
+  "name": "烛龙 FFmpeg 软解",
   "kind": "ffmpeg-decoder",
   "pluginVersion": "1.0.2",
   "component": "ffmpeg",

@@ -31,7 +31,7 @@ abstract final class MarketManager {
   /// 官方市场（P4 建仓 hjdhnx/dsplayer-plugin 后预置；raw 不可达时切
   /// jsdelivr 同仓镜像，常量单点）。首启 seed 用，用户可删可禁用。
   static const officialMarketUrl =
-      'https://raw.githubusercontent.com/hjdhnx/dsplayer-plugin/main/market.json';
+      'https://raw.githubusercontent.com/lvsehuiyicm/OpenDsPlayer/master/market/market.json';
   static const officialMarketName = 'DsPlayer 官方市场';
 
   static const _repoKey = 'marketList';

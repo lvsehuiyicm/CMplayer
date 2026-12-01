@@ -17,7 +17,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 /// Python 爬虫插件管理（docs/plugin/PY-PLUGIN-DESIGN.md §6.1/§6.5/§6.6）。
 ///
-/// 插件 APK（com.dsplayer.plugin.python）经 Binder/AIDL 提供 Python 源执行引擎；
+/// 插件 APK（com.zhulong.plugin.python）经 Binder/AIDL 提供 Python 源执行引擎；
 /// 本桥负责：包探测/存储权限/懒绑定（单飞）/loadSource/call 转发。
 /// AIDL 同步调用由 Kotlin 侧切后台线程，Dart 侧仅 await MethodChannel。
 abstract final class PyPluginManager {

@@ -1,22 +1,11 @@
-// AIDL 契约（docs/plugin/PY-PLUGIN-DESIGN.md §五）：本体侧放同名同包文件。
-// 返回值均为 JSON 字符串（call 的 Binder 1MB 回包上限由宿主 callBigFile 通道兜底）。
-package com.dsplayer.plugin.python;
+// AIDL 契约（docs/plugin/PY-PLUGIN-DESIGN.md §五）：与 plugin_python 工程同名同包，
+// 两端各持一份（仅 String/ParcelFileDescriptor 基础类型，无自定义 parcelable）。
+package com.zhulong.plugin.python;
 
 interface IPySpiderService {
-    // 引擎健康检查 → {"success":true,"python":"3.12.12","engine":"1.0.0"}
     String ping();
-
-    // 本体从源文件（在线缓存 filesDir/py_cache 或本地源 sdcard）打开 PFD 传入；
-    // 插件落到 filesDir/sources/<sha256>.py（运行时缓存，幂等），
-    // 返回 {"success":true,"key":"<sha256>"}；失败 {"success":false,"error":"..."}
     String loadSource(in ParcelFileDescriptor pfd, String fileName);
-
-    // 调源方法：key=loadSource 返回的 sha256；method ∈ METHOD_MAP（bridge.js 契约名）；
-    // env 同 bridge.js（{"proxyUrl":"","ext":"..."}）；argsJson = JSON 数组字符串。
-    // 返回 {"success":bool,"result"|"error"|"traceback"}（同 Python 侧 _wrap_resp）。
     String call(String key, String methodName, String env, String argsJson);
-
-    // 删运行时缓存文件 + 按路径逐出实例缓存；返回 {"success":true,"evicted":n}
     String unloadSource(String key);
 
     // 切换 fs_guard 模式（宿主写入开关）：off=全放行（开关开）/ audit=写删

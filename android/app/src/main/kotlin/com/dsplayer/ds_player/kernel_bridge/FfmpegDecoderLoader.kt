@@ -4,7 +4,7 @@ import android.content.Context
 import com.dsplayer.ds_player.PluginTrust
 
 /**
- * FFmpeg 软解 so 跨包加载器（plugin_ffmpeg 载体包，com.dsplayer.plugin.ffmpeg）。
+ * FFmpeg 软解 so 跨包加载器（plugin_ffmpeg 载体包，com.zhulong.plugin.ffmpeg）。
  *
  * FongMi fork 的 media3-decoder-ffmpeg 仅 classes 进本体 dex，8 个 so 由本加载器
  * 按依赖序 System.load 插件 nativeLibraryDir 下的文件——先 ffmpeg 基础库再
@@ -14,7 +14,7 @@ import com.dsplayer.ds_player.PluginTrust
  * 插件未装或加载失败则返回 false，Exo 回落官方 MediaCodec 解码路径。
  */
 object FfmpegDecoderLoader {
-    private const val PLUGIN_PKG = "com.dsplayer.plugin.ffmpeg"
+    private const val PLUGIN_PKG = "com.zhulong.plugin.ffmpeg"
 
     /** 加载顺序：C++ 运行时最先（真机实锤：FongMi so 动态依赖 libc++_shared，
      * 漏它 dlopen 直接 UnsatisfiedLinkError），avutil 为依赖根，libffmpegJNI 最后。 */

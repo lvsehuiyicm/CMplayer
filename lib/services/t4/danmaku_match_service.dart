@@ -449,7 +449,7 @@ abstract final class DanmakuMatchService {
       final req = formBody == null
           ? await client.getUrl(uri)
           : await client.postUrl(uri);
-      req.headers.set('user-agent', 'DsPlayer/0.1');
+      req.headers.set('user-agent', 'Zhulong/1.0');
       if (formBody != null) {
         req.headers.contentType = ContentType('application',
             'x-www-form-urlencoded', charset: 'utf-8');

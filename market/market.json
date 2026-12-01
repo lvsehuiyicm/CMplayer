@@ -1,0 +1,115 @@
+{
+  "name": "烛龙插件市场",
+  "desc": "烛龙官方插件：Python 爬虫引擎、MPV/IJK 播放内核、QJS 爬虫引擎、FFmpeg 软解、AI 助手界面。",
+  "updatedAt": "2026-12-01",
+  "plugins": [
+    {
+      "id": "py",
+      "name": "烛龙 Python 引擎",
+      "author": "烛龙",
+      "desc": "本地 Python 爬虫源执行引擎（Chaquopy）：type=3 的 .py 源自动进入点播源列表。运行时组件必须以 APK 形态安装，安装时跳转系统安装器并需「安装未知应用」授权。",
+      "version": "1.2.2",
+      "type": "apk",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-python-plugin-1.0.2.apk",
+      "tags": [
+        "引擎"
+      ],
+      "category": "env",
+      "platforms": [
+        "android"
+      ],
+      "abis": [
+        "arm64-v8a"
+      ]
+    },
+    {
+      "id": "mpv",
+      "name": "烛龙 MPV 内核",
+      "author": "烛龙",
+      "desc": "提供全功能 MPV 内核（v1.2.6）：新增 DASH（MPD）原生播放支持、PGS 图形字幕、超分 shader、截图、广协议支持。导入后以应用内组件形态生效，可在「插件」页切换播放内核。",
+      "version": "1.0.2",
+      "type": "import",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-mpv-plugin-1.0.2.apk",
+      "tags": [
+        "内核"
+      ],
+      "category": "env",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "id": "ijk",
+      "name": "烛龙 IJK 内核",
+      "author": "烛龙",
+      "desc": "IJKPlayer 播放内核插件（CarGuo 修正版 ijkplayer，FFmpeg 全协议 + MediaCodec 硬解 + HTTPS/16K page size + bytevc2 私有编码软解）。安装后在设置「播放器内核」或播放器底栏切换 IJK；与 Exo/MPV 三内核任切。v1.1.0 起支持刷剧无缝切集（双播放器预载，需 DsPlayer 1.2.1+）。桥接式插件（必须 APK 安装，不支持 zip 导入）。",
+      "version": "1.0.2",
+      "type": "apk",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ijk-plugin-1.0.2.apk",
+      "tags": [
+        "内核"
+      ],
+      "category": "env",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "id": "qjs",
+      "name": "烛龙 QJS 引擎",
+      "author": "烛龙",
+      "desc": "本地 JS 爬虫源执行引擎（自研 QuickJS + C 扩展核心）：drpy2（type=3 的 .js 源与 sdcard spider/js 本地源）与 drpy3 新源（声明式/wasm 形态，sdcard spider/dr3）统一由本插件执行——drpy3 源不再需要单独的 fjs 插件。",
+      "version": "1.0.5",
+      "type": "import",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-qjs-plugin-1.0.2.apk",
+      "tags": [
+        "引擎"
+      ],
+      "category": "env",
+      "abis": [
+        "arm64-v8a"
+      ],
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "id": "ffmpeg",
+      "name": "烛龙 FFmpeg 软解",
+      "author": "烛龙",
+      "desc": "Exo 内核的 FFmpeg 音视频软解兜底（FongMi media3 fork 版 decoder_ffmpeg：libffmpegJNI + FFmpeg 9.0）：AC3/EAC3/DTS 全家/TrueHD/Atmos 音轨、AV1/AVS2/AVS3/Dolby Vision 视频等硬解不支持的格式自动回落软解，硬解支持仍走硬解。安装后播放自动生效，可在插件页停用。需本体 v0.6.2+（media3 切换 fork 版后生效），apk 直装。",
+      "version": "1.0.2",
+      "type": "apk",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ffmpeg-plugin-1.0.2.apk",
+      "tags": [
+        "解码"
+      ],
+      "category": "env",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "id": "agent",
+      "name": "烛龙 AI 助手界面",
+      "author": "烛龙",
+      "desc": "AI 助手对话界面（NextChat v2.15.8 静态包）：经本地网关托管，支持「写脚本→本地执行→自检修正」闭环与壳子自动化控制（换源/播放/切台等，MCP 同款工具）。1.1.0：升级 NextChat v2.12.4→v2.15.8；新增 injectCompat 注入兼容声明。需在设置「AI」页配置模型接口。",
+      "version": "1.1.0",
+      "type": "import",
+      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-agent-plugin-1.0.2.apk",
+      "tags": [
+        "界面",
+        "AI"
+      ],
+      "category": "env",
+      "abis": [],
+      "platforms": [
+        "android"
+      ]
+    }
+  ]
+}

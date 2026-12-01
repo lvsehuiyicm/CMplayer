@@ -6,7 +6,7 @@ android {
     namespace = "com.dsplayer.plugin.ijk"
 
     defaultConfig {
-        applicationId = "com.dsplayer.plugin.ijk"
+        applicationId = "com.zhulong.plugin.ijk"
         versionCode = 3
         // 插件升版本双处同步：必须与 assets/plugin.json 的 pluginVersion 一起改
         //（convention 的 checkPluginVersion task 强制校验）

@@ -13,7 +13,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 /// docs/infra/REUSE-AUDIT.md §C1/C2/M4）。调用点以 `<Descriptor>.id.package`
 /// 等 const 引用，保持编译期常量语义。
 class PluginIdentity {
-  /// 插件 APK 包名（com.dsplayer.plugin.*）
+  /// 插件 APK 包名（com.zhulong.plugin.*）
   final String package;
 
   /// 标志性 so 名（APK 探测校验与 files 导入落盘的依据）；null = 无 so 载体
@@ -178,7 +178,7 @@ class MpvPluginDescriptor extends PluginDescriptor {
   const MpvPluginDescriptor();
 
   /// 身份常量（精确类型，调用点/默认参数直接引用保持 const 语义）
-  static const pkg = 'com.dsplayer.plugin.mpv';
+  static const pkg = 'com.zhulong.plugin.mpv';
   static const so = 'libmpv.so';
   static const dir = 'mpv';
 
@@ -228,7 +228,7 @@ class MpvPluginDescriptor extends PluginDescriptor {
 class QjsPluginDescriptor extends PluginDescriptor {
   const QjsPluginDescriptor();
 
-  static const pkg = 'com.dsplayer.plugin.qjs';
+  static const pkg = 'com.zhulong.plugin.qjs';
   static const so = 'libquickjs_bridge.so';
   static const dir = 'qjs';
 
@@ -279,7 +279,7 @@ class QjsPluginDescriptor extends PluginDescriptor {
 class IjkPluginDescriptor extends PluginDescriptor {
   const IjkPluginDescriptor();
 
-  static const pkg = 'com.dsplayer.plugin.ijk';
+  static const pkg = 'com.zhulong.plugin.ijk';
   static const so = 'libijkplayer.so';
 
   /// 插件桥类全名（PathClassLoader 加载入口，docs/player/BRIDGE-KERNEL-DESIGN.md）
@@ -316,7 +316,7 @@ class IjkPluginDescriptor extends PluginDescriptor {
 class FfmpegPluginDescriptor extends PluginDescriptor {
   const FfmpegPluginDescriptor();
 
-  static const pkg = 'com.dsplayer.plugin.ffmpeg';
+  static const pkg = 'com.zhulong.plugin.ffmpeg';
   static const so = 'libffmpegJNI.so';
 
   static const id = PluginIdentity(
@@ -349,7 +349,7 @@ class FfmpegPluginDescriptor extends PluginDescriptor {
 class AgentUiPluginDescriptor extends PluginDescriptor {
   const AgentUiPluginDescriptor();
 
-  static const pkg = 'com.dsplayer.plugin.agent';
+  static const pkg = 'com.zhulong.plugin.agent';
   static const dir = 'agent_ui';
 
   static const id = PluginIdentity(
@@ -391,7 +391,7 @@ class AgentUiPluginDescriptor extends PluginDescriptor {
 class PythonPluginDescriptor extends PluginDescriptor {
   const PythonPluginDescriptor();
 
-  static const pkg = 'com.dsplayer.plugin.python';
+  static const pkg = 'com.zhulong.plugin.python';
 
   // 运行时组件必须以 APK 形态安装（installMode=apk），无 files 导入通道
   static const id = PluginIdentity(

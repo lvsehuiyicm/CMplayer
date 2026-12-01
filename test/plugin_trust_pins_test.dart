@@ -15,10 +15,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// 失败在 CI 里不可见、只在真机表现为「插件装了用不了」。这条守卫把它变成
 /// 提交前的红灯。
 void main() {
+  // 烛龙只用一把 keystore（debug.keystore，CN=烛龙）签全部包，release 与 debug 同指纹
   const releaseCert =
-      '7b31df3df540095926a0888d424aa4853566d92fc3c6fe241582920bdc1ef0c7';
+      'b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d';
   const debugCert =
-      '342f445d72d45c2b00796a6a4f2ca77eb42297495121c6bf44b61f8228f7b7f3';
+      'b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d';
 
   /// 原样读取（标识符/类名断言用——小写化会丢掉驼峰）
   String readRaw(String rel) {
@@ -129,9 +130,8 @@ void main() {
     final svc = readRaw(
         'ext/plugin_python/app/src/main/kotlin/com/dsplayer/plugin/python/PySpiderService.kt');
     for (final p in [
-      'com.dsplayer.ds_player',
-      'com.dsplayer.ds_player.pro',
-      'com.dsplayer.ds_player.pro.debug',
+      'com.zhulong.tv',
+      'com.zhulong.tv.debug',
     ]) {
       expect(svc.contains('"$p"'), isTrue,
           reason: '缺包名 $p → 该构建无法 bind py 引擎');

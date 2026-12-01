@@ -19,7 +19,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.dsplayer.plugin.python.IPySpiderService
+import com.zhulong.plugin.python.IPySpiderService
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
@@ -34,8 +34,8 @@ import java.util.concurrent.Executors
 object PyPluginBridge {
     private const val TAG = "PyPluginBridge"
     private const val CHANNEL = "com.dsplayer/py_plugin"
-    private const val PLUGIN_PKG = "com.dsplayer.plugin.python"
-    private const val ACTION = "com.dsplayer.plugin.python.BIND_PY_SPIDER"
+    private const val PLUGIN_PKG = "com.zhulong.plugin.python"
+    private const val ACTION = "com.zhulong.plugin.python.BIND_PY_SPIDER"
     const val REQ_STORAGE = 0x7001
     // 通用文件/目录选择（openTreePicker/openDocumentPicker 及其整套厂商兼容
     // 逻辑）已于 2026-10-03 归位到 PathPickerBridge（独立通道

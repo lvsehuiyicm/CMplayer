@@ -18,7 +18,7 @@
 
     <application
         android:name=".PyPluginApp"
-        android:label="DsPlayer Python 引擎"
+        android:label="烛龙 Python 引擎"
         android:icon="@android:mipmap/sym_def_app_icon"
         android:requestLegacyExternalStorage="true">
 
@@ -28,7 +28,7 @@
             android:name=".PySpiderService"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.dsplayer.plugin.python.BIND_PY_SPIDER" />
+                <action android:name="com.zhulong.plugin.python.BIND_PY_SPIDER" />
             </intent-filter>
         </service>
 
