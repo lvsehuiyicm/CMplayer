@@ -10,8 +10,6 @@ library;
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/models/common/theme/theme_color_type.dart'
     show colorThemeTypes;
-import 'package:ds_player/pages/browser/browser_controller.dart';
-import 'package:ds_player/services/browser/search_engines.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/pages/shell/shell_page.dart' show ShellController;import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -98,11 +96,6 @@ final Map<String, (String, Object? Function())> settingsSchema = {
   'siteCheckPlayCheck': ('源检测验证播放', () => Pref.siteCheckPlayCheck),
   'qjsEngineConcurrency': ('QJS 引擎并发', () => Pref.qjsEngineConcurrency),
   'pyEngineConcurrency': ('Py 引擎并发', () => Pref.pyEngineConcurrency),
-  // 音乐
-  'musicPlayerEnabled': ('音乐播放器开关', () => Pref.musicPlayerEnabled),
-  'musicRepeatMode': ('音乐循环模式', () => Pref.musicRepeatMode),
-  'musicShuffle': ('音乐随机', () => Pref.musicShuffle),
-  'musicWidgetForm': ('音乐挂件形态', () => Pref.musicWidgetForm),
   // 系统/其它
   'childLockEnabled': ('童锁', () => Pref.childLockEnabled),
   'mcpControlEnabled': ('MCP 控制类工具开关', () => Pref.mcpControlEnabled),
@@ -114,13 +107,6 @@ final Map<String, (String, Object? Function())> settingsSchema = {
   'showVodTab': ('点播常驻 tab', () => Pref.showVodTab),
   'showLiveTab': ('电视常驻 tab', () => Pref.showLiveTab),
   'homeSourceMode': ('首页内容源模式', () => Pref.homeSourceMode),
-  // 首页浏览器（HOME-BROWSER-DESIGN §十五：MCP 不得弱于 adb）
-  'browserSearchEngine': ('首页浏览器搜索引擎 key', () => Pref.browserSearchEngine),
-  'browserSearchTemplate': ('首页浏览器自定义搜索模板', () => Pref.browserSearchTemplate),
-  'browserDesktopMode': ('首页浏览器默认桌面版', () => Pref.browserDesktopMode),
-  'browserDownloadAsk': ('浏览器下载前询问', () => Pref.browserDownloadAsk),
-  'browserPosterMode': ('起始页海报模式 builtin/bing', () => Pref.browserPosterMode),
-  'homeBrowserUrl': ('浏览器起始页地址', () => Pref.homeBrowserUrl),
   'closeToTray': ('关闭窗口最小化到托盘', () => Pref.closeToTray),
   // 播放循环（快照值，写用 app_action repeat）
   'playRepeatMode': ('播放循环模式索引', () => Pref.playRepeatMode),
@@ -204,43 +190,9 @@ final Map<String, void Function(String)> _settingsWriters = {
       GStorage.setting.put(SettingBoxKey.skipHeadSeconds, i)),
   'skipTailSeconds': (v) => _intInRange(v, 0, 600, (i) =>
       GStorage.setting.put(SettingBoxKey.skipTailSeconds, i)),
-  'musicShuffle': (v) => Pref.musicShuffle = _bool(v),
-  'musicRepeatMode': (v) => _intInRange(v, 0, PlayRepeatMode.values.length - 1,
-      (i) => Pref.musicRepeatMode = i),
   'danmakuApiBase': (v) => Pref.danmakuApiBase = v,
   'epgGlobalUrl': (v) => Pref.epgGlobalUrl = v,
   'customUserAgent': (v) => GStorage.setting.put(SettingBoxKey.customUserAgent, v),
-  // 首页浏览器（白名单校验：引擎 key / 模板占位 / 布尔）
-  'browserSearchEngine': (v) {
-    final a = v.trim();
-    final known = SearchEngines.builtin.map((e) => e.key).toSet()
-      ..add(SearchEngines.customKey);
-    if (!known.contains(a)) {
-      throw StateError('browserSearchEngine 只接受 ${known.join('/')}');
-    }
-    Pref.browserSearchEngine = a;
-  },
-  'browserSearchTemplate': (v) {
-    final t = v.trim();
-    if (!t.contains('{q}')) throw StateError('搜索模板必须包含 {q}');
-    final uri = Uri.tryParse(t.replaceAll('{q}', 'x'));
-    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
-      throw StateError('搜索模板必须是 http(s) 地址');
-    }
-    Pref.browserSearchTemplate = t;
-  },
-  'browserDesktopMode': (v) {
-    final b = _bool(v);
-    Pref.browserDesktopMode = b;
-    // 浏览器页已挂载时即时生效（否则等下次加载）
-    if (Get.isRegistered<BrowserController>()) {
-      Get.find<BrowserController>().setGlobalDesktop(b);
-    }
-  },
-  'browserDownloadAsk': (v) => Pref.browserDownloadAsk = _bool(v),
-  'browserPosterMode': (v) =>
-      Pref.browserPosterMode = v.trim() == 'bing' ? 'bing' : 'builtin',
-  'homeBrowserUrl': (v) => Pref.homeBrowserUrl = v.trim(),
   // 底栏常驻开关（2026-10-20）：Pref 落盘 + ShellController Rx 双写，
   // 否则 GUI 底栏要重启才变（与外观页开关同一条纪律）
   'showVodTab': (v) {
