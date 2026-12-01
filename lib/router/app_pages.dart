@@ -107,8 +107,7 @@ abstract final class Routes {
       name: detail, middlewares: [MediaRouteGuard()],
       page: () => const RouteBackdrop(child: DetailPage()),
       binding: BindingsBuilder(() {
-        Get
-          ..put(DetailController());
+        Get.put(DetailController());
       }),
     ),
     GetPage(

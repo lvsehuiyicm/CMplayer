@@ -43,7 +43,6 @@ import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/player/pip_service.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/infra/sleep_timer.dart';
-import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/play_resolver.dart';
 import 'package:ds_player/services/web/web_resolvers.dart' show isDashPlayUrl;

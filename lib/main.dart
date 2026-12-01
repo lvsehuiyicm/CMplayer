@@ -297,10 +297,8 @@ Future<void> _bootstrap() async {
   // 回前台补发状态栏样式（锁屏解锁后 Android 重置状态栏外观，见 _recoverSystemBars）；
   // 后台灵动岛悬浮窗随退/回切换（岛形胶囊形态 + 后台开关开时呈现，融合篇 §七）
   AppLifecycleListener(
-    onHide: () {
-      // L1 防损层统一拍点（G3）：全部备份实例退后台各拍一次快照
-      DataGuard.snapshotAll();
-    },
+    // L1 防损层统一拍点（G3）：全部备份实例退后台各拍一次快照
+    onHide: DataGuard.snapshotAll,
     // 单语句 lambda 直接 tearoff（unnecessary_lambdas）
     onPause: DataGuard.snapshotAll,
     onResume: () {

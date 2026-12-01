@@ -14,7 +14,7 @@ import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/models/common/theme/theme_color_type.dart'
     show colorThemeTypes;
 import 'package:ds_player/models/t4/t4.dart'
-    show PlayType, T4Episode, T4PlayResult, T4Site, T4Vod;
+    show T4Vod;
 import 'package:ds_player/pages/action/action_entry.dart'
     show executeSpecialAction;
 import 'package:ds_player/pages/agent/agent_controller.dart';

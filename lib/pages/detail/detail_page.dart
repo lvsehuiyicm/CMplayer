@@ -35,7 +35,6 @@ import 'package:ds_player/plugin/player_kernel/player_kernel.dart'
 import 'package:ds_player/plugin/player_kernel/widgets/binge_chrome_layer.dart';
 import 'package:ds_player/services/media/idm_downloader.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
-import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/clicker_text.dart';
@@ -782,7 +781,6 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
     bool isReader,
   ) {
     return Obx(() {
-      final kind = resolveSourceKind(c.site);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
