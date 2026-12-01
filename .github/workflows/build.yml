@@ -1,9 +1,10 @@
 name: Build APKs
 
 # Builds the main app (arm64, release, signed with the debug keystore from
-# secret ANDROID_DEBUG_KEYSTORE_B64) and the Python plugin APK, and uploads
-# both as artifacts. Triggered by workflow_dispatch (manual, or by the
-# apply-staged workflow after it pushes a change set).
+# secret ANDROID_DEBUG_KEYSTORE_B64) and all six plugin APKs (py, ijk, mpv,
+# qjs, ffmpeg, agent), and uploads all seven as artifacts. Triggered by
+# workflow_dispatch (manual, or by the apply-staged workflow after it pushes
+# a change set).
 #
 # Pinned toolchain (do not upgrade): Flutter 3.47.2, JDK 24, AGP 9.1.0,
 # Gradle 9.3.1. Main app targetSdk is 28 (intentional, plugin exec/dlopen).
@@ -127,7 +128,21 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Fingerprint check (both APKs must carry the same cert)
+      - name: Build plugin APKs (ijk, mpv, qjs, ffmpeg, agent)
+        run: |
+          # The five convention plugins (dsplayer.plugin-convention) build
+          # with their own gradlew; no Python/Chaquopy needed. Signing comes
+          # from the convention (debug keystore injected above, USERPROFILE
+          # falls back to user.home on Linux). gradlew ships without +x.
+          for p in ijk mpv qjs ffmpeg agent; do
+            echo "--- plugin_$p ---"
+            cd "ext/plugin_$p"
+            chmod +x gradlew
+            ./gradlew assembleRelease
+            cd "$GITHUB_WORKSPACE"
+          done
+
+      - name: Fingerprint check (7 APKs must carry the same cert)
         run: |
           set -euo pipefail
           # keytool -printcert -jarfile only reads v1 (JAR) signatures, but
@@ -135,22 +150,24 @@ jobs:
           # exits 1 (Build #6 failed here). apksigner reads all schemes.
           APKSIGNER=$(ls -d "${ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
           test -x "$APKSIGNER" || { echo "apksigner not found under $ANDROID_SDK_ROOT/build-tools"; exit 1; }
-          echo "--- main app ---"
-          ls -l build/app/outputs/flutter-apk/app-release.apk
-          MAIN_FP=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256 digest" | awk '{print $NF}' | tr 'a-z' 'A-Z')
-          echo "main: $MAIN_FP"
-          echo "--- py plugin ---"
-          ls -l ext/plugin_python/app/build/outputs/apk/release/app-release.apk
-          PLUGIN_FP=$("$APKSIGNER" verify --print-certs ext/plugin_python/app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256 digest" | awk '{print $NF}' | tr 'a-z' 'A-Z')
-          echo "plugin: $PLUGIN_FP"
-          echo "--- expected ---"
-          echo "$EXPECTED_FP"
           # apksigner prints the SHA-256 digest without colons, while
           # EXPECTED_FP is colon-separated: strip colons (and force upper
           # case) before comparing, or the check always fails (Build #7).
           EXPECTED_FP_NORM=$(echo "$EXPECTED_FP" | tr -d ':' | tr 'a-z' 'A-Z')
-          test "$MAIN_FP" = "$EXPECTED_FP_NORM" || { echo "main APK fingerprint mismatch"; exit 1; }
-          test "$PLUGIN_FP" = "$EXPECTED_FP_NORM" || { echo "plugin APK fingerprint mismatch"; exit 1; }
+          echo "--- expected ---"
+          echo "$EXPECTED_FP_NORM"
+          check_apk() {
+            local label="$1" path="$2"
+            ls -l "$path"
+            local fp
+            fp=$("$APKSIGNER" verify --print-certs "$path" | grep -i "SHA-256 digest" | awk '{print $NF}' | tr 'a-z' 'A-Z')
+            echo "$label: $fp"
+            test "$fp" = "$EXPECTED_FP_NORM" || { echo "$label fingerprint mismatch"; exit 1; }
+          }
+          check_apk "main" "build/app/outputs/flutter-apk/app-release.apk"
+          for p in python ijk mpv qjs ffmpeg agent; do
+            check_apk "plugin_$p" "ext/plugin_$p/app/build/outputs/apk/release/app-release.apk"
+          done
 
       - name: Parse version (pubspec is the only version source)
         run: |
@@ -167,6 +184,11 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/zhulong-${VER}-arm64.apk"
           cp ext/plugin_python/app/build/outputs/apk/release/app-release.apk "dist/zhulong-python-plugin-${VER}.apk"
+          cp ext/plugin_ijk/app/build/outputs/apk/release/app-release.apk "dist/zhulong-ijk-plugin-${VER}.apk"
+          cp ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk "dist/zhulong-mpv-plugin-${VER}.apk"
+          cp ext/plugin_qjs/app/build/outputs/apk/release/app-release.apk "dist/zhulong-qjs-plugin-${VER}.apk"
+          cp ext/plugin_ffmpeg/app/build/outputs/apk/release/app-release.apk "dist/zhulong-ffmpeg-plugin-${VER}.apk"
+          cp ext/plugin_agent/app/build/outputs/apk/release/app-release.apk "dist/zhulong-agent-plugin-${VER}.apk"
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
