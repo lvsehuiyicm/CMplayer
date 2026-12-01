@@ -52,20 +52,33 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::Missing secret ANDROID_DEBUG_KEYSTORE_B64 (Base64 of debug.keystore). Add it in Settings -> Secrets and variables -> Actions."
-            exit 1
+          # The debug keystore (CN=烛龙) is public in the FongMi fork
+          # (lvsehuiyicm/TV, app/debug.keystore). Prefer the repo secret when
+          # it decodes correctly; otherwise fetch the known-good copy from
+          # the FongMi repo. (Build #2/#3 lesson: the secret value pasted via
+          # the web UI came out truncated — 0 bytes, then 2705 of 2706 —
+          # so always verify the sha256 before trusting it.)
+          EXPECTED_SHA256="6286effca50128ecb541e172d5b855f6378baa2adb6b38bd13af06b87e9a044e"
+          KS_OK=0
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > /tmp/debug.keystore 2>/dev/null
+            if [ -s /tmp/debug.keystore ] && [ "$(sha256sum /tmp/debug.keystore | cut -d' ' -f1)" = "$EXPECTED_SHA256" ]; then
+              KS_OK=1
+              echo "keystore from secret: OK (sha256 matches)"
+            else
+              echo "keystore from secret: BAD (size/sha mismatch), falling back to download"
+              rm -f /tmp/debug.keystore
+            fi
           fi
-          # Decode ONCE, verify it is a real keystore, then copy it to every
-          # location AGP might read. (Build #2 lesson: decoding three times
-          # and only checking the last copy left an empty file undetected
-          # until keytool hit EOFException.)
-          printf '%s' "$KEYSTORE_B64" | base64 -d > /tmp/debug.keystore
-          KS_SIZE=$(stat -c%s /tmp/debug.keystore)
-          echo "decoded keystore size: $KS_SIZE bytes (expected 2706)"
-          if [ "$KS_SIZE" -eq 0 ]; then
-            echo "::error::Decoded keystore is empty (0 bytes). The ANDROID_DEBUG_KEYSTORE_B64 secret is wrong or empty; re-set it from the base64 of debug.keystore."
-            exit 1
+          if [ "$KS_OK" -eq 0 ]; then
+            curl -sL "https://raw.githubusercontent.com/lvsehuiyicm/TV/fongmi/app/debug.keystore" -o /tmp/debug.keystore
+            ACTUAL_SHA256=$(sha256sum /tmp/debug.keystore | cut -d' ' -f1)
+            echo "downloaded keystore size: $(stat -c%s /tmp/debug.keystore) bytes, sha256: $ACTUAL_SHA256"
+            if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+              echo "::error::Downloaded keystore sha256 mismatch (expected $EXPECTED_SHA256)."
+              exit 1
+            fi
+            echo "keystore from download: OK (sha256 matches)"
           fi
           mkdir -p ~/.android
           cp /tmp/debug.keystore ~/.android/debug.keystore
