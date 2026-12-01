@@ -38,7 +38,8 @@ android {
     signingConfigs {
         create("release") {
             // 本机 debug keystore 签名（同 plugin_mpv：插件包与本体签名无需一致）
-            val ks = System.getenv("USERPROFILE") + "/.android/debug.keystore"
+            val home = System.getenv("USERPROFILE") ?: System.getProperty("user.home")
+            val ks = home + "/.android/debug.keystore"
             storeFile = file(ks)
             storePassword = "android"
             keyAlias = "androiddebugkey"
@@ -71,7 +72,7 @@ chaquopy {
     defaultConfig {
         version = "3.12"
         // Windows 构建机钉 Python 3.12（17.0.0 硬性要求主次版本一致；本机已验证 3.12.3）
-        buildPython("D:/Program Files/Python312/python.exe")
+        buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "D:/Program Files/Python312/python.exe")
         pip {
             // 国内镜像加速纯 Python 包（清华源实测包下载 403，换阿里源）；
             // lxml/pycryptodome 的 Android wheel 只在 chaquo 官方仓库
