@@ -72,6 +72,7 @@ chaquopy {
     defaultConfig {
         version = "3.12"
         // Windows 构建机钉 Python 3.12（17.0.0 硬性要求主次版本一致；本机已验证 3.12.3）
+        // CI (Linux) 用 CHAQUOPY_PYTHON 环境变量；本地 Windows 构建机沿用原来的路径.
         buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "D:/Program Files/Python312/python.exe")
         pip {
             // 国内镜像加速纯 Python 包（清华源实测包下载 403，换阿里源）；
