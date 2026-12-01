@@ -5,7 +5,6 @@ import 'package:ds_player/models/common/theme/theme_color_type.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
-import 'package:ds_player/pages/shell/shell_page.dart' show ShellController;
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/history_service.dart';
@@ -72,11 +71,9 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.sources': _openSourceManage,
       'profile.grid.history': () => Get.toNamed(Routes.history),
       'profile.grid.plugins': () => Get.toNamed(Routes.plugins),
-      // Py 源管理/实验室已迁入实验室（2026-10-20 用户需求），「我的」页不再
-      // 展示这两行；以下 id 保留为兼容入口（外部自动化/旧脚本仍可用），
-      // 统一走 lab 智能跳转：实验室 tab 开着就切 tab，否则按路由压栈
+      // Py 源管理已迁入实验室（2026-10-20 用户需求），「我的」页不再
+      // 展示这一行；以下 id 保留为兼容入口（外部自动化/旧脚本仍可用）
       'profile.menu.py': () => Get.toNamed(Routes.pySources),
-      'profile.menu.lab': _openLab,
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
       'profile.menu.changelog': () => Get.toNamed(Routes.changelog),
@@ -92,16 +89,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// 「源」统计入口：设置-源管理 tab（统计点播配置 + 自定义源总数）
   void _openSourceManage() => Get.toNamed(Routes.settings, arguments: 0);
-
-  /// 实验室入口（2026-10-13 迁入；2026-10-20 实验室变常驻 tab）：有 tab
-  /// 切 tab、无 tab 走路由——避免同时存在「tab 内 LabPage」与「路由 LabPage」
-  void _openLab() {
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.openLabTab();
-      return;
-    }
-    Get.toNamed(Routes.lab);
-  }
 
   @override
   void dispose() {

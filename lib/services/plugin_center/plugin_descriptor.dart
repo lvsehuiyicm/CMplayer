@@ -1,6 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:ds_player/services/agent/agent_ui_manager.dart';
 import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
@@ -346,48 +345,6 @@ class FfmpegPluginDescriptor extends PluginDescriptor {
           package: FfmpegPluginDescriptor.pkg);
 }
 
-class AgentUiPluginDescriptor extends PluginDescriptor {
-  const AgentUiPluginDescriptor();
-
-  static const pkg = 'com.zhulong.plugin.agent';
-  static const dir = 'agent_ui';
-
-  static const id = PluginIdentity(
-    package: pkg,
-    filesDir: dir,
-    displayName: 'AI 助手界面',
-    marketId: 'agent',
-    // 纯 Web 资源壳无 so 载体：全 ABI 可用
-    supportedAbis: {},
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final m = AgentUiManager.instance;
-    final files = await m.isFilesInstalled();
-    final apk = await m.apkInfo();
-    return PluginStatus(
-      apkInstalled: apk != null,
-      filesInstalled: files,
-      apkMeta: apk,
-      filesMeta: await m.filesMeta(),
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: apk == null &&
-          (await KernelPluginManager.pluginTrustState(pkg))?.verdict ==
-              'foreign',
-    );
-  }
-
-  @override void invalidate() => AgentUiManager.instance.invalidate();
-
-  @override Future<String?> requestUninstallApk() =>
-      AgentUiManager.instance.requestUninstallApk();
-
-  // 资源型载体（assets/www 落应用内目录）同样可固化更新
-  @override bool get supportsSolidify => true;
-}
-
 class PythonPluginDescriptor extends PluginDescriptor {
   const PythonPluginDescriptor();
 
@@ -480,9 +437,8 @@ abstract final class PluginDescriptors {
   static const ijk = IjkPluginDescriptor();
   static const ffmpeg = FfmpegPluginDescriptor();
   static const binary = BinaryPluginDescriptor();
-  static const agent = AgentUiPluginDescriptor();
 
-  /// 卡片展示顺序即此顺序（binary 卡位于 ffmpeg 与 agent 之间，对齐原型）
+  /// 卡片展示顺序即此顺序（binary 卡位于 ffmpeg 之后，对齐原型）
   static const List<PluginDescriptor> all =
-      [mpv, py, qjs, ijk, ffmpeg, binary, agent];
+      [mpv, py, qjs, ijk, ffmpeg, binary];
 }

@@ -592,14 +592,12 @@ abstract final class BackupService {
         }
         if (count == 0) continue;
         final name = p.basename(e.path);
-        // kind：server→service；agent_ui→ui；含 .so→so；其余→binary
+        // kind：server→service；含 .so→so；其余→binary
         final kind = rootName == 'server'
             ? 'service'
-            : name == 'agent_ui'
-                ? 'ui'
-                : hasSo
-                    ? 'so'
-                    : 'binary';
+            : hasSo
+                ? 'so'
+                : 'binary';
         out.add((
           root: rootName,
           name: name,

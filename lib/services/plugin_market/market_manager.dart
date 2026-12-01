@@ -8,7 +8,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:path_provider/path_provider.dart';
 
-import 'package:ds_player/services/agent/agent_ui_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -634,7 +633,6 @@ abstract final class MarketManager {
   static Future<void> invalidateAll() async {
     KernelPluginManager.invalidateInfo();
     QjsPluginManager.instance.invalidateInfo();
-    await AgentUiManager.instance.invalidate();
     BinaryPluginManager.invalidateScan();
   }
 

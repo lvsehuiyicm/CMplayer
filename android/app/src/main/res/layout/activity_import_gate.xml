@@ -160,23 +160,6 @@
                     android:text="安装"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"/>
-
-                <!-- 智能安装（2026-10-14）：AI 风险扫描后装；仅 Dart 侧已配置
-                     Agent（SP ai_configured）时显示，默认 gone -->
-                <TextView
-                    android:id="@+id/gate_ai_install"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="8dp"
-                    android:gravity="center"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:background="@drawable/bg_import_gate_btn_primary"
-                    android:backgroundTint="#7C4DFF"
-                    android:text="智能安装"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:visibility="gone"/>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

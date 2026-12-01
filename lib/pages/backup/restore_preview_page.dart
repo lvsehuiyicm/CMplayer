@@ -201,7 +201,7 @@ class _RestorePreviewPageState extends State<RestorePreviewPage> {
         if (_anyOverwrite) _overwriteWarn(),
         const SizedBox(height: 8),
         _infoStrip(
-          'import 类插件与服务本体已随备份携带（binary / so 载体 / agent-ui / '
+          'import 类插件与服务本体已随备份携带（binary / so 载体 / '
           '服务本体 server 树）；APK 类插件按安装记录引导从市场重装。',
         ),
         _infoStrip(

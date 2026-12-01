@@ -6,7 +6,7 @@ import 'package:ds_player/services/automation/debug_automation.dart';
 /// **改分发层不改动作实现**：全部动作实现仍住在 DebugAutomation.handle 的
 /// 大 switch（约 65 个顶层 action）里，本类是它的进程内消费口——
 /// DebugAutomation 的 MethodChannel/broadcast receiver、MCP `app_action`、
-/// AgentRuntime 工具面、未来的语音遥控四端共同消费此入口，动作行为
+/// 未来的语音遥控三端共同消费此入口，动作行为
 /// 天然一致（换源/切集/切台语义只有一份）。
 ///
 /// 回执语义：`ActionResult.message` = 动作的 _toast 文本（与真机屏显/
@@ -42,18 +42,17 @@ abstract final class AutomationCore {
     }
   }
 
-  /// 动作清单文档（进 MCP `app_action` 工具描述与 AgentRuntime system
-  /// prompt——与 debug_automation.dart 的动作注册表对账由
+  /// 动作清单文档（进 MCP `app_action` 工具描述——与 debug_automation.dart
+  /// 的动作注册表对账由
   /// test/automation_catalog_test.dart **双向**守护：catalog 声明了不存在的
   /// 动作、或实际动作漏登记，任一方向都红灯；每行 `- name` 只写一个动作）。
   static const String actionCatalog = '''
 壳子自动化动作清单（action [arg]）——导航与页面：
 - tab <0首页/1点播/2电视/3搜索/4插件/5我的>   切 tab（非数字=label 包含唯一匹配自定义 tab）
-- tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/search/agent/lab，省略开关=翻转
-- labtab [on|off]                切实验室 tab；on/off 开关常驻（默认开）
+- tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/search，省略开关=翻转
 - homesource [follow|custom|status]  首页内容源模式
 - factoryreset yes               恢复出厂：UI 偏好重置、用户配置保留（须显式 yes）
-- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/plugins/pysources/customtabs/backup-center/source-check/site-trash/workspace/lab/sandbox/shell-t4/folder/child-lock/push
+- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/plugins/pysources/customtabs/backup-center/source-check/site-trash/workspace/sandbox/shell-t4/folder/child-lock/push
 - play [序号]                    进点播列表第 n 项详情并自动播放（默认 0）
 - search <关键词>                切搜索 tab 并直接发起搜索
 - vodopen <siteKey,vodId>        直开任意源任意影片详情（逗号分隔，与收藏/历史入口同构）
@@ -138,11 +137,6 @@ py/qjs 引擎：
 - logpull                        内存日志缓冲导出到 sdcard
 - license status|key:<码>          Pro 授权运维（release 只开这两项；device/off 仅 debug）
 调试动作（自测/验收通道）：
-- agent_open                     切壳内 AI tab（未开启时自动开启）
-- agent_send <文本>              向 AI 助手输入框注入文本并派发
-- agent_eval <JS>                AI 页 WebView 注入 JS（结果进 LogBus）
-- agent_interrupt                打断当前 Agent 循环
-- agent_cfg <JSON>               AI 助手 LLM 配置注入（baseUrl/apiKey/model）
 - perf start|stop                帧时间采样（debug-only，p50/p95 到 logcat）
 - qjsstress <并发[:key片段]>     qjs 引擎并发压测（崩溃极限测量）
 - actiontest <推送内容>          push 推送链路模拟（直链/网盘/cctv:// 等）

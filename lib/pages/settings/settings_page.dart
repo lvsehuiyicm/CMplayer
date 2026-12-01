@@ -7,7 +7,6 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/common/focus/focus_wrap.dart';
 import 'package:ds_player/pages/settings/parse_manage_page.dart';
 import 'package:ds_player/pages/settings/tabs/about_tab.dart';
-import 'package:ds_player/pages/settings/tabs/agent_tab.dart';
 import 'package:ds_player/pages/settings/tabs/appearance_tab.dart';
 import 'package:ds_player/pages/settings/tabs/data_tab.dart';
 import 'package:ds_player/pages/settings/tabs/player_tab.dart';
@@ -21,7 +20,7 @@ import 'package:flutter/services.dart'
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 设置页：源配置 / 播放器 / 外观 / AI / 数据 / 关于。
+/// 设置页：源配置 / 播放器 / 外观 / 数据 / 关于。
 /// TV/横屏档（原型 06）：顶部 Tab 换左分组栏 196dp（遥控省一次切换），
 /// 右侧行卡单列；竖屏/桌面窄窗保持顶部 Tab。
 class SettingsPage extends StatefulWidget {
@@ -36,7 +35,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
-      TabController(length: 6, vsync: this, initialIndex: widget.initialTab);
+      TabController(length: 5, vsync: this, initialIndex: widget.initialTab);
 
   /// TV 档分区焦点（对标壳 Rail 定稿，docs/ui/TV-FOCUS-NAV-DESIGN.md
   /// §十三）：侧栏/内容区各一个 scope；侧栏 ↑↓ 域内线性循环、→ 进内容
@@ -50,7 +49,7 @@ class _SettingsPageState extends State<SettingsPage>
   FocusNode _tabNodeFor(int i) =>
       _tabNodes.putIfAbsent(i, () => FocusNode(debugLabel: 'settings.snav.$i'));
 
-  static const _tabs = ['源管理', '播放器', '外观', 'AI', '数据', '关于'];
+  static const _tabs = ['源管理', '播放器', '外观', '数据', '关于'];
 
   static const _tabIcons = [
     Icons.link,
@@ -203,7 +202,7 @@ class _SettingsPageState extends State<SettingsPage>
                 controller: _tabController,
                 isScrollable: isDesktop,
                 tabAlignment: isDesktop ? TabAlignment.start : TabAlignment.fill,
-                // fill 均分后 6 tab 每 ~65dp，3 字标题 + 默认 12dp 水平 padding
+                // fill 均分后 5 tab 每 ~78dp，3 字标题 + 默认 12dp 水平 padding
                 // 恰好超宽被截断（源管理/播放器实锤）——收窄 padding 放下
                 labelPadding:
                     EdgeInsets.symmetric(horizontal: isDesktop ? 12 : 6),
@@ -221,7 +220,6 @@ class _SettingsPageState extends State<SettingsPage>
                   SiteManageTab(),
                   PlayerTab(),
                   AppearanceTab(),
-                  AgentTab(),
                   DataTab(),
                   AboutTab(),
                 ],
@@ -231,7 +229,7 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
-  /// TV 档体：左分组栏 196dp（原型 06 .snav，6 组固定遍历顺序）+
+  /// TV 档体：左分组栏 196dp（原型 06 .snav，5 组固定遍历顺序）+
   /// 右侧当前组内容（TabBarView 无 TabBar 头照常工作）。
   /// 焦点分区对标壳 Rail（§十三）：侧栏 scope 键层拦截 ↑↓ 循环/→ 进
   /// 内容；内容区独立 scope 困域，按左不逃回侧栏
@@ -284,7 +282,6 @@ class _SettingsPageState extends State<SettingsPage>
                 SiteManageTab(),
                 PlayerTab(),
                 AppearanceTab(),
-                AgentTab(),
                 DataTab(),
                 AboutTab(),
               ],

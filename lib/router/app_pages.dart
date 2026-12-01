@@ -31,8 +31,6 @@ import 'package:ds_player/pages/push/push_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/settings/settings_page.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
-import 'package:ds_player/pages/agent/source_scan_page.dart';
-import 'package:ds_player/pages/lab/lab_page.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart';
 import 'package:ds_player/pages/lab/sandbox_page.dart';
 import 'package:ds_player/pages/lab/shell_t4_page.dart';
@@ -51,10 +49,8 @@ abstract final class Routes {
   static const String pySources = '/py-sources';
   /// 编程调试 IDE 单页（docs/plugin/PLAYGROUND-DESIGN.md）
   static const String workspace = '/workspace';
-  static const String lab = '/lab';
   /// 前台嗅探页（可交互 WebView，手动点播放后取回直链，2026-10-17）
   static const String labSniff = '/lab/sniff';
-  static const String sourceScan = '/source-scan';
   static const String sandbox = '/lab/sandbox';
   /// 壳转 T4 配置页（docs/lab/SHELL-TO-T4-DESIGN.md）
   static const String shellT4 = '/lab/shell-t4';
@@ -63,7 +59,6 @@ abstract final class Routes {
   static const String privacy = '/privacy';
   /// 更新日志阅读页（docs/ui/CHANGELOG-VIEWER-DESIGN.md）
   static const String changelog = '/changelog';
-  // AI 助手路由已退役（AGENT-TAB-DESIGN §四.1）：壳内底栏 tab + openAgentTab() 咽喉
   static const String action = '/action';
   static const String actionWebview = '/action-webview';
   static const String actionSearch = '/action-search';
@@ -135,18 +130,11 @@ abstract final class Routes {
     GetPage(
         name: workspace,
         page: () => const RouteBackdrop(child: WorkspacePage())),
-    // 实验室（2026-10-13）：孵化功能收口——嗅探测试/壳转T4占位/编程调试
-    GetPage(
-        name: lab, page: () => const RouteBackdrop(child: LabPage())),
     // 前台嗅探（2026-10-17）：可交互 WebView，手动点播放后取回直链
     GetPage(
         name: labSniff,
         page: () => RouteBackdrop(
             child: LabSniffPage(args: Get.arguments as LabSniffPageArgs))),
-    // 智能安装·AI 风险扫描（2026-10-14）：ImportGate 智能安装按钮转发入口
-    GetPage(
-        name: sourceScan,
-        page: () => const RouteBackdrop(child: SourceScanPage())),
     GetPage(
         name: sandbox,
         page: () => const RouteBackdrop(child: SandboxPage())),

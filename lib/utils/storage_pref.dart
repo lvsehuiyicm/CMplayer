@@ -797,21 +797,8 @@ abstract final class Pref {
   static set showHomeTab(bool v) =>
       _setting.put(SettingBoxKey.showHomeTab, v);
 
-  /// 底部导航常驻 AI 助手 tab（默认开；改默认不影响已设置过的用户）
-  static bool get showAgentTab =>
-      _setting.get(SettingBoxKey.showAgentTab, defaultValue: true);
-
-  static set showAgentTab(bool v) => _setting.put(SettingBoxKey.showAgentTab, v);
-
-  /// 底部导航常驻实验室 tab（默认开，2026-10-20 用户拍板：新装默认底栏
-  /// = 首页/AI/实验室/我的）
-  static bool get showLabTab =>
-      _setting.get(SettingBoxKey.showLabTab, defaultValue: true);
-
-  static set showLabTab(bool v) => _setting.put(SettingBoxKey.showLabTab, v);
-
   /// 底部导航常驻点播 tab（默认关，2026-10-20 用户拍板：点播/电视从
-  /// 「恒显固定项」降为可关项，新装默认只显示 首页/AI/实验室/我的）
+  /// 「恒显固定项」降为可关项，新装默认只显示 首页/我的）
   static bool get showVodTab =>
       _setting.get(SettingBoxKey.showVodTab, defaultValue: false);
 
@@ -1282,13 +1269,6 @@ abstract final class Pref {
   static set playgroundSoftWrap(bool v) =>
       _setting.put(SettingBoxKey.playgroundSoftWrap, v);
 
-  /// Agent UI 插件启停（2026-09-14 统一卡片补齐：此前 agent 是唯一没有
-  /// 启停开关的插件）；停用 = 入口隐藏 + 可用性判定 false
-  static bool get agentUiEnabled =>
-      _setting.get(SettingBoxKey.agentUiEnabled, defaultValue: true);
-
-  static set agentUiEnabled(bool v) => _setting.put(SettingBoxKey.agentUiEnabled, v);
-
   /// 二进制服务插件启停（per 插件名；关 = 停用 + 立即 stop 运行中进程 +
   /// autoStart 跳过；开 = 恢复可用但不自动拉起）
   static bool binaryPluginEnabled(String name) =>
@@ -1631,32 +1611,6 @@ abstract final class Pref {
   static set logBuffer(int v) =>
       _setting.put(SettingBoxKey.logBuffer, v.clamp(0, 3));
 
-  // ===== AI 助手（docs/agent/AGENT-DESIGN.md §4.3：OpenAI 兼容协议，key 不入日志）=====
-
-  /// LLM API 基址（到 /v1 为止自动补），如 https://api.openai.com
-  static String get agentBaseUrl =>
-      _setting.get(SettingBoxKey.agentBaseUrl, defaultValue: '');
-
-  static set agentBaseUrl(String v) => _setting.put(SettingBoxKey.agentBaseUrl, v.trim());
-
-  static String get agentApiKey =>
-      _setting.get(SettingBoxKey.agentApiKey, defaultValue: '');
-
-  static set agentApiKey(String v) => _setting.put(SettingBoxKey.agentApiKey, v.trim());
-
-  static String get agentModel =>
-      _setting.get(SettingBoxKey.agentModel, defaultValue: '');
-
-  static set agentModel(String v) => _setting.put(SettingBoxKey.agentModel, v.trim());
-
-  /// 自检工具循环上限（防死循环烧 token），默认 30（2026-09-28 用户拍板，
-  /// 此前 3/6 都不够读长文档+多步写源任务）；clamp 1~100
-  static int get agentMaxLoops =>
-      _setting.get(SettingBoxKey.agentMaxLoops, defaultValue: 30);
-
-  static set agentMaxLoops(int v) =>
-      _setting.put(SettingBoxKey.agentMaxLoops, v.clamp(1, 100));
-
   /// 市场功能 GitHub 加速代理前缀（docs/plugin/PLUGIN-MARKET-DESIGN.md §十二）：
   /// '' = 直连；非空 = 代理前缀（以 / 结尾，拼接原始 GitHub URL）。
   /// 默认取实测最快的内置代理（与 MarketManager.githubProxies 首项一致）
@@ -1736,7 +1690,6 @@ abstract final class Pref {
     SettingBoxKey.marketList, // 插件市场来源
     SettingBoxKey.marketGithubProxy, // 市场 GitHub 代理前缀
     SettingBoxKey.servicesRepo, // 服务配置（drpys/T4-PHP/node 等）
-    SettingBoxKey.agentBaseUrl, SettingBoxKey.agentApiKey, SettingBoxKey.agentModel, SettingBoxKey.agentMaxLoops, // agent 插件
     // 与源配套的凭据及一次性标记
     SettingBoxKey.webviewAuthMap, // WebView Basic Auth 凭证
     SettingBoxKey.orphanSitesCleaned, // 孤儿源清理已执行标记（重置后重跑无意义）

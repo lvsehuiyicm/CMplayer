@@ -51,9 +51,6 @@ void main() {
       DeviceAbis.versionSource = () => '3.47.2 (stable) on "android_x64"';
       expect(DeviceAbis.supported(MpvPluginDescriptor.id.supportedAbis), isTrue);
       expect(DeviceAbis.supported(QjsPluginDescriptor.id.supportedAbis), isFalse);
-      // 纯资源壳（空矩阵）不限 ABI
-      expect(DeviceAbis.supported(AgentUiPluginDescriptor.id.supportedAbis),
-          isTrue);
     });
 
     test('进程 ABI 未知（桌面）放行', () {
@@ -80,8 +77,6 @@ void main() {
       expect(QjsPluginDescriptor.id.supportedAbis,
           {'arm64-v8a', 'armeabi-v7a'});
       expect(PythonPluginDescriptor.id.supportedAbis, {'arm64-v8a'});
-      // 纯资源壳全 ABI
-      expect(AgentUiPluginDescriptor.id.supportedAbis, isEmpty);
       expect(bundlePluginIdentity.supportedAbis, isEmpty);
     });
 

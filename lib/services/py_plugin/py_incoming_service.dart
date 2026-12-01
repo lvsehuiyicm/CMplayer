@@ -6,9 +6,6 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ds_player/pages/backup/restore_preview_page.dart' show showRestorePreview;
-import 'package:ds_player/router/app_pages.dart' show Routes;
-import 'package:ds_player/services/agent/source_risk_scanner.dart'
-    show SourceRiskScanner;
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -30,8 +27,6 @@ class PyIncomingService extends GetxService {
     _channel.setMethodCallHandler(_handle);
     // 冷启动场景：Kotlin 在 Flutter 就绪前收到 intent，已暂存——通知补发
     unawaited(_markReady());
-    // 智能安装按钮显隐标记同步（幂等；Agent 配置的 Hive 值原生读不到）
-    unawaited(SourceRiskScanner.syncAiConfiguredFlag());
   }
 
   Future<void> _markReady() async {
@@ -73,17 +68,6 @@ class PyIncomingService extends GetxService {
               debugPrint('[PyIncoming]backup zip restore: $path');
               unawaited(showRestorePreview(path));
             }
-            return null;
-          }
-          // 智能安装（2026-10-14）：ImportGateActivity「智能安装」转发——
-          // 原生已把待导入字节存缓存文件并带安装路由参数，进 AI 风险扫描页
-          if (args['kind'] == 'aiScan') {
-            final path = args['path']?.toString() ?? '';
-            if (path.isEmpty) {
-              SmartDialog.showToast('智能安装转发失败：缓存文件缺失');
-              return null;
-            }
-            unawaited(Get.toNamed(Routes.sourceScan, arguments: args));
             return null;
           }
           final name = args['name']?.toString() ?? '';

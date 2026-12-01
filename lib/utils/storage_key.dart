@@ -305,10 +305,6 @@ abstract final class SettingBoxKey {
   static const String showSearchTab = 'showSearchTab';
   /// 底部导航常驻首页 tab（默认开）
   static const String showHomeTab = 'showHomeTab';
-  /// 底部导航常驻 AI 助手 tab（默认开，AGENT-TAB-DESIGN）
-  static const String showAgentTab = 'showAgentTab';
-  /// 底部导航常驻实验室 tab（默认开；孵化功能收口，2026-10-20 用户需求）
-  static const String showLabTab = 'showLabTab';
   /// 底部导航常驻点播 tab（默认关；2026-10-20 起点播/电视降为可关项）
   static const String showVodTab = 'showVodTab';
   /// 底部导航常驻电视 tab（默认关）
@@ -519,13 +515,6 @@ abstract final class SettingBoxKey {
   static const String playgroundFontSize = 'playgroundFontSize';
   /// 编程调试软换行
   static const String playgroundSoftWrap = 'playgroundSoftWrap';
-  /// AI 助手底栏 tab 开关
-  static const String agentUiEnabled = 'agentUiEnabled';
-  /// agent 插件四件套
-  static const String agentBaseUrl = 'agentBaseUrl';
-  static const String agentApiKey = 'agentApiKey';
-  static const String agentModel = 'agentModel';
-  static const String agentMaxLoops = 'agentMaxLoops';
   /// 二进制插件开关 key 前缀（拼接冒号加插件名）
   static const String binaryPluginEnabled = 'binaryPluginEnabled';
   /// dr3 引擎 store 快照（当前 + 历史列表）

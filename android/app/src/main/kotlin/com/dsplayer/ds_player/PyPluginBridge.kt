@@ -220,52 +220,6 @@ object PyPluginBridge {
                     }
                     result.success(true)
                 }
-                // 智能安装（2026-10-14）：Agent 配置标记写原生 SP（ImportGate
-                // 无引擎读不了 Hive，据此控制智能安装按钮显隐）
-                "setAiConfigured" -> {
-                    val on = call.argument<Boolean>("configured") == true
-                    act.getSharedPreferences("import_gate", Context.MODE_PRIVATE)
-                        .edit().putBoolean("ai_configured", on).apply()
-                    result.success(true)
-                }
-                // 智能安装确认后的安装执行：复用 ImportGate 的安装核心
-                //（落盘/同名覆盖/变体清理单点），成功同步通知源列表刷新
-                "installScannedSource" -> {
-                    val path = call.argument<String>("path") ?: ""
-                    val name = call.argument<String>("name") ?: ""
-                    val lang = call.argument<String>("lang") ?: ""
-                    val dir = call.argument<String>("dir") ?: ""
-                    val finalName = call.argument<String>("finalName") ?: ""
-                    bridgePool.execute {
-                        val r = try {
-                            val bytes = java.io.File(path).readBytes()
-                            ImportGateActivity.installSourceBytes(
-                                bytes, name, lang, dir,
-                                finalName.ifEmpty { null })
-                        } catch (e: Exception) {
-                            Result.failure<String>(e)
-                        }
-                        r.fold(
-                            onSuccess = { installed ->
-                                notifySourceInstalled(installed, lang)
-                                main.post {
-                                    result.success(mapOf(
-                                        "success" to true,
-                                        "target" to "$dir/$installed"))
-                                }
-                            },
-                            onFailure = { e ->
-                                val msg = e.message ?: e.toString()
-                                main.post {
-                                    result.success(mapOf(
-                                        "success" to false,
-                                        "error" to msg))
-                                }
-                            })
-                    }
-                    // 异步回包占位（真正的 result 在 bridgePool 线程回）
-                    null
-                }
                 "uninstallPluginApk" -> {
                     // 跳系统卸载确认页（同 MPV 插件范式，包名参数化）
                     try {
@@ -294,47 +248,6 @@ object PyPluginBridge {
      * §6.4 扩展）：读 content/file 流为字节 + 文件名，转发 Dart 弹安装确认。
      * 冷启动（Flutter 未就绪）时暂存 pendingIncoming，Dart markReady 后补发。
      */
-    // 智能安装转发通道（2026-10-14）：ImportGate 与 MainActivity 同进程，
-    // payload 走静态字段而非 intent extra——此前 NEW_TASK 启动 MainActivity
-    // 因其空 taskAffinity 匹配不到既有主任务必然新建栈（最近任务出现两个
-    // DsPlayer，其一全黑，用户实锤）。主任务存活时 moveTaskToFront 拉回
-    // （onResume 触发 dispatchPendingAiScan），不存在时才 startActivity
-    @Volatile
-    var pendingAiScan: Map<String, Any>? = null
-
-    /** ImportGate 调用：塞 payload 并按主任务存活态选择拉起方式 */
-    fun launchAiScan(act: Activity, payload: Map<String, Any?>) {
-        pendingAiScan = payload.filterValues { it != null } as Map<String, Any>
-        val main = activity
-        if (main != null && !main.isFinishing && !main.isDestroyed) {
-            // 主任务活着：拉回前台（REORDER_TASKS），onResume 分发 payload
-            val am = act.getSystemService(Context.ACTIVITY_SERVICE)
-                as android.app.ActivityManager
-            am.moveTaskToFront(main.taskId, android.app.ActivityManager.MOVE_TASK_WITH_HOME)
-        } else {
-            // 主任务不存在（冷启动先开文件）：唯一 DsPlayer 任务，新建无双任务问题
-            val i = Intent(act, MainActivity::class.java)
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            act.startActivity(i)
-        }
-    }
-
-    /** MainActivity onResume 触发：payload 就绪即走 incoming 分发（Dart
-     *  未就绪自动暂存 pendingIncoming，markReady 补发闭环） */
-    fun dispatchPendingAiScan() {
-        val payload = pendingAiScan ?: return
-        pendingAiScan = null
-        main.post {
-            if (dartReady) {
-                messengerRef?.let {
-                    MethodChannel(it, CHANNEL).invokeMethod("incoming", payload)
-                }
-            } else {
-                pendingIncoming = payload
-            }
-        }
-    }
-
     fun handleIncomingIntent(intent: Intent?) {
         val act = activity ?: return
         if (intent == null) return

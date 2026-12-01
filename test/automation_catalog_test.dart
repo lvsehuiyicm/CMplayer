@@ -61,7 +61,7 @@ void main() {
     }
   });
 
-  test('ActionResult.toJson 形态稳定（MCP/agent 消费契约）', () {
+  test('ActionResult.toJson 形态稳定（MCP 消费契约）', () {
     expect(const ActionResult(true, 'ok').toJson(), {'ok': true, 'message': 'ok'});
     expect(const ActionResult(false, 'x').toJson(),
         {'ok': false, 'message': 'x'});
@@ -72,7 +72,7 @@ void main() {
 
   test('release 动作白名单：高危动作必须不在放行集（外部评估 P0）', () {
     // 2026-10-21 外部安全评估实锤：2.0.2/2.1.1 release 包上 sandbox /
-    // factoryreset / agent_cfg / install 全部可经 adb 广播执行。
+    // factoryreset / install 全部可经 adb 广播执行。
     // 这里锁住「高危动作绝不在 release 白名单」这一不变式——新增动作若
     // 误入白名单会立刻红灯。
     final src = File('lib/services/automation/debug_automation.dart').readAsStringSync();
@@ -90,7 +90,7 @@ void main() {
     // 高危动作清单（外部报告 H-02 列出的集合 + 我方补充）
     const dangerous = {
       'sandbox', 'install', 'plugininstall', 'binplug', 'pywrite', 'pyseed',
-      'lock', 'agent_cfg', 'agent_send', 'agent_eval', 'webeval', 'wineval',
+      'lock', 'webeval', 'wineval',
       'factoryreset', 'svc', 'marketadd', 'marketdel', 'sitecfg', 'pydeps',
       'pydepsui', 'pykeepalive', 'pysync', 'qjsstress', 'qjsipc', 'actiontest',
       'srcaction', 'safdoc', 'parseseed', 'webapi', 'webautofs',

@@ -16,10 +16,8 @@ import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/pages/home/home_controller.dart';
-import 'package:ds_player/pages/agent/agent_pane.dart';
 import 'package:ds_player/pages/home/home_page.dart';
 import 'package:ds_player/pages/live/live_page.dart';
-import 'package:ds_player/pages/lab/lab_page.dart';
 import 'package:ds_player/pages/profile/profile_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/vod/vod_controller.dart';
@@ -53,19 +51,14 @@ class ShellController extends GetxController {
   final index = 0.obs;
   int? vodTargetTabIndex;
 
-  /// 底部导航常驻首页/搜索/书架/AI 助手/实验室开关（设置-外观）：
-  /// 首页/AI 默认开、搜索与实验室默认关。关闭的项不渲染，
+  /// 底部导航常驻首页/搜索/书架开关（设置-外观）：
+  /// 首页默认开、搜索默认关。关闭的项不渲染，
   /// 其余 tab 下标相应前移。
   final showHomeTab = Pref.showHomeTab.obs;
   final showSearchTab = Pref.showSearchTab.obs;
-  final showAgentTab = Pref.showAgentTab.obs;
-
-  /// 实验室常驻 tab（默认开，2026-10-20 用户需求）：孵化功能收口页
-  ///（编程调试/沙盒/Py 源管理/壳转 T4/嗅探测试）
-  final showLabTab = Pref.showLabTab.obs;
 
   /// 点播/电视常驻开关（默认关，2026-10-20 用户拍板）：从「恒显固定项」
-  /// 降为可关项，新装默认底栏 = 首页/AI/实验室/我的 四项。
+  /// 降为可关项，新装默认底栏 = 首页/我的 两项。
   /// ⚠️ 关的是**底栏可见性**，不是页面挂载——见 [pageSlotIds]。
   final showVodTab = Pref.showVodTab.obs;
   final showLiveTab = Pref.showLiveTab.obs;
@@ -137,9 +130,7 @@ class ShellController extends GetxController {
     var n =
         3 +
         (showHomeTab.value ? 1 : 0) +
-        (showSearchTab.value ? 1 : 0) +
-        (showAgentTab.value ? 1 : 0) +
-        (showLabTab.value ? 1 : 0);
+        (showSearchTab.value ? 1 : 0);
     var counted = false; // target 是否已在现有配置里（编辑顶替）
     for (final c in customTabs) {
       if (c.id == target.id) counted = true;
@@ -175,7 +166,7 @@ class ShellController extends GetxController {
   static int bottomCapacity(double widthDp) => 9;
 
   /// 底栏容量裁剪：[capacity] 内按序全显；「首页/点播/电视/我的」恒可见，
-  /// 其余（自定义/书架/搜索/AI/实验室）超容量收进「更多」溢出菜单
+  /// 其余（自定义/书架/搜索）超容量收进「更多」溢出菜单
   ///（2026-10-03 用户拍板：不做横滑）。返回 (可见序, 溢出序)——可见序含
   /// 'nav.more'（仅溢出非空时）。
   ///
@@ -216,8 +207,6 @@ class ShellController extends GetxController {
     if (media)
       for (final c in enabledCustomTabs) 'nav.custom.${c.id}',
     if (showSearchTab.value) 'nav.search',
-    if (showAgentTab.value) 'nav.agent',
-    if (showLabTab.value) 'nav.lab',
     'nav.profile',
   ];
 
@@ -230,8 +219,6 @@ class ShellController extends GetxController {
   int get vodTabIndex => tabIndexOf('nav.vod');
   int get liveTabIndex => tabIndexOf('nav.live');
   int get searchTabIndex => tabIndexOf('nav.search');
-  int get agentTabIndex => tabIndexOf('nav.agent');
-  int get labTabIndex => tabIndexOf('nav.lab');
 
   /// 「我的」动态下标（末位）。=navCount-1：恒等式，组合枚举安全
   int get profileTabIndex => navCount - 1;
@@ -247,8 +234,6 @@ class ShellController extends GetxController {
     if (media)
       for (final c in enabledCustomTabs) 'nav.custom.${c.id}',
     if (showSearchTab.value) 'nav.search',
-    if (showAgentTab.value) 'nav.agent',
-    if (showLabTab.value) 'nav.lab',
     'nav.profile',
   ];
 
@@ -275,33 +260,6 @@ class ShellController extends GetxController {
     if (i < 0) return false;
     switchTab(i);
     return true;
-  }
-
-  /// AI tab 直达咽喉（设置-AI 分组/插件卡/自动化 agent_open 同入口，
-  /// AGENT-TAB-DESIGN §四.1）：未开启时自动开启并提示。替代退役的
-  /// Routes.agent 路由页——防「tab + 路由」双 WebView 实例互踩
-  void openAgentTab() {
-    if (!showAgentTab.value) {
-      showAgentTab.value = true;
-      Pref.showAgentTab = true;
-      // toast 仅增强反馈：自动化通道可能早于 SmartDialog 初始化调用，
-      // 失败不拖垮「开启 + 切换」主语义
-      try {
-        SmartDialog.showToast('已为你开启 AI 助手 tab（可在设置-外观关闭）');
-      } catch (_) {}
-    }
-    switchTab(agentTabIndex);
-  }
-
-  /// 实验室直达咽喉（「我的」旧入口/自动化/MCP 共用）：常驻 tab 开着就切
-  /// tab（不压栈、不产生第二份 LabPage），否则走路由页。
-  /// 2026-10-20 用户需求：实验室变常驻 tab 后，旧入口不该再打开一份独立页
-  void openLabTab() {
-    if (showLabTab.value) {
-      switchTab(labTabIndex);
-      return;
-    }
-    Get.toNamed(Routes.lab);
   }
 
   /// tab 切换语义咽喉（Rail/底栏/自动化 nav 同入口）；切回首页时空态补拉
@@ -385,8 +343,6 @@ class _ShellPageState extends State<ShellPage> {
     'nav.live': () => _onRailItemTap('nav.live'),
     'nav.more': () => _onRailItemTap('nav.more'),
     'nav.search': () => _onRailItemTap('nav.search'),
-    'nav.agent': () => _onRailItemTap('nav.agent'),
-    'nav.lab': () => _onRailItemTap('nav.lab'),
     'nav.profile': () => _onRailItemTap('nav.profile'),
     'nav.favorite': () => _onRailItemTap('nav.favorite'),
     'nav.history': () => _onRailItemTap('nav.history'),
@@ -521,9 +477,8 @@ class _ShellPageState extends State<ShellPage> {
     }());
   }
 
-  // 底部导航减负：插件入口在「我的」页；首页/搜索/AI 按设置开关动态
-  // 成为 tab（AI = AgentPane 懒建 WebView，AGENT-TAB-DESIGN §四.2）；
-  // 自定义特化 tab = ScopedVodPage 薄壳镜像（key 区分冻结缓存，§三）。
+  // 底部导航减负：插件入口在「我的」页；首页/搜索按设置开关动态
+  // 成为 tab；自定义特化 tab = ScopedVodPage 薄壳镜像（key 区分冻结缓存，§三）。
   //
   // **两层门控，语义不同**（2026-10-20）：
   // 1. **授权门**（[ProCatalog.mediaVisible]）：未授权 = 影视功能不存在 →
@@ -541,8 +496,6 @@ class _ShellPageState extends State<ShellPage> {
       for (final c in _shell.enabledCustomTabs)
         ScopedVodPage(config: c, key: ValueKey(c.id)),
     if (_shell.showSearchTab.value) const SearchPage(),
-    if (_shell.showAgentTab.value) const AgentPane(),
-    if (_shell.showLabTab.value) const LabPage(),
     const ProfilePage(),
   ];
 
@@ -821,16 +774,6 @@ class _ShellPageState extends State<ShellPage> {
         selectedIcon: _selectedPill(const Icon(Icons.search)),
         label: '搜索',
       ),
-      'nav.agent' => NavigationDestination(
-        icon: _navIcon(Icons.auto_awesome_outlined, dy: 0.5),
-        selectedIcon: _selectedPill(_navIcon(Icons.auto_awesome, dy: 0.5)),
-        label: 'AI',
-      ),
-      'nav.lab' => NavigationDestination(
-        icon: _navIcon(Icons.science_outlined, dy: 0.5),
-        selectedIcon: _selectedPill(_navIcon(Icons.science, dy: 0.5)),
-        label: '实验室',
-      ),
       'nav.profile' => NavigationDestination(
         icon: const Icon(Icons.person_outline),
         selectedIcon: _selectedPill(const Icon(Icons.person)),
@@ -920,8 +863,6 @@ class _ShellPageState extends State<ShellPage> {
       'nav.vod' => const Icon(Icons.movie_outlined, size: 22),
       'nav.live' => const Icon(Icons.live_tv_outlined, size: 22),
       'nav.search' => const Icon(Icons.search_outlined, size: 22),
-      'nav.agent' => const Icon(Icons.auto_awesome_outlined, size: 22),
-      'nav.lab' => const Icon(Icons.science_outlined, size: 22),
       'nav.profile' => const Icon(Icons.person_outline, size: 22),
       _ => const Icon(Icons.tab_outlined, size: 22),
     };
@@ -933,8 +874,6 @@ class _ShellPageState extends State<ShellPage> {
     'nav.vod' => '点播',
     'nav.live' => '电视',
     'nav.search' => '搜索',
-    'nav.agent' => 'AI 助手',
-    'nav.lab' => '实验室',
     _ => () {
       final c = _shell.customTabById(id.substring('nav.custom.'.length));
       return c?.label ?? '标签页';
@@ -965,12 +904,6 @@ class _ShellPageState extends State<ShellPage> {
       ),
     if (_shell.showSearchTab.value)
       (Icons.search_outlined, Icons.search, '搜索', 'nav.search'),
-    // AI 助手（AGENT-TAB-DESIGN §四.3：TV 式 Rail 无平台裁剪，
-    // 桌面随 2026-10-08 形态统一一并获得）
-    if (_shell.showAgentTab.value)
-      (Icons.auto_awesome_outlined, Icons.auto_awesome, 'AI', 'nav.agent'),
-    if (_shell.showLabTab.value)
-      (Icons.science_outlined, Icons.science, '实验室', 'nav.lab'),
     (Icons.person_outline, Icons.person, '我的', 'nav.profile'),
     (Icons.favorite_outline, Icons.favorite, '收藏', 'nav.favorite'),
     (Icons.history_outlined, Icons.history, '历史', 'nav.history'),
@@ -997,8 +930,6 @@ class _ShellPageState extends State<ShellPage> {
       // 搜索 = 壳内 tab（TV 批次前底栏原语义）：推全屏路由会让底栏
       // 消失/高亮不跟走/壳内搜索 tab 不可达（2026-09-25 回归实锤）
       'nav.search' => _shell.showSearchTab.value ? _shell.searchTabIndex : null,
-      'nav.agent' => _shell.showAgentTab.value ? _shell.agentTabIndex : null,
-      'nav.lab' => _shell.showLabTab.value ? _shell.labTabIndex : null,
       'nav.profile' => _shell.profileTabIndex,
       _ => null,
     };
@@ -1028,10 +959,6 @@ class _ShellPageState extends State<ShellPage> {
       }
     }
     switch (id) {
-      case 'nav.lab':
-        // 常驻关闭时 nav.lab 无 tab 目标（_railTabTarget 返回 null）：回落
-        // 路由页，避免「点了没反应」（自动化/MCP 调用同样受益）
-        Get.toNamed(Routes.lab);
       case 'nav.search':
         Get.toNamed(Routes.search);
       case 'nav.favorite':

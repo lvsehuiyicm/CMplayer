@@ -639,7 +639,7 @@ Future<void> applyFactoryReset() async {
     site.homeSiteKey.value = null;
     site.reloadFromBox();
   }
-  // 2) 壳：底栏开关回默认（首页/AI/实验室开，点播/电视/搜索/书架关）、
+  // 2) 壳：底栏开关回默认（首页开，点播/电视/搜索/书架关）、
   //    自定义 tab 全停用 → 重新读 Pref 写回 Rx
   if (Get.isRegistered<ShellController>()) {
     // ignore: cascade_invocations —— 逐项对账默认值
@@ -648,8 +648,6 @@ Future<void> applyFactoryReset() async {
       ..showVodTab.value = Pref.showVodTab
       ..showLiveTab.value = Pref.showLiveTab
       ..showSearchTab.value = Pref.showSearchTab
-      ..showAgentTab.value = Pref.showAgentTab
-      ..showLabTab.value = Pref.showLabTab
       ..customTabs.assignAll(Pref.customTabs)
       // 页面槽位可能变化（自定义 tab 全停用）：index 归零防越界
       ..index.value = 0;

@@ -101,8 +101,6 @@ final Map<String, (String, Object? Function())> settingsSchema = {
   'showShelfTab': ('书架常驻 tab', () => Pref.showShelfTab),
   'showSearchTab': ('搜索 tab', () => Pref.showSearchTab),
   'showHomeTab': ('首页 tab', () => Pref.showHomeTab),
-  'showAgentTab': ('AI tab', () => Pref.showAgentTab),
-  'showLabTab': ('实验室常驻 tab', () => Pref.showLabTab),
   'showVodTab': ('点播常驻 tab', () => Pref.showVodTab),
   'showLiveTab': ('电视常驻 tab', () => Pref.showLiveTab),
   'homeSourceMode': ('首页内容源模式', () => Pref.homeSourceMode),
@@ -206,13 +204,6 @@ final Map<String, void Function(String)> _settingsWriters = {
     Pref.showLiveTab = b;
     if (Get.isRegistered<ShellController>()) {
       ShellController.to.showLiveTab.value = b;
-    }
-  },
-  'showLabTab': (v) {
-    final b = _bool(v);
-    Pref.showLabTab = b;
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.showLabTab.value = b;
     }
   },
 };

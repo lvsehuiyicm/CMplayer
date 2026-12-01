@@ -19,7 +19,6 @@ import 'package:ds_player/pages/plugins/widgets/services_tab.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_switch_sheet.dart';
 import 'package:ds_player/router/app_pages.dart';
-import 'package:ds_player/services/agent/agent_ui_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
@@ -31,7 +30,6 @@ import 'package:ds_player/services/gateway/mcp_server.dart';
 import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/log/audit_log.dart';
-import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/services/diag/device_env.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
@@ -271,10 +269,6 @@ class _PluginsPageState extends State<PluginsPage>
   bool get _qjsFilesInstalled => _st(PluginDescriptors.qjs).filesInstalled;
   Map<String, dynamic>? get _qjsInfo => _st(PluginDescriptors.qjs).apkMeta;
   PluginMeta get _qjsFilesMeta => _st(PluginDescriptors.qjs).filesMeta;
-  bool get _agentFilesInstalled => _st(PluginDescriptors.agent).filesInstalled;
-  Map<String, dynamic>? get _agentApkInfo =>
-      _st(PluginDescriptors.agent).apkMeta;
-  PluginMeta get _agentFilesMeta => _st(PluginDescriptors.agent).filesMeta;
 
   /// mpv APK 通道插件版本（pluginVersion 优先，旧包回退 versionName）
   String get _mpvApkPluginVersion {
@@ -568,7 +562,6 @@ class _PluginsPageState extends State<PluginsPage>
             );
             return;
           case PluginImportKind.binary:
-          case PluginImportKind.agentUi:
             break; // 组件包走下方安装链（同名覆盖确认 + 运行中停服务）
           case PluginImportKind.soPack:
             // 桌面：dll 组件包（§4.1-4）正常走安装链；arm64 so 组件包
@@ -607,11 +600,10 @@ class _PluginsPageState extends State<PluginsPage>
       }
       SmartDialog.showLoading(msg: '正在安装…');
       final result = await PluginCenter.installFromFile(path);
-      // 装完即失效：面板/设置页探测重查（mpv + qjs + agent 三管理器——导入
-      // 包按 so 特征/kind 路由落 plugins/mpv、qjs 或 agent_ui，缓存都要失效）
+      // 装完即失效：面板/设置页探测重查（mpv + qjs 两管理器——导入
+      // 包按 so 特征/kind 路由落 plugins/mpv、qjs，缓存都要失效）
       KernelPluginManager.invalidateInfo();
       QjsPluginManager.instance.invalidateInfo();
-      await AgentUiManager.instance.invalidate();
       SmartDialog.dismiss(status: SmartStatus.loading);
       final verText = result.version.isEmpty ? '' : '（版本 ${result.version}）';
       SmartDialog.showToast(
@@ -629,7 +621,7 @@ class _PluginsPageState extends State<PluginsPage>
   }
 
   /// 导入包对应插件的已装版本（null = 首次安装无需确认）：binary 按包内
-  /// name 对已扫描列表查重；so 载体/agent-ui 按路由目录存在性判定
+  /// name 对已扫描列表查重；so 载体按路由目录存在性判定
   Future<String?> _installedVersionOf(PluginImportInspect info) async {
     if (info.kind == PluginImportKind.binary) {
       final name = info.meta.name;
@@ -639,9 +631,7 @@ class _PluginsPageState extends State<PluginsPage>
           : BinaryPluginManager.scanned;
       return scanned.where((i) => i.name == name).firstOrNull?.version;
     }
-    final dirName = info.kind == PluginImportKind.agentUi
-        ? PluginCenter.agentUiDirName
-        : info.soTarget ?? PluginCenter.pluginDirName;
+    final dirName = info.soTarget ?? PluginCenter.pluginDirName;
     final dir = await PluginCenter.filesPluginDir(plugin: dirName);
     if (!dir.existsSync()) return null;
     final entries = dir.listSync();
@@ -715,7 +705,7 @@ class _PluginsPageState extends State<PluginsPage>
     }
   }
 
-  /// files/APK 双分支卸载统一链（mpv/fjs/qjs/agent 同构收敛，P2-1）：
+  /// files/APK 双分支卸载统一链（mpv/fjs/qjs 同构收敛，P2-1）：
   /// files 来源 = 删应用内目录 +「已卸载」；APK 来源 = 跳系统卸载页。
   Future<void> _uninstallDualBranch(
     BuildContext context, {
@@ -742,7 +732,7 @@ class _PluginsPageState extends State<PluginsPage>
     await _query(refresh: true);
   }
 
-  /// 并存识别三态（mpv/qjs/agent 卡逐字重复上提，P2-1）：应用内已固化 +
+  /// 并存识别三态（mpv/qjs 卡逐字重复上提，P2-1）：应用内已固化 +
   /// APK 仍安装 → 版本比较三态文案；返回 (hint, apkVsFiles)。
   (String?, int?) _coexistHint(
     bool filesInstalled,
@@ -823,18 +813,6 @@ class _PluginsPageState extends State<PluginsPage>
       'plugins.rescan': () => _askRescan(context),
       'plugins.mpv.solidify': () => _convertToFiles(context),
       'plugins.qjs.solidify': () => _convertQjsToFiles(context),
-      'plugins.agent.solidify': () => _convertAgentToFiles(context),
-      'plugins.agent.open': () {
-        if (!Pref.agentUiEnabled) {
-          SmartDialog.showToast('Agent UI 插件已停用，请在插件页开启');
-          return;
-        }
-        // 插件页是压在壳上的全屏路由：先关再切，否则 tab 静默生效看不见
-        final nav = Navigator.of(context);
-        if (nav.canPop()) nav.pop();
-        ShellController.to.openAgentTab();
-      },
-      'plugins.agent.uninstall': () => _uninstallAgent(context),
       'plugins.py.perm': _ensurePyStorage,
       'plugins.py.allfiles': _openPyAllFilesAccess,
       'plugins.py.write': _togglePyWriteGrant,
@@ -997,7 +975,7 @@ class _PluginsPageState extends State<PluginsPage>
         children: [
           // —— Tab 1：插件（Android 渲染集见 _androidBody；桌面渲染集见
           // _desktopBody——PC-PLUGIN-DESIGN §4.2：QJS 内置卡 + 运行时
-          // 三槽位常驻 + binary/agent/fjs 动态卡，APK 形态卡不渲染）——
+          // 三槽位常驻 + binary/fjs 动态卡，APK 形态卡不渲染）——
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1485,7 +1463,7 @@ class _PluginsPageState extends State<PluginsPage>
   /// ① QJS 卡（内置态恒渲染）；② 运行时三槽位常驻（nodejs/php/python——
   /// 服务预设/表单的已知依赖，常驻才有发现性；**PC 对 Android「仅渲染
   /// 已装卡」的唯一刻意偏离**）；③ binary 非 runtime 动态卡（装了才出）；
-  /// ④ agent_ui（装了才出）；⑤ fjs 存量卡（如残留）。
+  /// ④ fjs 存量卡（如残留）。
   /// APK 形态（mpv/ijk/ffmpeg/py Chaquopy）与整合包横幅不渲染。
   Widget _desktopBody(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -1521,12 +1499,6 @@ class _PluginsPageState extends State<PluginsPage>
         ),
       for (final info in extraBinaries)
         (info.name, info.displayTitle, () => _binaryCard(context, cs, info)),
-      if (_st(PluginDescriptors.agent).installed)
-        (
-          PluginDescriptors.agent.marketId ?? 'agent',
-          PluginDescriptors.agent.displayName,
-          () => _agentCard(context, cs),
-        ),
       ];
     final kw = _pluginKw.toLowerCase();
     final visible = _pinFirst(
@@ -1739,7 +1711,7 @@ class _PluginsPageState extends State<PluginsPage>
   }
 
   /// 卡片分发：**兜底必须 throw 而非静默回退**——ijk 实锤（兜底渲染成
-  /// 第二张 agent 卡，漏登记无感带病发布）。新增内置插件漏分支时这里
+  /// 一张不存在的卡，漏登记无感带病发布）。新增内置插件漏分支时这里
   /// 立刻红屏暴露，开发期即修复；勿把 throw 改回任何静默兜底。
   Widget _cardOf(BuildContext context, ColorScheme cs, PluginDescriptor d) {
     // 已装但签名未信任 → 专属卡（2026-10-22 插件劫持防护）：优先于所有
@@ -1755,7 +1727,6 @@ class _PluginsPageState extends State<PluginsPage>
     if (identical(d, PluginDescriptors.binary)) {
       return _binaryCards(context, cs);
     }
-    if (identical(d, PluginDescriptors.agent)) return _agentCard(context, cs);
     throw StateError(
       '_cardOf: ${d.package} 未登记卡片分支——新增内置插件必须在此同步'
       '（并跑 plugin_descriptor_coverage_test 验证三件套）',
@@ -2198,64 +2169,6 @@ class _PluginsPageState extends State<PluginsPage>
     );
   }
 
-  /// Agent UI 卸载（卡片按钮与 UiActions id 共用）：files 来源删目录，
-  /// APK 来源跳系统卸载页
-  Future<void> _uninstallAgent(BuildContext context) async {
-    if (!_agentFilesInstalled && _agentApkInfo == null) {
-      SmartDialog.showToast('Agent UI 插件未安装');
-      return;
-    }
-    await _uninstallDualBranch(
-      context,
-      filesInstalled: _agentFilesInstalled,
-      filesContent:
-          '卸载将删除应用内目录的全部 Agent UI 界面资源'
-          '（卸载后 AI 助手页回到引导页），确定继续？',
-      apkContent:
-          '将跳转系统设置手动卸载 Agent UI 插件 APK'
-          '（卸载后 AI 助手界面不可用），确定继续？',
-      removeFiles: () async {
-        await PluginCenter.uninstall(plugin: PluginCenter.agentUiDirName);
-        await AgentUiManager.instance.invalidate();
-      },
-      uninstallApk: AgentUiManager.instance.requestUninstallApk,
-    );
-  }
-
-  /// Agent UI 一键固化（对齐 MPV/QJS 转换链路，插件标准 §八）：
-  /// 已装 APK 的 assets/www/** 解包落应用内目录 → 跳系统卸载页移除 APK
-  Future<void> _convertAgentToFiles(BuildContext context) async {
-    final ok = await confirmAction(
-      context,
-      content:
-          '将把 APK 内的 Agent UI 界面资源固化到应用内目录'
-          '${_agentFilesInstalled ? '（覆盖现有资源，以 APK 版本为准）' : ''}，'
-          '然后跳转系统卸载已安装的插件 APK'
-          '（卸载需在系统页再点一次确认），确定继续？',
-      confirmText: '固化并卸载',
-    );
-    if (!ok) return;
-    setState(() => _converting = true);
-    try {
-      final err = await AgentUiManager.instance.convertToFiles();
-      if (err != null) {
-        SmartDialog.showToast('转换失败：$err');
-        return;
-      }
-      SmartDialog.showToast('已固化界面资源到应用内');
-      await _query(refresh: true);
-      final err2 = await AgentUiManager.instance.requestUninstallApk();
-      if (err2 != null) {
-        SmartDialog.showToast(err2);
-      } else {
-        // 已跳系统卸载页：返回 app 前失效缓存，避免「APK 已卸仍报已安装」
-        await AgentUiManager.instance.invalidate();
-      }
-    } finally {
-      if (mounted) setState(() => _converting = false);
-    }
-  }
-
   // ======== binary 服务插件卡（docs/plugin/BINARY-PLUGIN-DESIGN.md §五）========
 
   /// binary 卡序列：scan 结果一卡一插件（当前单 mediaProxy，数据驱动多包）
@@ -2680,66 +2593,6 @@ class _PluginsPageState extends State<PluginsPage>
     BinaryPluginManager.invalidateScan();
     SmartDialog.showToast('已卸载');
     await _query(refresh: true);
-  }
-
-  /// Agent UI 卡片（统一模板；2026-09-14 补启停开关——原唯一无开关插件）
-  Widget _agentCard(BuildContext context, ColorScheme cs) {
-    final info = _agentApkInfo;
-    final enabled = Pref.agentUiEnabled;
-    final source = _agentFilesInstalled ? '应用内目录' : '已安装应用';
-    final pluginVer = _agentFilesInstalled
-        ? _agentFilesMeta.pluginVersion
-        : (info?['pluginVersion']?.toString() ?? '');
-    // 并存识别（对齐 MPV/QJS 卡片）
-    final coexistHint = _coexistHint(
-      _agentFilesInstalled,
-      info,
-      _agentFilesMeta.pluginVersion,
-    ).$1;
-    return PluginCard(
-      icon: Icons.smart_toy_outlined,
-      title: 'AI 助手界面插件',
-      enabled: enabled,
-      onToggle: (v) {
-        Pref.agentUiEnabled = v;
-        setState(() {});
-        SmartDialog.showToast(v ? '已启用' : '已停用，AI 助手入口将隐藏');
-      },
-      statusLine: _pluginStatusLine(source, pluginVer),
-      hints: [
-        if (coexistHint != null) PluginCardHint(coexistHint),
-        ..._marketHints('agent', localVersion: pluginVer),
-      ],
-      description:
-          '提供 AI 助手对话界面（NextChat 静态包）：经本地网关'
-          '（动态端口 /agent-ui）托管，由应用内置 Agent 运行时驱动，'
-          '支持「写脚本 → 本地执行 → 自检修正」任务闭环。需在设置「AI」页'
-          '配置模型接口。',
-      solidify: info == null
-          ? null
-          : PluginCardAction(
-              '固化 APK 资源到应用内并卸载 APK',
-              Icons.move_to_inbox,
-              () => _convertAgentToFiles(context),
-              busy: _converting,
-            ),
-      specialActions: [
-        // 停用时隐藏入口（开关语义）
-        if (enabled)
-          PluginCardAction('打开 AI 助手', Icons.chat_outlined, () {
-            // 同 plugins.agent.open：先关插件页（全屏路由）再切壳 tab
-            final nav = Navigator.of(context);
-            if (nav.canPop()) nav.pop();
-            ShellController.to.openAgentTab();
-          }),
-      ],
-      uninstall: PluginCardAction(
-        '卸载',
-        Icons.delete_outline,
-        () => _uninstallAgent(context),
-        danger: true,
-      ),
-    );
   }
 
   /// py 源「写入守卫」开关（批次 #4 语义反转后：插件默认 audit——写删只记

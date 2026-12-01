@@ -1,6 +1,6 @@
 {
   "name": "烛龙插件市场",
-  "desc": "烛龙官方插件：Python 爬虫引擎、MPV/IJK 播放内核、QJS 爬虫引擎、FFmpeg 软解、AI 助手界面。",
+  "desc": "烛龙官方插件：Python 爬虫引擎、MPV/IJK 播放内核、QJS 爬虫引擎、FFmpeg 软解。",
   "updatedAt": "2026-12-01",
   "plugins": [
     {
@@ -94,25 +94,6 @@
         "解码"
       ],
       "category": "env",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "id": "agent",
-      "name": "烛龙 AI 助手界面",
-      "author": "烛龙",
-      "desc": "AI 助手对话界面（NextChat v2.15.8 静态包）：经本地网关托管，支持「写脚本→本地执行→自检修正」闭环与壳子自动化控制（换源/播放/切台等，MCP 同款工具）。1.1.0：升级 NextChat v2.12.4→v2.15.8；新增 injectCompat 注入兼容声明。需在设置「AI」页配置模型接口。",
-      "version": "1.1.0",
-      "type": "import",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-agent-plugin-1.0.2.apk",
-      "md5": "588b7523b87c8ea0923db45acc0a8921",
-      "tags": [
-        "界面",
-        "AI"
-      ],
-      "category": "env",
-      "abis": [],
       "platforms": [
         "android"
       ]

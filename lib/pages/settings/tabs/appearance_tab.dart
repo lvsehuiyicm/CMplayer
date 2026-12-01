@@ -98,8 +98,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       'theme.preset_daozhang': _showPresetPicker,
       'nav.home_tab': () => _setHomeTab(!Pref.showHomeTab),
       'nav.search_tab': () => _setSearchTab(!Pref.showSearchTab),
-      'nav.agent_tab': () => _setAgentTab(!Pref.showAgentTab),
-      'nav.lab_tab': () => _setLabTab(!Pref.showLabTab),
       'nav.vod_tab': () => _setVodTab(!Pref.showVodTab),
       'nav.live_tab': () => _setLiveTab(!Pref.showLiveTab),
       // 自定义标签页管理页入口（docs/ui/CUSTOM-NAV-TAB-DESIGN.md §六）
@@ -582,7 +580,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
           onChanged: _setHomeTab,
         ),
         // 底部导航常驻点播（2026-10-20 用户拍板，默认关）：点播/电视从
-        // 「恒显固定项」降为可关项，新装默认底栏 = 首页/AI/实验室/我的。
+        // 「恒显固定项」降为可关项，新装默认底栏 = 首页/我的。
         // ⚠️ 关的是底栏可见性——页面恒挂载，程序化入口（自动化/web 桥/
         // 详情返回等）仍可达，不会断 VodController
         //
@@ -627,31 +625,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
           // 底部导航常驻书架（2026-09-24 用户需求）：竖屏底栏与横屏 Rail
           // 的书架入口均随开关显隐
         ],
-        // 底部导航常驻 AI 助手（2026-09-25 用户需求，默认开）：
-        // AGENT-TAB-DESIGN §三——对话式遥控主入口；未装 Agent UI 插件时
-        // tab 内容出兜底引导，开关不隐藏
-        SwitchListTile(
-          dense: true,
-          title: const Text('底部导航常驻 AI 助手', style: TextStyle(fontSize: 13)),
-          subtitle: const Text(
-            '对话式遥控：换源 / 搜索 / 播放控制（横屏侧栏同步）',
-            style: TextStyle(fontSize: 11),
-          ),
-          value: Pref.showAgentTab,
-          onChanged: _setAgentTab,
-        ),
-        // 底部导航常驻实验室（2026-10-20 用户需求，默认开）：孵化功能收口
-        // 页（编程测试/Linux 沙盒/py 源管理/壳转 T4/嗅探测试）
-        SwitchListTile(
-          dense: true,
-          title: const Text('底部导航常驻实验室', style: TextStyle(fontSize: 13)),
-          subtitle: const Text(
-            '编程测试 · Linux 沙盒 · py 源管理 · 壳转 T4 · 嗅探测试',
-            style: TextStyle(fontSize: 11),
-          ),
-          value: Pref.showLabTab,
-          onChanged: _setLabTab,
-        ),
         // 自定义标签页入口（分组内追加；2026-10-03 用户反馈「像 label 不像
         // 入口」——卡片化提视觉层级，与开关行拉开）。
         // 授权门（2026-10-20）：自定义 tab 本质是影视源特化视图，
@@ -804,23 +777,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
     GStorage.setting.put('showSearchTab', v);
     if (Get.isRegistered<ShellController>()) {
       ShellController.to.showSearchTab.value = v;
-    }
-    setState(() {});
-  }
-
-  void _setAgentTab(bool v) {
-    GStorage.setting.put('showAgentTab', v);
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.showAgentTab.value = v;
-    }
-    setState(() {});
-  }
-
-  /// 底部导航常驻实验室开关（默认开；开启后「实验室」成为壳 tab）
-  void _setLabTab(bool v) {
-    Pref.showLabTab = v;
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.showLabTab.value = v;
     }
     setState(() {});
   }

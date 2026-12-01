@@ -72,9 +72,9 @@ void main() {
     File('$base/plugins/mpv/libmpv.so').writeAsBytesSync(List.filled(50, 9));
     File('$base/plugins/mpv/plugin.json')
         .writeAsStringSync('{"name":"mpv","pluginVersion":"1.0.3"}');
-    // agent-ui
-    Directory('$base/plugins/agent_ui').createSync(recursive: true);
-    File('$base/plugins/agent_ui/index.html').writeAsStringSync('<html></html>');
+    // 纯文件插件（无 so，Stage 5a 起 agent_ui 已删，改通用名）
+    Directory('$base/plugins/webres').createSync(recursive: true);
+    File('$base/plugins/webres/index.html').writeAsStringSync('<html></html>');
     // 服务本体（server 根，node_modules 保留）
     final svc = Directory('${serverRoot()}/lxmusic/node_modules/dep')
       ..createSync(recursive: true);
@@ -117,11 +117,11 @@ void main() {
     final byName = {
       for (final it in items) (it as Map)['name']: it,
     };
-    expect(byName.keys, containsAll(['danmu-api', 'mpv', 'agent_ui', 'lxmusic']));
+    expect(byName.keys, containsAll(['danmu-api', 'mpv', 'webres', 'lxmusic']));
     expect(byName['danmu-api']!['kind'], 'binary');
     expect(byName['danmu-api']!['version'], '1.2.0');
     expect(byName['mpv']!['kind'], 'so');
-    expect(byName['agent_ui']!['kind'], 'ui');
+    expect(byName['webres']!['kind'], 'binary');
     expect(byName['lxmusic']!['kind'], 'service');
     expect(byName['lxmusic']!['version'], '2.1.2');
 
@@ -131,7 +131,7 @@ void main() {
     expect(names, contains('manifest.json'));
     expect(names, contains('files/plugins/danmu-api/bin/danmu'));
     expect(names, contains('files/plugins/mpv/libmpv.so'));
-    expect(names, contains('files/plugins/agent_ui/index.html'));
+    expect(names, contains('files/plugins/webres/index.html'));
     expect(names, contains('files/server/lxmusic/app.js'),
         reason: 'A2：服务本体在 server 根');
     expect(names, contains('files/server/lxmusic/node_modules/dep/index.js'));

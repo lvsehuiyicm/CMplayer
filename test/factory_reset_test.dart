@@ -11,7 +11,7 @@ void main() {
 
   setUp(resetAllBoxes);
 
-  test('恢复出厂：设置键清空回默认，接口配置/插件/服务/agent 保留', () async {
+  test('恢复出厂：设置键清空回默认，接口配置/插件/服务保留', () async {
     // 设置类（应被清除）
     await GStorage.setting.put('themeMode', 2);
     await GStorage.setting.put('customColor', 5);
@@ -29,7 +29,6 @@ void main() {
     await GStorage.setting.put('parsers', []);
     await GStorage.setting.put('marketList', '[]');
     await GStorage.setting.put('servicesRepo', '[]');
-    await GStorage.setting.put('agentApiKey', 'sk-x');
     await GStorage.setting.put('marketGithubProxy', 'https://p/');
     await GStorage.historyWord.put('searchHistory', ['三体']);
 
@@ -50,7 +49,6 @@ void main() {
     expect(GStorage.setting.get('siteBackup'), {'keep': 1});
     expect(GStorage.setting.get('customLiveUrl'), 'http://live/txt');
     expect(GStorage.setting.get('danmakuApiBase'), 'http://dm');
-    expect(GStorage.setting.get('agentApiKey'), 'sk-x');
     expect(removed, 4); // themeMode/customColor/playerKernel/snifferTimeoutMs
   });
 
@@ -72,22 +70,18 @@ void main() {
     expect(GStorage.setting.get('customLiveUrl'), 'http://live/txt');
   });
 
-  test('底部导航开关回默认：首页/AI/实验室开，点播/直播/搜索/书架关', () async {
+  test('底部导航开关回默认：首页开，点播/直播/搜索/书架关', () async {
     await GStorage.setting.put('showHomeTab', false);
     await GStorage.setting.put('showVodTab', true);
     await GStorage.setting.put('showLiveTab', true);
     await GStorage.setting.put('showSearchTab', true);
     await GStorage.setting.put('showShelfTab', true);
-    await GStorage.setting.put('showAgentTab', false);
-    await GStorage.setting.put('showLabTab', false);
     await Pref.resetToFactory();
     expect(Pref.showHomeTab, isTrue);
     expect(Pref.showVodTab, isFalse);
     expect(Pref.showLiveTab, isFalse);
     expect(Pref.showSearchTab, isFalse);
     expect(Pref.showShelfTab, isFalse);
-    expect(Pref.showAgentTab, isTrue);
-    expect(Pref.showLabTab, isTrue);
   });
 
   test('自定义 tab：配置保留但全部停用；首页源模式回跟随点播源', () async {

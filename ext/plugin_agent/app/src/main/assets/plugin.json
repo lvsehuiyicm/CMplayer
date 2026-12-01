@@ -1,7 +1,0 @@
-{
-  "name": "烛龙 AI 助手界面",
-  "kind": "agent-ui",
-  "pluginVersion": "1.1.0",
-  "installMode": "import",
-  "injectCompat": "1"
-}

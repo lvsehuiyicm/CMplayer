@@ -63,14 +63,6 @@ class MainActivity : FlutterActivity() {
             java.util.concurrent.ConcurrentHashMap.newKeySet()
     }
 
-    override fun onResume() {
-        super.onResume()
-        // 智能安装转发（2026-10-14）：ImportGate 经进程内静态通道塞的
-        // aiScan payload（主任务被 moveTaskToFront 拉回的场景没有新
-        // intent，onResume 是唯一触发点）；Dart 未就绪时暂存 pendingIncoming
-        PyPluginBridge.dispatchPendingAiScan()
-    }
-
     override fun onDestroy() {
         // 插件/服务进程统一清算（PluginShutdown 单点，按进程形态全量覆盖，
         // 不按插件点名；新增进程形态插件自动被覆盖）。判定用
@@ -541,7 +533,7 @@ class MainActivity : FlutterActivity() {
                         result.success(FfmpegDecoderLoader.ensureLoaded(this))
                     }
                     "queryApkSourceDir" -> {
-                        // 资源型插件（plugin_agent 等，无 so 载体）探测：
+                        // 资源型插件（无 so 载体）探测：
                         // 按 sourceDir 存在判定，供宿主「当 zip 读 assets」固化用
                         val pkg = call.argument<String>("package") ?: ""
                         // 签名校验（2026-10-22 外部报告 §1）：固化会把插件 APK 的

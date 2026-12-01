@@ -73,11 +73,6 @@ void main() {
       final controls = McpToolRegistry.tools.where((t) => t.control).length;
       expect(controls, greaterThan(0), reason: '控制工具应存在');
       expect(visible.length, McpToolRegistry.tools.length);
-      // agent 线去截图
-      expect(
-        McpToolRegistry.agentTools.any((t) => t.name == 'app_screenshot'),
-        isFalse,
-      );
     });
 
     test('工具面规模与只读/控制划分', () {

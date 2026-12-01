@@ -61,7 +61,6 @@ void main() {
         'ijk',
         'ffmpeg',
         'qjs',
-        'agent',
       };
       for (final d in registrable) {
         if (d is BinaryPluginDescriptor) continue;

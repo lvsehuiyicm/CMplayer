@@ -2,8 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:flutter/foundation.dart' show debugPrint, kReleaseMode;
-import 'package:flutter/widgets.dart'
-    show FocusManager, Navigator;
+import 'package:flutter/widgets.dart' show FocusManager;
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:flutter/scheduler.dart'
@@ -17,12 +16,9 @@ import 'package:ds_player/models/t4/t4.dart'
     show T4Vod;
 import 'package:ds_player/pages/action/action_entry.dart'
     show executeSpecialAction;
-import 'package:ds_player/pages/agent/agent_controller.dart';
-import 'package:ds_player/pages/agent/agent_pane.dart';
 import 'package:ds_player/pages/detail/binge_mode.dart' show BingeMode;
 import 'package:ds_player/pages/detail/detail_controller.dart';
 import 'package:ds_player/pages/plugins/widgets/py_deps_sheet.dart';
-import 'package:ds_player/services/agent/agent_runtime.dart';
 import 'package:ds_player/services/infra/asset_pack.dart';
 import 'package:ds_player/services/automation/automation_core.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
@@ -32,7 +28,6 @@ import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_top_bar.dart';
-import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/pages/child_lock/child_lock_controller.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -134,7 +129,7 @@ abstract final class DebugAutomation {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'cmd') {
         final args = call.arguments as Map?;
-        // 统一走 AutomationCore（串行链）：adb/真机通道与 MCP/Agent 共用
+        // 统一走 AutomationCore（串行链）：adb/真机通道与 MCP 共用
         // 同一排队，回执不串扰（评审 P2-2）
         await AutomationCore.handle(
             args?['action']?.toString(), args?['arg']?.toString());
@@ -146,7 +141,7 @@ abstract final class DebugAutomation {
   static DetailController? get _detail =>
       Get.isRegistered<DetailController>() ? Get.find<DetailController>() : null;
 
-  /// 最近一次动作的回执文本（_toast 写入）——AutomationCore（MCP/Agent
+  /// 最近一次动作的回执文本（_toast 写入）——AutomationCore（MCP
   /// 共享层，AICHAT-REMOTE-DESIGN §4.1）读它组装 ActionResult。**业务成败
   /// 语义在文本里**（如「未找到源: x」），ok 只表达执行链路是否抛异常。
   static String? _lastResult;
@@ -155,7 +150,7 @@ abstract final class DebugAutomation {
   static String? get lastResult => _lastResult;
 
   /// 最近一次动作的结构化结果（B4/M4：查询类动作写入——services list/
-  /// pystate；logcat 输出保留，data 供 MCP/Agent 程序化消费）。
+  /// pystate；logcat 输出保留，data 供 MCP 程序化消费）。
   /// handle 每次执行前清空
   static Map<String, dynamic>? lastData;
 
@@ -171,7 +166,7 @@ abstract final class DebugAutomation {
       final shell = Get.find<ShellController>();
       // 纯数字 = 壳页面下标（[ShellController.pageSlotIds] 位置，含恒挂载的
       // 点播/电视）；也可直接给 nav id / 语义名（home/vod/live/
-      // search/agent/lab/profile，2026-10-20 新增——点播/电视/实验室可关
+      // search/profile，2026-10-20 新增——点播/电视可关
       // 后数字下标易错位，语义名更稳）。
       // 非数字且非语义名 = 自定义 tab label contains 唯一命中才切
       final a = arg?.trim() ?? '';
@@ -180,8 +175,6 @@ abstract final class DebugAutomation {
         'vod': 'nav.vod',
         'live': 'nav.live',
         'search': 'nav.search',
-        'agent': 'nav.agent',
-        'lab': 'nav.lab',
         'profile': 'nav.profile',
         'me': 'nav.profile',
       };
@@ -210,29 +203,10 @@ abstract final class DebugAutomation {
             : 'label 含「$a」命中 ${matches.length} 个 tab，需唯一');
       }
     },
-    'labtab': (arg) async {
-      // 切实验室常驻 tab（2026-10-20）：arg on/off 开关常驻，无参=切 tab。
-      // 开关关闭时提示去外观页开启（与 search 同口径，不静默压路由）
-      final shell = Get.find<ShellController>();
-      final a = (arg ?? '').trim();
-      if (a == 'on' || a == 'off') {
-        final v = a == 'on';
-        Pref.showLabTab = v;
-        shell.showLabTab.value = v;
-        _toast('实验室常驻 ${v ? '已开启' : '已关闭'}');
-        return;
-      }
-      if (!shell.showLabTab.value) {
-        _toast('实验室常驻已关闭（外观页可开启，或 labtab on）');
-      } else {
-        shell.switchTab(shell.labTabIndex);
-        _toast('已切到实验室 tab');
-      }
-    },
     'tabcfg': (arg) async {
       // 通用底栏常驻开关（2026-10-20）：arg = `<tab> [on|off]`。
-      // tab ∈ home/vod/live/search/agent/lab；无参第二段 = 翻转。
-      // 点播/电视 2026-10-20 起也可关（新装默认只显示 首页/AI/实验室/我的）
+      // tab ∈ home/vod/live/search；无参第二段 = 翻转。
+      // 点播/电视 2026-10-20 起也可关（新装默认只显示 首页/我的）
       final shell = Get.find<ShellController>();
       final parts = (arg ?? '').trim().split(RegExp(r'\s+'));
       final name = parts.isEmpty ? '' : parts[0];
@@ -242,12 +216,10 @@ abstract final class DebugAutomation {
         'vod' => shell.showVodTab,
         'live' => shell.showLiveTab,
         'search' => shell.showSearchTab,
-        'agent' => shell.showAgentTab,
-        'lab' => shell.showLabTab,
         _ => null,
       };
       if (rx == null) {
-        _toast('tabcfg 需要 tab 名（home/vod/live/search/agent/lab）'
+        _toast('tabcfg 需要 tab 名（home/vod/live/search）'
             ' [+ on|off]，省略则翻转');
         return;
       }
@@ -261,10 +233,6 @@ abstract final class DebugAutomation {
           Pref.showLiveTab = v;
         case 'search':
           Pref.showSearchTab = v;
-        case 'agent':
-          Pref.showAgentTab = v;
-        case 'lab':
-          Pref.showLabTab = v;
       }
       rx.value = v;
       _toast('$name 常驻 ${v ? '已开启' : '已关闭'}');
@@ -893,17 +861,6 @@ abstract final class DebugAutomation {
       if (arg0 == 'settings' || arg0.startsWith('settings:')) {
         final idx = int.tryParse(arg0.split(':').length > 1 ? arg0.split(':')[1] : '') ?? 0;
         Get.toNamed(Routes.settings, arguments: idx);
-      } else if (arg0 == 'lab') {
-        // 实验室已可作常驻 tab（2026-10-20）：开启时切 tab，避免与 tab 内
-        // 实例形成两份 LabPage（关闭时回落到路由页）
-        final shell = Get.find<ShellController>();
-        if (shell.showLabTab.value) {
-          shell.switchTab(shell.labTabIndex);
-          _toast('已切到实验室 tab');
-        } else {
-          Get.toNamed(Routes.lab);
-          _toast('已打开 lab（实验室常驻未开启，走路由页）');
-        }
       } else {
         // 行动页（/action*，参数复杂）与 disclaimer 刻意不进表
         const table = <String, String>{
@@ -1081,55 +1038,6 @@ abstract final class DebugAutomation {
         default:
           _toast('qjs: pid=${QjsEngineIpc.pid.value} '
               'deaths=${QjsEngineIpc.deathCount.value}');
-      }
-    },
-    'agent_open': (arg) async {
-      // AI 助手冒烟入口（AGENT-TAB-DESIGN §四.1 路由退役）：切壳内
-      // AI tab（未开启时自动开启并提示）；arg 已无语义（原 hash 路由）。
-      // 有全屏路由盖着（设置/插件页等）先关掉——否则 tab 静默切换
-      // 被盖住，后续截图验证全拍在旧页面上
-      if (Get.isRegistered<ShellController>()) {
-        final nav = Navigator.of(Get.context!, rootNavigator: true);
-        if (nav.canPop()) nav.pop();
-        ShellController.to.openAgentTab();
-        _toast('已打开 AI 助手 tab');
-      } else {
-        _toast('壳未就绪，稍后重试');
-      }
-    },
-    'agent_send': (arg) async {
-      // 向 NextChat 输入框注入文本并派发 Enter（arg=文本；经 _agentWebView
-      // 静态句柄，页面未开时提示）
-      if (arg == null || arg.isEmpty) {
-        _toast('用法：agent_send --es arg <文本>');
-      } else {
-        _agentSendText(arg);
-      }
-    },
-    'agent_eval': (arg) async {
-      // AI 页 WebView 注入任意 JS（arg=表达式；结果进 LogBus——荣耀等
-      // logcat 被封真机靠 logpull 取，WebView 内部状态排障唯一通道）
-      if (arg == null || arg.isEmpty) {
-        _toast('用法：agent_eval --es arg <js 表达式>');
-      } else {
-        _agentEval(arg);
-      }
-    },
-    'agent_interrupt': (arg) async {
-      // 打断当前 Agent 循环（等同 AppBar 停止按钮）
-      AgentRuntime.current?.interrupt();
-      _toast(AgentRuntime.current != null ? '已打断' : '当前无活跃 Agent 循环');
-    },
-    'agent_cfg': (arg) async {
-      // AI 助手 LLM 配置注入（json：baseUrl/apiKey/model）——mock 联调用
-      final cfg = JsonUtils.parseMap(arg ?? '');
-      if (cfg == null) {
-        _toast('用法：agent_cfg --es arg {"baseUrl":"..","apiKey":"..","model":".."}');
-      } else {
-        if (cfg['baseUrl'] != null) Pref.agentBaseUrl = cfg['baseUrl'].toString();
-        if (cfg['apiKey'] != null) Pref.agentApiKey = cfg['apiKey'].toString();
-        if (cfg['model'] != null) Pref.agentModel = cfg['model'].toString();
-        _toast('agent 配置已注入（${cfg['model'] ?? 'model 不变'}）');
       }
     },
     'list': (arg) async {
@@ -1824,10 +1732,6 @@ abstract final class DebugAutomation {
       // 内置资产包自检（2026-10-21 L0★ 改造验收用）：逐项读加密包，
       // 报告每一项是否解开 + 长度。解密失败会返回 null（fail closed）。
       const keys = [
-        'assets/agent/system_prompt.md',
-        'assets/agent/source_risk_prompt.md',
-        'assets/agent/drpy3-源写作指南.md',
-        'assets/agent/源本地代理指南.md',
         'assets/security/risk_rules.json',
         'assets/services_demo/node_probe.js',
         'assets/services_demo/php_probe.php',
@@ -1865,8 +1769,8 @@ abstract final class DebugAutomation {
   // 2.0.2 / 2.1.1 的 release 包把完整调试 CLI 打了进去，且 `handle()` 无任何
   // 构建类型门控：设备上**任何已安装应用**或 adb 发一条广播即可执行
   // `sandbox <shell命令>`（宿主任意命令）、`factoryreset yes`（清数据）、
-  // `agent_cfg`（把 LLM 请求指向攻击者服务器）、`install`（导入任意插件包）。
-  // 已实测：2.1.1 release 包上四类动作全部执行成功。
+  // `install`（导入任意插件包）。
+  // 已实测：2.1.1 release 包上三类动作全部执行成功。
   //
   // ## 修法：白名单，而非黑名单
   // release 只放行**明确只读、无副作用**的诊断与导航动作（排障/自动化验收
@@ -1880,7 +1784,7 @@ abstract final class DebugAutomation {
     // 纯读性能采样
     'perf',
     // 导航（不改变持久化配置、不触发外部副作用）
-    'tab', 'nav', 'labtab', 'back', 'reload',
+    'tab', 'nav', 'back', 'reload',
     // 授权门控自检（只读，配合测试使用）
     'homesource',
   };
@@ -1985,49 +1889,14 @@ abstract final class DebugAutomation {
   }
 
   static void _toast(String msg) {
-    // logcat 与屏显双通道：agent 读 logcat、人看 toast；第三通道=回执
-    // 记录（AutomationCore 经 lastResult 读取，供 MCP/Agent 拿结果）
+    // logcat 与屏显双通道：MCP 读 logcat、人看 toast；第三通道=回执
+    // 记录（AutomationCore 经 lastResult 读取，供 MCP 拿结果）
     _lastResult = msg;
     debugPrint('[DSDEBUG] $msg');
     try {
       SmartDialog.showToast(msg, displayTime: const Duration(seconds: 2));
     } catch (_) {
       // SmartDialog 未就绪（单测/early 调用链）静默：logcat+回执通道已够
-    }
-  }
-
-  /// agent_send 实现：向活跃 Agent 页的 WebView 注入文本并派发 Enter。
-  /// 结果落 logcat（send 脚本返回值），无页面/无输入框时如实提示。
-  static Future<void> _agentSendText(String text) async {
-    final web = AgentPane.activeWebView;
-    if (web == null) {
-      _toast('Agent 页未打开（先 agent_open）');
-      return;
-    }
-    try {
-      final r = await web.evaluateJavascript(
-          source: AgentController.sendScript(text));
-      _toast('agent_send: $r');
-    } catch (e) {
-      _toast('agent_send 失败：$e');
-    }
-  }
-
-  /// agent_eval 实现：WebView 内执行任意 JS，结果打 LogBus（logpull 可取）。
-  /// 防泄露：结果截 600 字符（读 localStorage 摘要时不会落全量 token/key）
-  static Future<void> _agentEval(String expr) async {
-    final web = AgentPane.activeWebView;
-    if (web == null) {
-      LogBus.instance.log(LogLevel.warn, 'dsdebug',
-          'agent_eval: Agent 页未打开（先 tab 5 进 AI 页）');
-      return;
-    }
-    try {
-      final r = await web.evaluateJavascript(source: expr);
-      LogBus.instance.log(LogLevel.info, 'dsdebug',
-          'agent_eval => ${'$r'.substring(0, '$r'.length.clamp(0, 600))}');
-    } catch (e) {
-      LogBus.instance.log(LogLevel.warn, 'dsdebug', 'agent_eval 失败：$e');
     }
   }
 

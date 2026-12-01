@@ -10,7 +10,6 @@ import 'package:ds_player/services/drpy3/drpy3_spider_client.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/py_plugin/py_spider_client.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
-import 'package:ds_player/services/gateway/agent_gateway.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart';
 import 'package:ds_player/services/gateway/gateway_home.dart';
 import 'package:ds_player/services/gateway/t4_export.dart';
@@ -23,7 +22,6 @@ import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 /// 本地网关（docs/infra/LOCAL-PROXY-MCP-DESIGN.md）。
@@ -273,8 +271,6 @@ class LocalGateway {
               HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
           req.response.write('{"ok":$ok,"focus":"$desc"}');
         }
-      } else if (AgentGateway.matches(path)) {
-        await AgentGateway.handle(req);
       } else if (PushRouter.matches(path)) {
         // 手机推送（docs/ui/TV-KEYBOARD-PUSH-DESIGN.md §5.3）：
         // /push 面板页 + /action 推送协议（FongMi 同名同参）
@@ -305,8 +301,6 @@ class LocalGateway {
         await FixAdService.instance.handle(req);
       } else if (path == '/mcp') {
         await McpServer.instance.handle(req);
-      } else if (path.startsWith('/agent/doc/')) {
-        await _handleAgentDoc(req);
       } else if (path == '/ping') {
         _text(req, 200, 'dsplayer gateway');
       } else {
@@ -319,27 +313,6 @@ class LocalGateway {
     } finally {
       await req.response.close();
     }
-  }
-
-  // ============ /agent/doc：内置开发文档（Agent 知识检索通道） ============
-
-  /// 白名单：短名 → rootBundle 资产。只读、无敏感数据；Agent 的 run_script
-  /// 按 system_prompt 指引用 req 拉全文（写 dr3 源等任务）。
-  static const _agentDocs = <String, String>{
-    'drpy3': 'assets/agent/drpy3-源写作指南.md',
-    'proxy': 'assets/agent/源本地代理指南.md',
-  };
-
-  Future<void> _handleAgentDoc(HttpRequest req) async {
-    final name = req.uri.path.substring('/agent/doc/'.length);
-    final asset = _agentDocs[name];
-    if (asset == null) {
-      _text(req, 404, 'unknown doc: $name (available: ${_agentDocs.keys.join(", ")})');
-      return;
-    }
-    req.response.headers.set(
-        HttpHeaders.contentTypeHeader, 'text/markdown; charset=utf-8');
-    req.response.write(await rootBundle.loadString(asset));
   }
 
   // ============ /file：本地文件代理（FILE-PROXY-DESIGN §五） ============

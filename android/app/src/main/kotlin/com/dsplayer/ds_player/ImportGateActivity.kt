@@ -54,17 +54,8 @@ class ImportGateActivity : Activity() {
             "ds", "dr2", "dr3", "js", "hipy", "catvod", "php", "json", "jx", "txt", "html")
         private const val PREF = "import_gate"
         private const val PREF_AUTO = "auto_detect"
-        // 智能安装（2026-10-14）：Dart 侧 Agent 配置标记（原生无引擎读不了
-        // Hive，由 Dart 配置变化时经 channel 写入，控制智能安装按钮显隐）
-        const val PREF_AI = "ai_configured"
-        // 智能安装适用语言白名单（2026-10-14 扩展）：脚本类源（JS 系/dr2/
-        // dr3/cat/ds、py、php、html）才有审计价值；json/jx/txt/m3u 直播与
-        // 配置类不参与（AI 审计 JSON 没意义，白费 token）
-        val AI_LANGS = setOf(
-            "dr2", "dr3", "js", "catvod", "ds", "hipy", "php", "html")
 
-        /** 安装核心（单源文件落盘）：startInstall 与 MainActivity 的
-         * installScannedSource channel（智能安装确认后）共用——同名覆盖/
+        /** 安装核心（单源文件落盘）：startInstall 专用——同名覆盖/
          * 变体清理/null 字节拦截逻辑单点维护，勿在调用方复刻。
          * 返回 Result<最终文件名>，成功方负责 notifySourceInstalled */
         fun installSourceBytes(
@@ -138,7 +129,6 @@ class ImportGateActivity : Activity() {
     private lateinit var radioArea: View
     private lateinit var dirline: TextView
     private lateinit var overwriteView: TextView
-    private lateinit var aiInstallView: TextView
 
     private val radios = linkedMapOf<String, CompoundButton>()
 
@@ -165,13 +155,6 @@ class ImportGateActivity : Activity() {
                 multiItems != null -> startMultiInstall()
                 else -> startInstall()
             }
-        }
-        // 智能安装（AI 风险扫描）：显隐统一归 setInstallEnabled（随安装钮
-        // 可用态联动；sub/多文件批量不参与），此处仅绑点击
-        aiInstallView = findViewById(R.id.gate_ai_install)
-        aiInstallView.setOnClickListener {
-            if (installing) return@setOnClickListener
-            smartInstall()
         }
         // 勾选状态跨次记忆（§五：SharedPreferences 持久化）
         autoCheck.isChecked =
@@ -611,50 +594,6 @@ class ImportGateActivity : Activity() {
         }.start()
     }
 
-    // ============ 智能安装（AI 风险扫描，2026-10-14） ============
-
-    /** 智能安装：待导入字节存 cacheDir（content:// URI 的一次性读权限不能
-     *  跨 Activity，本 Activity finish 后 URI 失效）→ payload 经进程内
-     *  静态通道交 PyPluginBridge（ImportGate 与 MainActivity 同进程；
-     *  此前 NEW_TASK 启动 MainActivity 因其空 taskAffinity 必然新建栈——
-     *  最近任务出现两个 DsPlayer 其一全黑，用户实锤。现主任务存活走
-     *  moveTaskToFront 拉回，冷启动才 startActivity）→ Dart AI 扫描页；
-     *  确认后的安装执行走 channel 回本类 companion.installSourceBytes */
-    private fun smartInstall() {
-        val bytes = pendingBytes ?: return
-        val name = pendingName ?: return
-        val route = activeRoute()
-        // 双保险：按钮显隐已按 AI_LANGS 过滤，此处再拦一次（防显隐判定与
-        // 点击间的 lang 变更竞态）
-        if (!AI_LANGS.contains(route.lang)) return
-        Thread {
-            try {
-                val dir = File(cacheDir, "ai_scan")
-                dir.mkdirs()
-                // 清 7 天前残留（扫描确认后由 Dart 触发安装，正常即时消费）
-                dir.listFiles()?.forEach {
-                    if (System.currentTimeMillis() - it.lastModified() > 7 * 24 * 3600_000L) it.delete()
-                }
-                val safe = name.split('/').last().split('\\').last()
-                val tmp = File(dir, "${System.currentTimeMillis()}_$safe")
-                tmp.writeBytes(bytes)
-                runOnUiThread {
-                    PyPluginBridge.launchAiScan(this, mapOf(
-                        "kind" to "aiScan",
-                        "path" to tmp.absolutePath,
-                        "name" to name,
-                        "lang" to route.lang,
-                        "dir" to route.dir,
-                        "finalName" to (pendingResolution?.finalName ?: ""),
-                    ))
-                    finish()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { toast("智能安装转发失败：${e.message}") }
-            }
-        }.start()
-    }
-
     // ============ dsplayer://sub 订阅导入 ============
     // 校验/目录映射/文件名规整逐条对齐 Dart SubLinkImport（两处同步改）
 
@@ -824,18 +763,7 @@ class ImportGateActivity : Activity() {
     private fun setInstallEnabled(enabled: Boolean) {
         installView.isEnabled = enabled
         installView.alpha = if (enabled) 1f else 0.4f
-        // 智能安装跟安装钮同可用态；sub/多文件批量/非脚本类（json/jx/txt
-        // 配置源）不参与 AI 扫描——仅 AI_LANGS 白名单内的脚本源显示
-        aiInstallView.isEnabled = enabled
-        aiInstallView.visibility =
-            if (enabled && aiSmartAvailable() && pendingSub == null && multiItems == null &&
-                AI_LANGS.contains(activeRoute().lang))
-                View.VISIBLE else View.GONE
     }
-
-    /** Dart 侧 Agent 配置标记（PREF_AI，配置变化时经 channel 写入） */
-    private fun aiSmartAvailable(): Boolean =
-        getSharedPreferences(PREF, MODE_PRIVATE).getBoolean(PREF_AI, false)
 
     private fun forwardToMain(original: Intent) {
         try {
