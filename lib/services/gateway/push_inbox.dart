@@ -55,7 +55,7 @@ class PushInbox {
     return true;
   }
 
-  /// 推接口配置：暂存待填 + 跳独立源管理页，「接口配置·添加接口」对话框
+  /// 推接口配置：暂存待填 + 跳独立源管理页，「添加在线接口」对话框
   /// 自动弹出预填（2026-09-27 纠偏：推的是接口配置，非单条手动源）
   bool setting(String name, String url) {
     if (url.trim().isEmpty) return false;
@@ -99,7 +99,7 @@ class PushInbox {
 }
 
 /// 手机「设定」推送的待预填接口（do=setting）：PushInbox 写入，
-/// SiteManageTab 进入时 consume 弹「接口配置·添加接口」对话框预填。
+/// SiteManageTab 进入时 consume 弹「添加在线接口」对话框预填。
 /// 静态单例足够——预填是低频一次性语义，无多实例需求。
 class PendingSitePreset {
   PendingSitePreset._();
