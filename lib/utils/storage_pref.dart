@@ -738,14 +738,15 @@ abstract final class Pref {
       try {
         final v = jsonDecode(raw);
         if (v is List && v.isNotEmpty) {
-          final list = [
-            for (final e in v)
-              if (e is Map && '${e['url']}'.isNotEmpty)
-                {'name': '${e['name'] ?? ''}', 'url': '${e['url']}'}
-          ];
-          // 旧默认那条（本机地址）当作没设过，只滤这一条，用户其他条目不动；
-          // 滤完空了就落到默认播种
-          list.removeWhere((e) => e['url'] == _legacyLocalDanmakuApi);
+          // 旧默认那条（本机地址）当作没设过：构造时直接滤掉，只滤这一条，
+          // 用户其他条目不动；滤完空了就落到默认播种
+          final list = <Map<String, String>>[];
+          for (final e in v) {
+            if (e is! Map) continue;
+            final url = '${e['url']}';
+            if (url.isEmpty || url == _legacyLocalDanmakuApi) continue;
+            list.add({'name': '${e['name'] ?? ''}', 'url': url});
+          }
           if (list.isNotEmpty) return list;
         }
       } catch (_) {}
