@@ -391,8 +391,6 @@ abstract final class SettingBoxKey {
   static const String epgFollowInterface = 'epgFollowInterface';
   // 后台播放前台服务（锁屏听歌保活；默认关）
   static const String backgroundPlay = 'backgroundPlay';
-  // MPV 插件启用开关（停用后内核回退 Exo；默认开）
-  static const String pluginMpvEnabled = 'pluginMpvEnabled';
   // IJK 插件启用开关（停用后内核回退 Exo；默认开）
   static const String pluginIjkEnabled = 'pluginIjkEnabled';
   // FFmpeg 软解插件开关（停用后 Exo 不加载 ffmpeg so，硬解不支持格式不再
@@ -503,8 +501,6 @@ abstract final class SettingBoxKey {
   static const String pyKeepAlive = 'pyKeepAlive';
   /// 沙盒内软件包源偏好（SandboxAptMirror.name；缺省 huawei=华为云）
   static const String sandboxAptMirror = 'sandboxAptMirror';
-  /// qjs 引擎插件开关
-  static const String qjsPluginEnabled = 'qjsPluginEnabled';
   /// 文件浏览器源视图模式（list/grid）
   static const String folderViewMode = 'folderViewMode';
   /// 编程调试（playground）各运行时档位

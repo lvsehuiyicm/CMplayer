@@ -5,32 +5,32 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:ds_player/services/infra/asset_pack.dart';
 import 'package:ds_player/http/browser_ua.dart';
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/local_path.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
-/// QJS 插件（plugin_qjs）管理器：探测已装插件 / 解析 so 路径 /
-/// 提供源缓存目录与网关代理基址（docs/plugin/QJS-PLUGIN-DESIGN.md §5.2）。
+/// QJS 引擎管理器（Stage 5b 起内置：quickjs_bridge.so 随主程序打包，
+/// 不再走独立插件 APK）：解析 so 路径 / 提供源缓存目录与网关代理基址
+///（docs/plugin/QJS-PLUGIN-DESIGN.md §5.2）。
 ///
 /// so 加载本身发生在 worker isolate（QjsBridge.open 绝对路径），UI isolate
 /// 只负责把路径解析出来，不加载。
 ///
-/// lib 解析决策链（PC 拆包 PC-NATIVE-PLUGIN-SPLIT-DESIGN §5.2）：
-/// ① Android：插件 APK nativeLibraryDir（files 通道并存仲裁见 resolveLibPath）；
-/// ② Windows：市场插件 qjs-win（plugins/qjs-win/bin/quickjs_bridge.dll，
-///   native-lib 形态——release 本体不再内置 dll，未装即引擎不可用）；
-/// ③ files 目录显式换 dll（plugins/qjs，调试通道）；
-/// ④ exe 同目录内置 dll（开发态：debug 构建仍 vendored install）。
+/// lib 解析决策链（Stage 5b 内置后）：
+/// ① files 目录显式换 so（plugins/qjs，调试通道，内容一致时优先）；
+/// ② 桌面内置 dll / 市场插件 qjs-win（Windows 专属）；
+/// ③ 主程序自己的 nativeLibraryDir（Android 内置 so，经 queryNativeLibDir
+///     查本包——本包证书即 PINNED 证书，通道信任校验直接通过）。
 class QjsPluginManager {
   QjsPluginManager._();
   static final QjsPluginManager instance = QjsPluginManager._();
 
-  static const pluginPackage = QjsPluginDescriptor.pkg;
-  static const libName = QjsPluginDescriptor.so;
+  /// 内置 so 名（主程序 jniLibs/arm64-v8a/libquickjs_bridge.so）
+  static const libName = 'libquickjs_bridge.so';
 
   /// 内置 dll 文件名（PC 形态，docs/plugin/PC-PLUGIN-DESIGN.md §4.1）：
   /// 随安装包分发在 exe 同目录，FFI 默认链可直接命中
@@ -41,6 +41,17 @@ class QjsPluginManager {
   static const marketDir = 'qjs-win';
 
   static const _channel = MethodChannel('com.dsplayer/kernel_plugin');
+
+  /// 主程序自己的包名（release com.zhulong.tv；debug 带 .debug 后缀）——
+  /// 内置形态下 so 探测改查本包（PackageInfo 读实际包名，debug 亦可用）；
+  /// 本包证书即 PINNED 证书，queryNativeLibDir 的信任校验直接通过。
+  static String? _hostPackage;
+  static Future<String> _hostPackageName() async {
+    final cached = _hostPackage;
+    if (cached != null) return cached;
+    final info = await PackageInfo.fromPlatform();
+    return _hostPackage = info.packageName;
+  }
 
   /// 探测结果缓存（invalidate 重新探测）。
   Map<String, dynamic>? _info;
@@ -88,8 +99,8 @@ class QjsPluginManager {
   bool get isFilesLibInstalled => _filesLibPath != null;
 
   /// 解析 so 绝对路径；不可用返回 null。
-  /// 探测序（PC 拆包 §5.2）：市场插件（Windows）→ files 目录导入 →
-  /// exe 同目录内置 dll（桌面）→ 插件 APK nativeLibraryDir（对齐 mpv）。
+  /// 探测序（Stage 5b 内置后）：市场插件（Windows）→ files 目录导入 →
+  /// exe 同目录内置 dll（桌面）→ 主程序 nativeLibraryDir（Android 内置）。
   /// 桌面（Windows）：市场插件 qjs-win 是正式分发形态（优先）；
   /// files 放 quickjs_bridge.dll 为显式换 dll 调试通道；内置 dll 兜底
   /// （debug 开发态，release 出包不含）。
@@ -98,28 +109,23 @@ class QjsPluginManager {
     if (_marketLibPath != null) return _marketLibPath;
     if (_filesLibPath != null) {
       // 并存仲裁（2026-10-01 荣耀实锤）：APK 升级后 files 旧 so 恒优先 →
-      // 新本体 lookup 新符号炸（dr3 全红）。改为：files 与 APK so 内容一致
-      // 时维持 files 优先（零变化）；不一致时优先 APK（其 so 与 APK
-      // pluginVersion 恒匹配——升 APK 即用新版）并打日志提示重新固化。
-      final apkSo = _apkSoPath();
-      if (apkSo == null) return _filesLibPath; // 无 APK：files 唯一来源
-      if (_soContentSame(_filesLibPath!, apkSo)) return _filesLibPath;
-      debugPrint('[qjs] files so 与插件 APK 不一致，已优先 APK 版本'
-          '（$apkSo）；如需自定义 so 请在插件中心重新导入/固化');
-      return apkSo;
+      // 新本体 lookup 新符号炸（dr3 全红）。内置形态下仲裁对象改为内置 so：
+      // files 与内置 so 内容一致时维持 files 优先（零变化）；不一致时优先
+      // 内置（其 so 与本体版本恒匹配——升本体即用新版）并打日志提示重新固化。
+      final builtinSo = _builtinSoPath();
+      if (builtinSo == null) return _filesLibPath; // 无内置 so：files 唯一来源
+      if (_soContentSame(_filesLibPath!, builtinSo)) return _filesLibPath;
+      debugPrint('[qjs] files so 与内置 so 不一致，已优先内置版本'
+          '（$builtinSo）；如需自定义 so 请重新导入/固化');
+      return builtinSo;
     }
     // 内置 dll（桌面）：files 导入不存在时兜底（files 优先=显式换 dll 通道）
     if (_bundledLibPath != null) return _bundledLibPath;
-    final libDir = _info?['libDir'] as String?;
-    if (libDir != null && libDir.isNotEmpty) {
-      final p = '$libDir/$libName';
-      if (File(p).existsSync()) return p;
-    }
-    return null;
+    return _builtinSoPath();
   }
 
-  /// APK nativeLibraryDir 内的 so 路径（Android 且存在时）。
-  String? _apkSoPath() {
+  /// 主程序 nativeLibraryDir 内的 so 路径（Android 内置形态；不存在时 null）。
+  String? _builtinSoPath() {
     final libDir = _info?['libDir'] as String?;
     if (libDir == null || libDir.isEmpty) return null;
     final p = '$libDir/$libName';
@@ -215,14 +221,13 @@ class QjsPluginManager {
         if (f.existsSync()) _bundledLibPath = f.path;
       } catch (_) {}
     }
-    // 4) 插件 APK 直装：无论 files 是否命中都查询——三态并存识别
-    // （files + APK 同时在）依赖 _info 恒有值，提前 return 会让并存态
-    // 永远探测不到（卡片「固化并卸载」按钮随之消失）；so 路径解析仍
-    // files 优先（resolveLibPath），此处只补齐 APK 元数据。
+    // 4) 内置 so（Android）：查主程序自己的 nativeLibraryDir——无论
+    // files 是否命中都查询（files 与内置并存时仲裁依赖 _info 恒有值）。
+    // so 路径解析仍 files 优先（resolveLibPath），此处只补齐内置元数据。
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       final res = await _channel.invokeMethod<Map>('queryNativeLibDir', {
-        'package': pluginPackage,
+        'package': await _hostPackageName(),
         'lib': libName,
       });
       _info = res?.cast<String, dynamic>();
@@ -231,7 +236,8 @@ class QjsPluginManager {
     }
   }
 
-  /// 已装插件元数据（pluginVersion 等，PluginMetaReader 读 assets/plugin.json）。
+  /// 内置 so 元数据（主程序 nativeLibraryDir + 包版本；Stage 5b 起查本包，
+  /// pluginVersion 为空——内置 so 无独立版本元数据，见 libVersionForCache）。
   Future<Map<String, dynamic>?> pluginInfo() async {
     await _probe();
     return _info;
@@ -239,9 +245,9 @@ class QjsPluginManager {
 
   /// so 版本指纹（bytecode 缓存键成分，docs/plugin/DR2-OPT-DESIGN.md W7）：
   /// quickjs bytecode 无跨版本兼容保证，插件升级/so 更换后旧 .bb 必须失效。
-  /// APK 通道用 pluginVersion；市场插件用包内 pluginVersion；files 导入与
-  /// 内置 dll 无版本元数据 → 统一 size+mtime（dll 升级=安装器覆盖 mtime
-  /// 变，旧缓存自动失效——恒值分支会让 dr2/dr3 源拿到错乱字节码，
+  /// 市场插件用包内 pluginVersion；files 导入、内置 dll 与内置 so 无版本
+  /// 元数据 → 统一 size+mtime（so 升级=安装包覆盖 mtime 变，旧缓存自动
+  /// 失效——恒值分支会让 dr2/dr3 源拿到错乱字节码，
   /// PC-PLUGIN-DESIGN §4.1-3 已废除）；探测失败兜底 'unknown'。
   Future<String> libVersionForCache() async {
     try {
@@ -250,7 +256,10 @@ class QjsPluginManager {
       if (v.isNotEmpty) return 'v$v';
       final mv = _marketVersion;
       if (mv != null && mv.isNotEmpty) return 'v$mv';
-      final libPath = _marketLibPath ?? _filesLibPath ?? _bundledLibPath;
+      final libPath = _marketLibPath ??
+          _filesLibPath ??
+          _bundledLibPath ??
+          await resolveLibPath();
       if (libPath != null) {
         final f = File(libPath);
         if (f.existsSync()) {
@@ -312,19 +321,6 @@ class QjsPluginManager {
     _marketVersion = null;
     _probed = false;
     _probing = null;
-  }
-
-  /// 卸载插件 APK（跳系统确认页）。返回 null=已跳转，否则为错误提示
-  /// （对齐 KernelPluginManager.requestUninstallApk 签名，转换链路消费）。
-  Future<String?> requestUninstallApk() async {
-    if (!Platform.isAndroid) return '仅 Android 支持';
-    try {
-      await _channel.invokeMethod('uninstallPluginApk', {'package': pluginPackage});
-      await invalidateInfo();
-      return null;
-    } catch (e) {
-      return '跳转卸载失败：$e';
-    }
   }
 
   /// 源缓存目录：`<appSupport>/js_cache/<siteKey>/`。

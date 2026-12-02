@@ -3,11 +3,8 @@
     <!-- 内核插件可见性（Android 11+ 包可见性；targetSdk 28 下不过滤，
          此声明为未来提升 targetSdk 的保险 + 插件整合包横幅检测用） -->
     <queries>
-        <package android:name="com.zhulong.plugin.mpv" />
         <!-- Python 爬虫引擎插件（docs/plugin/PY-PLUGIN-DESIGN.md §6.1） -->
         <package android:name="com.zhulong.plugin.python" />
-        <!-- QJS 引擎（曾漏声明，2026-09-12 补齐） -->
-        <package android:name="com.zhulong.plugin.qjs" />
         <!-- IJK 内核 / FFmpeg 软解（2026-12-01 补齐：跨包加载需包可见性，原版漏声明导致检测不到） -->
         <package android:name="com.zhulong.plugin.ijk" />
         <package android:name="com.zhulong.plugin.ffmpeg" />
@@ -274,7 +271,7 @@
              dr2/cat 源执行迁入 :qjs 子进程——so 段错误（华为实锤 SIGSEGV/SIGABRT）
              只死引擎进程、不带崩壳子；主进程经 Binder DeathRecipient 感知并自动重绑。
              exported=false（同 app 绑定，无暴露面）。引擎代码随本体 APK 分发，
-             plugin_qjs 仍是纯 so 载体（dlopen 路径不变） -->
+             so 亦随主程序打包（Stage 5b 起 QJS 内置，dlopen 主程序 nativeLibraryDir） -->
         <service
             android:name=".qjs.QjsEngineService"
             android:process=":qjs"

@@ -5,7 +5,6 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
-import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 
 /// 插件身份常量（编译期 const）：包名 / so 名 / files 目录 / 展示名 /
 /// ABI 支持矩阵的**单一事实源**（原散落 10+ 处的裸字符串收敛于此，
@@ -173,108 +172,6 @@ abstract class PluginDescriptor {
   bool get installableByBundle => true;
 }
 
-class MpvPluginDescriptor extends PluginDescriptor {
-  const MpvPluginDescriptor();
-
-  /// 身份常量（精确类型，调用点/默认参数直接引用保持 const 语义）
-  static const pkg = 'com.zhulong.plugin.mpv';
-  static const so = 'libmpv.so';
-  static const dir = 'mpv';
-
-  /// 唯一 ABI 例外：x86_64 供模拟器原生进程播放测试（jniLibs 现成 so）
-  static const id = PluginIdentity(
-    package: pkg,
-    soName: so,
-    filesDir: dir,
-    displayName: 'MPV 内核',
-    marketId: 'mpv',
-    supportedAbis: {'arm64-v8a', 'x86_64'},
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final apk = Platform.isAndroid ? await KernelPluginManager.mpvPluginInfo() : null;
-    final files = Platform.isAndroid &&
-        await PluginCenter.detectFilesInstall(plugin: dir, libName: so);
-    return PluginStatus(
-      apkInstalled: apk != null,
-      filesInstalled: files,
-      apkMeta: apk == null
-          ? null
-          : {
-              'libDir': apk.libDir,
-              'versionName': apk.versionName,
-              'pluginVersion': apk.pluginVersion,
-              'componentVersion': apk.componentVersion,
-            },
-      filesMeta: await PluginCenter.filesMeta(plugin: dir),
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: apk == null &&
-          (await KernelPluginManager.pluginTrustState(pkg))?.verdict ==
-              'foreign',
-    );
-  }
-
-  @override void invalidate() => KernelPluginManager.invalidateInfo();
-
-  @override Future<String?> requestUninstallApk() =>
-      KernelPluginManager.requestUninstallApk();
-
-  @override bool get supportsSolidify => true;
-}
-
-class QjsPluginDescriptor extends PluginDescriptor {
-  const QjsPluginDescriptor();
-
-  static const pkg = 'com.zhulong.plugin.qjs';
-  static const so = 'libquickjs_bridge.so';
-  static const dir = 'qjs';
-
-  static const id = PluginIdentity(
-    package: pkg,
-    soName: so,
-    filesDir: dir,
-    displayName: 'QJS 爬虫引擎',
-    marketId: 'qjs',
-    // 双架构（2026-10-14，MARKET-ABI-ADAPT-DESIGN §七）：64 位用市场条目
-    // 'qjs'（arm64 包），32 位用补位条目 'qjs-arm32'（v7a 包）——两者落盘
-    // 同 plugins/qjs，插件中心按本矩阵判定可用性（32 位壳装了不再误判停用）；
-    // 桌面 dll（qjs-win）processAbi=null 不受门控
-    supportedAbis: {'arm64-v8a', 'armeabi-v7a'},
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final m = QjsPluginManager.instance;
-    final files = await m.isFilesInstalled();
-    // 内置 dll（PC debug 开发态，PC-PLUGIN-DESIGN §4.1）与市场插件 qjs-win
-    // （PC 拆包 §5.2，release 正式分发形态）计入 files 系已装态——
-    // probe 内部已 await _probe()，缓存就绪可同步读
-    final bundled = m.isBundledInstalled;
-    final market = m.isMarketInstalled;
-    final apk = await m.pluginInfo();
-    return PluginStatus(
-      apkInstalled: apk != null,
-      filesInstalled: files || bundled || market,
-      apkMeta: apk,
-      filesMeta: await PluginCenter.filesMeta(plugin: dir),
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: apk == null &&
-          (await KernelPluginManager.pluginTrustState(pkg))?.verdict ==
-              'foreign',
-    );
-  }
-
-  @override void invalidate() => QjsPluginManager.instance.invalidateInfo();
-
-  @override Future<String?> requestUninstallApk() =>
-      QjsPluginManager.instance.requestUninstallApk();
-
-  @override bool get supportsSolidify => true;
-}
-
 class IjkPluginDescriptor extends PluginDescriptor {
   const IjkPluginDescriptor();
 
@@ -431,14 +328,11 @@ const bundlePluginIdentity = PluginIdentity(
 
 /// 插件注册表：插件中心遍历渲染的**唯一**数据源（新增插件 = 在此 +1 行）。
 abstract final class PluginDescriptors {
-  static const mpv = MpvPluginDescriptor();
   static const py = PythonPluginDescriptor();
-  static const qjs = QjsPluginDescriptor();
   static const ijk = IjkPluginDescriptor();
   static const ffmpeg = FfmpegPluginDescriptor();
   static const binary = BinaryPluginDescriptor();
 
   /// 卡片展示顺序即此顺序（binary 卡位于 ffmpeg 之后，对齐原型）
-  static const List<PluginDescriptor> all =
-      [mpv, py, qjs, ijk, ffmpeg, binary];
+  static const List<PluginDescriptor> all = [py, ijk, ffmpeg, binary];
 }

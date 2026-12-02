@@ -5,16 +5,18 @@ import 'dart:io' show Directory, File, Platform;
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:media_kit/media_kit.dart' show MediaKit;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'package:ds_player/services/plugin_center.dart';
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
+import 'package:ds_player/services/plugin_center/plugin_descriptor.dart'
+    show DeviceAbis;
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
-/// MPV 插件信息：libDir + 版本双概念（docs/plugin/PY-PLUGIN-DESIGN.md）
-/// - pluginVersion：插件包自身迭代版本
-/// - componentVersion：插件承载的 mpv 内核版本（兼容性矩阵以此为准）
+/// MPV 内置 so 信息：libDir + 版本双概念（docs/plugin/PY-PLUGIN-DESIGN.md）
+/// - pluginVersion：插件包自身迭代版本（内置形态为空——so 无独立版本）
+/// - componentVersion：插件承载的 mpv 内核版本（内置形态为空——由 media_kit
+///   fork 依赖钉死版本，见 pubspec）
 class MpvPluginInfo {
   final String libDir;
   final String versionName;
@@ -32,18 +34,34 @@ class MpvPluginInfo {
       pluginVersion.isNotEmpty ? pluginVersion : versionName;
 }
 
-/// MPV 内核插件管理（docs/plugin/PLUGIN-DESIGN.md）。
+/// MPV 内核管理（docs/plugin/PLUGIN-DESIGN.md）。
 ///
-/// 本体为 Exo-only：media_kit 的 mpv/ffmpeg native 库在打包时剔除
-/// （gradle packaging.jniLibs.excludes），由独立安装的
-/// 「MPV 插件 APK」（com.zhulong.plugin.mpv）提供 so。
-/// 加载：跨包 dlopen 插件 nativeLibraryDir 下的 so（系统解压目录，
+/// Stage 5b 起 MPV 内置：libmpv.so / libmedia_kit_native_event_loop.so 随主
+/// 程序打包（gradle packaging.jniLibs.excludes 不再剔除），不再走独立安装的
+/// MPV 插件 APK。
+/// 加载：dlopen 主程序自己 nativeLibraryDir 下的 so（系统解压目录，
 /// 只读可执行——不受 W^X 数据目录限制）。
 abstract final class KernelPluginManager {
-  static const String pluginPackage = MpvPluginDescriptor.pkg;
+  /// 内置 MPV so 名
+  static const String builtinSoName = 'libmpv.so';
+
+  /// 内置 MPV 支持的进程 ABI 集（唯一 x86_64 例外：供模拟器原生进程播放测试）
+  static const Set<String> mpvSupportedAbis = {'arm64-v8a', 'x86_64'};
+
   static const MethodChannel _channel = MethodChannel(
     'com.dsplayer/kernel_plugin',
   );
+
+  /// 主程序自己的包名（release com.zhulong.tv；debug 带 .debug 后缀）——
+  /// 内置形态下 so 探测改查本包（PackageInfo 读实际包名，debug 亦可用）；
+  /// 本包证书即 PINNED 证书，queryNativeLibDir 的信任校验直接通过。
+  static String? _hostPackage;
+  static Future<String> _hostPackageName() async {
+    final cached = _hostPackage;
+    if (cached != null) return cached;
+    final info = await PackageInfo.fromPlatform();
+    return _hostPackage = info.packageName;
+  }
 
   static MpvPluginInfo? _info;
   static bool _mpvLoaded = false;
@@ -54,7 +72,7 @@ abstract final class KernelPluginManager {
 
   static bool get mpvLoaded => _mpvLoaded;
 
-  /// 插件是否已安装（包存在且 nativeLibraryDir/libmpv.so 存在）
+  /// 内置 MPV 是否就位（主程序 nativeLibraryDir/libmpv.so 存在）
   static Future<bool> isInstalled() async => await mpvPluginInfo() != null;
 
   /// 清除插件信息缓存（插件管理页「重新检测」用：装/卸插件后重查通道）
@@ -85,7 +103,7 @@ abstract final class KernelPluginManager {
   /// 未装/非 Android 返回 null。
   static Future<Map<String, dynamic>?> queryPluginInfoOf(
     String pkg, {
-    String lib = MpvPluginDescriptor.so,
+    String lib = 'libmpv.so',
   }) async {
     if (!Platform.isAndroid) return null;
     try {
@@ -106,7 +124,7 @@ abstract final class KernelPluginManager {
   /// 通用 nativeLibraryDir 查询（[queryPluginInfoOf] 的 libDir 便捷形态）。
   static Future<String?> queryNativeLibDirOf(
     String pkg, {
-    String lib = MpvPluginDescriptor.so,
+    String lib = 'libmpv.so',
   }) async {
     final info = await queryPluginInfoOf(pkg, lib: lib);
     return info?['libDir']?.toString();
@@ -180,8 +198,8 @@ abstract final class KernelPluginManager {
 
   /// MPV 可用性单点判定（内核面板/设置页统一消费，禁止各自再查）。
   /// 判定序与 [ensureMpvLoaded] 完全一致：桌面探 mpv-win 市场插件 →
-  /// ABI 门控 → 停用开关 → files 目录安装 → APK 安装；[reason] 不可用时
-  /// 为可直接展示的文案，[fromFiles] 仅 usable 且 Android 时有意义。
+  /// ABI 门控 → 内置 so 存在性；[reason] 不可用时为可直接展示的文案，
+  /// [fromFiles] 仅 usable 且 Android 时有意义（内置形态恒 false）。
   static Future<({bool usable, String? reason, bool fromFiles})>
   mpvAvailability() async {
     if (PlatformUtils.isDesktop) {
@@ -196,29 +214,21 @@ abstract final class KernelPluginManager {
         fromFiles: false,
       );
     }
-    // ABI 门控（宿主三 ABI 出包前提）：进程 ABI 不在插件支持矩阵内时
+    // ABI 门控（宿主三 ABI 出包前提）：进程 ABI 不在内置 MPV 支持矩阵内时
     // 直接判不可用（dlopen 硬前提 = so 架构与进程 ABI 一致）
-    if (!DeviceAbis.supported(MpvPluginDescriptor.id.supportedAbis)) {
+    if (!DeviceAbis.supported(mpvSupportedAbis)) {
       return (
         usable: false,
-        reason: DeviceAbis.unsupportedReason(
-          MpvPluginDescriptor.id.supportedAbis,
-        ),
+        reason: DeviceAbis.unsupportedReason(mpvSupportedAbis),
         fromFiles: false,
       );
-    }
-    if (!Pref.pluginMpvEnabled) {
-      return (usable: false, reason: '已在设置中停用 MPV 插件', fromFiles: false);
-    }
-    if (await PluginCenter.detectFilesInstall()) {
-      return (usable: true, reason: null, fromFiles: true);
     }
     if (await isInstalled()) {
       return (usable: true, reason: null, fromFiles: false);
     }
     return (
       usable: false,
-      reason: '未安装 MPV 插件，可在「插件」页导入插件包',
+      reason: 'MPV 内核不可用（安装包缺失 libmpv.so）',
       fromFiles: false,
     );
   }
@@ -292,28 +302,17 @@ abstract final class KernelPluginManager {
     }
   }
 
-  /// 插件信息（libDir + 版本双概念，缓存）。旧版插件（channel 只回 String）
-  /// 兼容：versionName 未知时为空串。
+  /// 内置 MPV so 信息（libDir + 版本双概念，缓存）。Stage 5b 起查主程序
+  /// 自己的 nativeLibraryDir（libmpv.so 存在即内置就位）；版本字段恒空
+  /// （内置 so 无独立插件版本，内核版本由 media_kit fork 依赖钉死）。
   static Future<MpvPluginInfo?> mpvPluginInfo() async {
     if (_info != null) return _info;
     if (!Platform.isAndroid) return null;
     try {
-      final res = await _channel.invokeMethod<Object>('queryNativeLibDir', {
-        'package': pluginPackage,
-      });
-      if (res is Map) {
-        final dir = res['libDir']?.toString() ?? '';
-        if (dir.isNotEmpty) {
-          _info = MpvPluginInfo(
-            libDir: dir,
-            versionName: res['versionName']?.toString() ?? '',
-            pluginVersion: res['pluginVersion']?.toString() ?? '',
-            componentVersion: res['componentVersion']?.toString() ?? '',
-          );
-        }
-      } else if (res is String && res.isNotEmpty) {
-        // 兼容旧版本体↔插件通道：裸 libDir 字符串
-        _info = MpvPluginInfo(libDir: res, versionName: '');
+      final libDir =
+          await queryNativeLibDirOf(await _hostPackageName(), lib: builtinSoName);
+      if (libDir != null && libDir.isNotEmpty) {
+        _info = MpvPluginInfo(libDir: libDir, versionName: '');
       }
     } catch (e) {
       if (kDebugMode) debugPrint('[plugin] query failed: $e');
@@ -321,11 +320,10 @@ abstract final class KernelPluginManager {
     return _info;
   }
 
-  /// 确保插件 so 按依赖序加载完成，并让 media_kit 绑定插件内 libmpv.so。
+  /// 确保内置 MPV so 按依赖序加载完成，并让 media_kit 绑定主程序内 libmpv.so。
   /// 成功返回 null；失败返回用户可读原因（调用方直接 toast），避免
   /// 「未安装」与「装了但 dlopen 失败」混为一谈。
-  /// 加载来源（docs/plugin/PLUGIN-CENTER-DESIGN.md）：插件中心 files 目录优先，
-  /// 其次已安装 APK 的 nativeLibraryDir；停用开关直接拒绝。
+  /// 加载来源（Stage 5b 内置后）：主程序自己的 nativeLibraryDir。
   /// 桌面（PC 拆包 §六）：探市场插件 mpv-win 的 libmpv-2.dll，命中后经
   /// `MediaKit.ensureInitialized(libmpv:)` 显式路径直载（fork 的
   /// NativeLibrary 原生支持该参数——比设计稿的 SetDllDirectoryW 注入
@@ -348,33 +346,27 @@ abstract final class KernelPluginManager {
       }
     }
     if (!Platform.isAndroid) return 'MPV 插件仅 Android 支持';
-    if (!Pref.pluginMpvEnabled) return 'MPV 插件已停用，请在插件页开启';
-    var libDir = '';
-    if (await PluginCenter.detectFilesInstall()) {
-      libDir = (await PluginCenter.filesPluginDir()).path;
-    } else {
-      final info = await mpvPluginInfo();
-      if (info == null) {
-        debugPrint('[plugin] MPV 插件未安装');
-        return '未安装 MPV 插件，可在「插件」页导入插件包';
-      }
-      libDir = info.libDir;
+    final info = await mpvPluginInfo();
+    if (info == null) {
+      debugPrint('[plugin] MPV 内置 so 缺失');
+      return 'MPV 内核不可用（安装包缺失 libmpv.so）';
     }
+    final libDir = info.libDir;
     final ok = await _loadAllSoOrdered(libDir);
     if (!ok) {
       debugPrint('[plugin] so 加载失败，libDir=$libDir');
-      return 'MPV 插件加载失败，请更新插件包后重试';
+      return 'MPV 内核加载失败，请重新安装应用后重试';
     }
 
-    // 绑定 media_kit 到插件内 libmpv.so（官方支持自定义路径）
-    final libmpv = '$libDir/${MpvPluginDescriptor.so}';
+    // 绑定 media_kit 到主程序内 libmpv.so（官方支持自定义路径）
+    final libmpv = '$libDir/$builtinSoName';
     try {
       MediaKit.ensureInitialized(libmpv: libmpv);
       _mpvLoaded = true;
       return null;
     } catch (e) {
       debugPrint('[plugin] media_kit bind failed: $e');
-      return 'MPV 插件绑定失败：$e';
+      return 'MPV 内核绑定失败：$e';
     }
   }
 
@@ -391,13 +383,35 @@ abstract final class KernelPluginManager {
     }
   }
 
-  /// 反复按依赖序尝试 dlopen，直至全部成功或一轮无进展
+  /// MPV 家族 so 判定（内置形态的 _loadAllSoOrdered 过滤用）：
+  /// libmpv / event_loop / ffmpeg 系；宿主自有 so（libflutter/libapp 等）
+  /// 不在此列。ffmpeg 系目前无独立 so（静态链进 libmpv.so），留作
+  /// 未来 AAR 带独立 av* so 时的兼容。
+  static bool _isMpvFamilySo(String p) {
+    final n = p.toLowerCase();
+    return n.contains('mpv') ||
+        n.contains('event_loop') ||
+        n.contains('avutil') ||
+        n.contains('swresample') ||
+        n.contains('avcodec') ||
+        n.contains('swscale') ||
+        n.contains('avformat') ||
+        n.contains('avfilter') ||
+        n.contains('avdevice') ||
+        n.contains('ffmpegjni');
+  }
+
+  /// 反复按依赖序尝试 dlopen，直至全部成功或一轮无进展。
+  /// 内置形态：[dir] 是主程序自己的 nativeLibraryDir，里面还有
+  /// libflutter/libapp 等宿主 so——只 dlopen MPV 家族（libmpv/event_loop
+  /// 及 ffmpeg 系），其余一律跳过（宿主 so 由 Flutter 引擎自行加载）。
   static Future<bool> _loadAllSoOrdered(String dir) async {
     final dirEntity = Directory(dir);
     final files = dirEntity
         .listSync()
         .whereType<File>()
         .where((f) => f.path.endsWith('.so'))
+        .where((f) => _isMpvFamilySo(f.path))
         // libmediakitandroidhelper 是 JNI 库（Java 侧 System.loadLibrary 加载、
         // 随本体打包），dlopen 它无法向 JVM 注册 native 方法，跳过
         .where((f) => !f.path.toLowerCase().contains('androidhelper'))

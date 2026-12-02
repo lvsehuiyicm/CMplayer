@@ -96,7 +96,6 @@ class _PluginsPageState extends State<PluginsPage>
 
   bool _loading = true;
   bool _importing = false;
-  bool _converting = false;
   bool _pyStorageGranted = true;
 
   /// 小米系机型（澎湃OS/MIUI 对独立插件进程管控最激进）：py 卡片动态提示
@@ -262,22 +261,7 @@ class _PluginsPageState extends State<PluginsPage>
   PluginStatus _st(PluginDescriptor d) => _statuses[d] ?? const PluginStatus();
 
   // —— 各插件状态便捷读取（值全部来自统一 probe）——
-  bool get _filesInstalled => _st(PluginDescriptors.mpv).filesInstalled;
-  Map<String, dynamic>? get _apkInfo => _st(PluginDescriptors.mpv).apkMeta;
-  PluginMeta get _filesMeta => _st(PluginDescriptors.mpv).filesMeta;
   bool get _pyInstalled => _st(PluginDescriptors.py).apkInstalled;
-  bool get _qjsFilesInstalled => _st(PluginDescriptors.qjs).filesInstalled;
-  Map<String, dynamic>? get _qjsInfo => _st(PluginDescriptors.qjs).apkMeta;
-  PluginMeta get _qjsFilesMeta => _st(PluginDescriptors.qjs).filesMeta;
-
-  /// mpv APK 通道插件版本（pluginVersion 优先，旧包回退 versionName）
-  String get _mpvApkPluginVersion {
-    final m = _apkInfo;
-    if (m == null) return '';
-    final pv = m['pluginVersion']?.toString() ?? '';
-    return pv.isNotEmpty ? pv : (m['versionName']?.toString() ?? '');
-  }
-
   @override
   void initState() {
     super.initState();
@@ -647,118 +631,6 @@ class _PluginsPageState extends State<PluginsPage>
     return (await PluginCenter.filesMeta(plugin: dirName)).version;
   }
 
-  Future<void> _toggleEnabled(bool v) async {
-    GStorage.setting.put(SettingBoxKey.pluginMpvEnabled, v);
-    setState(() {});
-    SmartDialog.showToast(v ? '已启用，重新进入播放页生效' : '已停用，重新进入播放页回退 Exo');
-  }
-
-  /// 固化统一链（mpv/qjs/fjs 同构收敛，CODE-REFACTOR-PLAN P2-1）：
-  /// confirm → meta 拼装 → installFromLibDir → 刷新 → 跳系统卸载 → 失效缓存。
-  Future<void> _solidifyToFiles(
-    BuildContext context, {
-    required String label,
-    required bool filesInstalled,
-    required Map<String, Object?> apk,
-    required String component,
-    String plugin = PluginCenter.pluginDirName,
-    Future<void> Function()? invalidate,
-    Future<void> Function()? invalidateAfterUninstall,
-    required Future<String?> Function() requestUninstallApk,
-  }) async {
-    final ok = await confirmAction(
-      context,
-      content:
-          '将把 APK 内的$label固化到应用内目录'
-          '${filesInstalled ? '（覆盖现有组件，以 APK 版本为准）' : ''}，'
-          '然后跳转系统卸载已安装的插件 APK'
-          '（卸载需在系统页再点一次确认），确定继续？',
-      confirmText: '固化并卸载',
-    );
-    if (!ok) return;
-    setState(() => _converting = true);
-    try {
-      // APK 元数据随组件固化落盘 plugin.json——应用内来源的版本行展示来源
-      final meta = <String, String>{
-        if ((apk['pluginVersion']?.toString() ?? '').isNotEmpty)
-          'pluginVersion': apk['pluginVersion'].toString(),
-        'component': component,
-        if ((apk['componentVersion']?.toString() ?? '').isNotEmpty)
-          'componentVersion': apk['componentVersion'].toString(),
-      };
-      final count = await PluginCenter.installFromLibDir(
-        apk['libDir'].toString(),
-        meta: meta,
-        plugin: plugin,
-      );
-      SmartDialog.showToast('已复制 $count 个组件到应用内');
-      if (invalidate != null) await invalidate();
-      await _query(refresh: true);
-      final err = await requestUninstallApk();
-      if (err != null) {
-        SmartDialog.showToast(err);
-      } else if (invalidateAfterUninstall != null) {
-        // 已跳系统卸载页：用户确认卸载期间缓存可能被面板探测重建，
-        // 返回 app 前失效一次，避免「APK 已卸仍报已安装」
-        await invalidateAfterUninstall();
-      }
-    } catch (e) {
-      SmartDialog.showToast('转换失败：$e');
-    } finally {
-      if (mounted) setState(() => _converting = false);
-    }
-  }
-
-  /// files/APK 双分支卸载统一链（mpv/fjs/qjs 同构收敛，P2-1）：
-  /// files 来源 = 删应用内目录 +「已卸载」；APK 来源 = 跳系统卸载页。
-  Future<void> _uninstallDualBranch(
-    BuildContext context, {
-    required bool filesInstalled,
-    required String filesContent,
-    required String apkContent,
-    required Future<void> Function() removeFiles,
-    required Future<String?> Function() uninstallApk,
-    String apkToast = '请在系统页确认卸载',
-  }) async {
-    final ok = await confirmAction(
-      context,
-      content: filesInstalled ? filesContent : apkContent,
-      confirmText: '卸载',
-    );
-    if (!ok) return;
-    if (filesInstalled) {
-      await removeFiles();
-      SmartDialog.showToast('已卸载');
-    } else {
-      final err = await uninstallApk();
-      SmartDialog.showToast(err ?? apkToast);
-    }
-    await _query(refresh: true);
-  }
-
-  /// 并存识别三态（mpv/qjs 卡逐字重复上提，P2-1）：应用内已固化 +
-  /// APK 仍安装 → 版本比较三态文案；返回 (hint, apkVsFiles)。
-  (String?, int?) _coexistHint(
-    bool filesInstalled,
-    Map<String, Object?>? apkInfo,
-    String filesVersion,
-  ) {
-    if (!filesInstalled || apkInfo == null) return (null, null);
-    final av = apkInfo['pluginVersion']?.toString() ?? '';
-    if (filesVersion.isNotEmpty && av.isNotEmpty) {
-      final r = PluginCenter.compareVersions(av, filesVersion);
-      return (
-        r > 0
-            ? '检测到已安装 APK（版本 $av）· 有更新，可固化到应用内'
-            : r == 0
-            ? '检测到已安装 APK（版本 $av）· 与应用内一致，可固化后卸载'
-            : '检测到已安装 APK（版本 $av）· 低于应用内版本，可卸载 APK',
-        r,
-      );
-    }
-    return ('检测到已安装 APK · 可固化到应用内（完成后自动卸载）', null);
-  }
-
   /// 插件卡状态行（「来源 · 插件版本 · 组件版本」，P2-1 七处归一）
   String _pluginStatusLine(
     String source,
@@ -773,39 +645,6 @@ class _PluginsPageState extends State<PluginsPage>
     ].join(' · ');
   }
 
-  Future<void> _uninstall() async {
-    await _uninstallDualBranch(
-      context,
-      filesInstalled: _filesInstalled,
-      filesContent: '卸载将删除插件目录内的全部文件，确定继续？',
-      apkContent: '该插件来自已安装的应用，将跳转系统设置手动卸载，确定继续？',
-      removeFiles: () async {
-        await PluginCenter.uninstall();
-        KernelPluginManager.invalidateInfo();
-      },
-      uninstallApk: () async => null,
-      apkToast: '请在系统设置 → 应用管理中卸载 MPV 插件',
-    );
-  }
-
-  /// 一键转换：已安装插件 APK 的 so 复制到应用内目录 → 跳系统卸载页
-  /// 移除 APK 与桌面图标（复制成功后 MPV 仍可用：内存中已加载的 so
-  /// 不受卸载影响，下次启动改走 files 目录）
-  Future<void> _convertToFiles(BuildContext context) {
-    final apk = _apkInfo;
-    if (apk == null) return Future.value();
-    return _solidifyToFiles(
-      context,
-      label: '插件组件',
-      filesInstalled: _filesInstalled,
-      apk: apk,
-      component: 'mpv',
-      invalidateAfterUninstall: () async =>
-          KernelPluginManager.invalidateInfo(),
-      requestUninstallApk: KernelPluginManager.requestUninstallApk,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -815,8 +654,6 @@ class _PluginsPageState extends State<PluginsPage>
       'plugins.saf': _openSafFolder,
       'plugins.import': _askImport,
       'plugins.rescan': () => _askRescan(context),
-      'plugins.mpv.solidify': () => _convertToFiles(context),
-      'plugins.qjs.solidify': () => _convertQjsToFiles(context),
       'plugins.py.perm': _ensurePyStorage,
       'plugins.py.allfiles': _openPyAllFilesAccess,
       'plugins.py.write': _togglePyWriteGrant,
@@ -1486,11 +1323,6 @@ class _PluginsPageState extends State<PluginsPage>
     // 统一卡片槽（key=置顶锚 / title=搜索匹配键 / builder=卡片构造），
     // 搜索过滤 + 置顶排序与 Android 口径一致（2026-10-13）
     final slots = <(String, String, Widget Function())>[
-      (
-        PluginDescriptors.qjs.marketId ?? 'qjs',
-        PluginDescriptors.qjs.displayName,
-        () => _qjsCard(context, cs),
-      ),
       for (final id in slotIds)
         (
           'runtime:$id',
@@ -1723,9 +1555,7 @@ class _PluginsPageState extends State<PluginsPage>
     if (_st(d).apkUntrusted && !_st(d).apkInstalled) {
       return _untrustedCard(context, cs, d);
     }
-    if (identical(d, PluginDescriptors.mpv)) return _pluginCard(context);
     if (identical(d, PluginDescriptors.py)) return _pyCard(context, cs);
-    if (identical(d, PluginDescriptors.qjs)) return _qjsCard(context, cs);
     if (identical(d, PluginDescriptors.ijk)) return _ijkCard(context, cs);
     if (identical(d, PluginDescriptors.ffmpeg)) return _ffmpegCard(context, cs);
     if (identical(d, PluginDescriptors.binary)) {
@@ -2132,47 +1962,6 @@ class _PluginsPageState extends State<PluginsPage>
     }
   }
 
-  /// QJS 一键转换（对齐 MPV `_convertToFiles`，插件标准 PLUGIN-DESIGN §八）：
-  /// 已安装 APK 的 so 复制到应用内 plugins/qjs 目录 → 跳系统卸载页移除 APK
-  /// （复制成功后 QJS 引擎仍可用：运行中 worker 不受影响，下次启动改走 files）
-  Future<void> _convertQjsToFiles(BuildContext context) {
-    final apk = _qjsInfo;
-    if (apk == null) return Future.value();
-    return _solidifyToFiles(
-      context,
-      label: 'QJS 引擎组件',
-      filesInstalled: _qjsFilesInstalled,
-      apk: apk,
-      component: 'qjs',
-      plugin: QjsPluginDescriptor.dir,
-      invalidate: QjsPluginManager.instance.invalidateInfo,
-      invalidateAfterUninstall: QjsPluginManager.instance.invalidateInfo,
-      requestUninstallApk: QjsPluginManager.instance.requestUninstallApk,
-    );
-  }
-
-  /// QJS 爬虫引擎卡片（统一模板；PC-PLUGIN-DESIGN §4.2 扩内置态：
-  /// 桌面 exe 同目录 dll 随包分发，来源四态 = 内置 / 应用内目录 /
-  /// APK / 并存）。qjs 源已在点播源列表可见，无独立管理页。
-  /// QJS 卸载（双分支从卡片按钮内联抽出：files 删目录 / APK 跳系统页）
-  Future<void> _uninstallQjs(BuildContext context) {
-    return _uninstallDualBranch(
-      context,
-      filesInstalled: _qjsFilesInstalled,
-      filesContent:
-          '卸载将删除应用内目录的全部 QJS 引擎文件'
-          '（卸载后 qjs 源不可用，sdcard 本地源文件保留），确定继续？',
-      apkContent:
-          '将跳转系统设置手动卸载 QJS 引擎插件 APK'
-          '（卸载后 qjs 源不可用，sdcard 本地源文件保留），确定继续？',
-      removeFiles: () async {
-        await PluginCenter.uninstall(plugin: QjsPluginDescriptor.dir);
-        await QjsPluginManager.instance.invalidateInfo();
-      },
-      uninstallApk: QjsPluginManager.instance.requestUninstallApk,
-    );
-  }
-
   // ======== binary 服务插件卡（docs/plugin/BINARY-PLUGIN-DESIGN.md §五）========
 
   /// binary 卡序列：scan 结果一卡一插件（当前单 mediaProxy，数据驱动多包）
@@ -2459,146 +2248,6 @@ class _PluginsPageState extends State<PluginsPage>
   }
 
   /// QJS 爬虫引擎卡片（统一模板）
-  Widget _qjsCard(BuildContext context, ColorScheme cs) {
-    final info = _qjsInfo;
-    // 来源判定（probe 后缓存就绪，同步读）：市场插件 qjs-win（PC 拆包 §5.2，
-    // release 正式分发形态，优先级最高）> 应用内目录（files 导入/固化）>
-    // 内置组件（桌面 debug 开发态 exe 同目录 dll）> 已安装应用（Android APK）
-    final m = QjsPluginManager.instance;
-    final market = m.isMarketInstalled;
-    final filesOnly = !market && m.isFilesLibInstalled;
-    final builtin = !market && !filesOnly && m.isBundledInstalled;
-    final none = !market && !filesOnly && !builtin && info == null;
-    final source = market
-        ? '市场插件'
-        : filesOnly
-        ? '应用内目录'
-        : builtin
-        ? '内置组件'
-        : '已安装应用';
-    final pluginVer = market
-        ? (m.marketVersion ?? '')
-        : filesOnly
-        ? (_qjsFilesMeta.pluginVersion.isEmpty
-              ? ''
-              : _qjsFilesMeta.pluginVersion)
-        : (info?['pluginVersion']?.toString() ?? '');
-    final compVer = market
-        ? ''
-        : filesOnly
-        ? _qjsFilesMeta.componentVersion
-        : (info?['componentVersion']?.toString() ?? '');
-    // 并存识别：应用内已固化 + APK 仍安装 → 提示固化更新/收尾卸载
-    final coexistHint = _coexistHint(
-      _qjsFilesInstalled,
-      info,
-      _qjsFilesMeta.pluginVersion,
-    ).$1;
-    return PluginCard(
-      icon: Icons.javascript,
-      title: 'QJS 爬虫引擎插件',
-      enabled: Pref.qjsPluginEnabled,
-      onToggle: (v) {
-        Pref.qjsPluginEnabled = v;
-        setState(() {});
-        SmartDialog.showToast(v ? '已启用，重新进入 qjs 源生效' : '已停用，qjs 源调用将被拒绝');
-      },
-      statusLine: market
-          ? '市场插件 · qjs-win${pluginVer.isEmpty ? '' : ' v$pluginVer'}'
-          : builtin
-          ? '内置组件 · quickjs_bridge.dll（开发态随构建分发）'
-          : none
-          ? '未安装 · dr2/dr3 源不可用'
-          : _pluginStatusLine(source, pluginVer, 'QuickJS', compVer),
-      hints: [
-        if (LocalGateway.instance.running)
-          PluginCardHint(
-            '本地网关已启动（端口 ${LocalGateway.instance.port}）',
-            highlight: true,
-          ),
-        if (none && Platform.isWindows)
-          const PluginCardHint('请到「市场」页安装 qjs-win 插件（源引擎 dll）',
-              highlight: true),
-        if (coexistHint != null) PluginCardHint(coexistHint),
-        // 平台映射（PC 拆包 §5.1）：Windows 对 qjs-win 条目，Android 对 qjs
-        ..._marketHints(
-          Platform.isWindows ? 'qjs-win' : 'qjs',
-          localVersion: pluginVer,
-        ),
-      ],
-      description: none
-          ? '驱动 drpy2 / drpy3 / cat 三类 JS 源。当前版本引擎 dll 不随安装包'
-              '分发——请到「插件中心 - 市场」安装 qjs-win 插件后使用；'
-              '如需自定义 dll，也可将文件放入「应用内目录 / plugins / qjs /」。'
-          : builtin
-          ? '驱动 drpy2 / drpy3 / cat 三类 JS 源。开发态 dll 随构建分发；'
-              'release 形态请安装市场插件 qjs-win，或放入'
-              '「应用内目录 / plugins / qjs /」覆盖。'
-          : '提供本地 JS 爬虫源执行引擎（TVBox/drpy2 源）：接口配置 '
-              'type=3 的 .js 源与 sdcard spider/js 本地源自动进入点播源列表；'
-              '播放代理经本地网关（动态端口）由源内 proxy 函数处理。',
-      specialActions: [
-        // 引擎并发配置（2026-10-14 用户需求，与 py 卡同款入口）
-        PluginCardAction(
-          '引擎并发：${Pref.qjsEngineConcurrencyRaw <= 0 ? '串行' : Pref.qjsEngineConcurrencyRaw}',
-          Icons.speed,
-          () => _showEngineConcurrency(context, isPy: false),
-        ),
-      ],
-      solidify: info == null
-          ? null
-          : PluginCardAction(
-              '固化 APK 组件到应用内并卸载 APK',
-              Icons.move_to_inbox,
-              () => _convertQjsToFiles(context),
-              busy: _converting,
-            ),
-      // 内置组件随应用分发不可卸：不渲染卸载按钮（能力边界诚实表达）。
-      // Windows 未装态（无市场插件/无 APK）同样无可卸载体——不渲染，
-      // 引导态卡片只留「去市场安装」hint
-      uninstall: builtin
-          ? null
-          : market && info == null
-          ? PluginCardAction(
-              '卸载（删除市场插件 qjs-win）',
-              Icons.delete_outline,
-              () => _uninstallQjsWin(context),
-              danger: true,
-            )
-          : (!Platform.isWindows || info != null)
-              ? PluginCardAction(
-                  '卸载',
-                  Icons.delete_outline,
-                  () => _uninstallQjs(context),
-                  danger: true,
-                )
-              : null,
-    );
-  }
-
-  /// 卸载市场插件 qjs-win（PC 拆包 §5.1）。dll 被本进程加载时走两段式
-  /// （改名挪出探测路径，下次探测清理残留）——卸载结果有 toast 反馈，
-  /// 不再静默失败（2026-10-10 用户实锤「点了没反应」）
-  Future<void> _uninstallQjsWin(BuildContext context) async {
-    final ok = await confirmAction(
-      context,
-      content: '卸载将删除 qjs-win 插件目录（quickjs_bridge.dll），'
-          '卸载后 dr2/dr3 源不可用，确定继续？',
-      confirmText: '卸载',
-    );
-    if (!ok) return;
-    final err = await QjsPluginManager.instance.uninstallWin();
-    if (!mounted) return;
-    if (err != null) {
-      SmartDialog.showToast(err);
-      return;
-    }
-    await QjsPluginManager.instance.invalidateInfo();
-    BinaryPluginManager.invalidateScan();
-    SmartDialog.showToast('已卸载');
-    await _query(refresh: true);
-  }
-
   /// py 源「写入守卫」开关（批次 #4 语义反转后：插件默认 audit——写删只记
   /// 日志放行，源可用性优先；开关=是否彻底关闭守卫）。开 = fs_guard off
   /// （全放行不记日志）；关 = audit（默认）。无授权引导：零存储权限铁律
@@ -2799,77 +2448,4 @@ class _PluginsPageState extends State<PluginsPage>
     );
   }
 
-  /// MPV 播放内核卡片（统一模板）
-  Widget _pluginCard(BuildContext context) {
-    final enabled = Pref.pluginMpvEnabled;
-    // 版本双概念：插件版本（包迭代）+ mpv 内核版本（兼容性矩阵）
-    final source = _filesInstalled ? '应用内目录' : '已安装应用';
-    final pluginVer = _filesInstalled
-        ? (_filesMeta.pluginVersion.isEmpty ? '' : _filesMeta.pluginVersion)
-        : _mpvApkPluginVersion;
-    final kernelVer = _filesInstalled
-        ? _filesMeta.componentVersion
-        : (_apkInfo?['componentVersion']?.toString() ?? '');
-    final versionLine = _pluginStatusLine(
-      source,
-      pluginVer,
-      'mpv 内核',
-      kernelVer,
-    );
-
-    // 并存识别（用户定稿）：应用内已固化 + APK 仍安装 → 提示固化更新/收尾卸载
-    final coexist = _filesInstalled && _apkInfo != null;
-    final (coexistHint, apkVsFiles) = _coexistHint(
-      _filesInstalled,
-      _apkInfo,
-      _filesMeta.pluginVersion,
-    );
-    return PluginCard(
-      icon: Icons.extension,
-      title: 'MPV 播放内核插件',
-      enabled: enabled,
-      onToggle: _toggleEnabled,
-      statusLine: versionLine,
-      hints: [
-        if (coexistHint != null)
-          PluginCardHint(
-            coexistHint,
-            highlight: apkVsFiles != null && apkVsFiles > 0,
-          ),
-        ..._marketHints('mpv', localVersion: pluginVer),
-      ],
-      description:
-          '提供全功能 MPV 内核：超分 shader、截图、广协议支持。'
-          '停用后在「我的 → 设置 → 播放器内核」选择 MPV 将回退 ExoPlayer。',
-      // 固化：APK 来源的组件复制到应用内并跳转卸载 APK（免占桌面图标）。
-      // 并存场景同样提供——用 APK 固化更新应用内后自动弹卸载
-      solidify: _apkInfo == null
-          ? null
-          : PluginCardAction(
-              coexist
-                  ? (apkVsFiles != null && apkVsFiles > 0
-                        ? '有更新：固化 APK 组件到应用内并卸载 APK'
-                        : '固化 APK 组件到应用内并卸载 APK')
-                  : '转为应用内插件并卸载插件 APK',
-              Icons.move_to_inbox,
-              () => _convertToFiles(context),
-              busy: _converting,
-            ),
-      specialActions: [
-        // 原位弹内核切换面板（与播放器控制栏同款），选择写 playerKernel——
-        // 设置页「播放内核」读同一 key，天然同步
-        PluginCardAction(
-          '切换内核',
-          Icons.swap_horiz,
-          () => _showKernelSheetFromCard(context),
-        ),
-      ],
-      uninstall: PluginCardAction(
-        '卸载',
-        Icons.delete_outline,
-        _uninstall,
-        danger: true,
-      ),
-    );
-  }
 }

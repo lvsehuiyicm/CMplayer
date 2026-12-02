@@ -21,25 +21,22 @@ void main() {
   });
 
   group('引擎未装特判（D3 not_supported）', () {
-    test('qjs 开关关闭 → engineUnavailableReason 给出原因，checkOne 秒回 not_supported',
+    test('qjs 引擎未装 → engineUnavailableReason 给出原因，checkOne 秒回 not_supported',
         () async {
-      Pref.qjsPluginEnabled = false;
       final site = T4Site(
         key: 'dr2local_x',
         name: 'x',
         api: 'qjs-bundle://dr2',
         sourceType: 'qjs-online',
       );
+      // 测试环境无 Android 插件通道 → resolveLibPath 恒 null = 未安装
+      //（Stage 5b 起 QJS 内置、无停用开关，未装即不可用）
       final reason = await engineUnavailableReason(site);
       expect(reason, isNotNull);
       final r = await checkOne(site, const SiteCheckOptions());
       expect(r.verdict, SiteVerdict.notSupported);
       expect(r.steps, isEmpty, reason: '秒回不烧超时、不产生步骤');
       expect(r.totalSteps, 0);
-      Pref.qjsPluginEnabled = true;
-      // 测试环境无 Android 插件通道 → resolveLibPath 恒 null = 未安装
-      final reason2 = await engineUnavailableReason(site);
-      expect(reason2, isNotNull);
     });
   });
 
@@ -247,7 +244,7 @@ void main() {
         key: k, name: '本地-$k', api: '', sourceType: 'qjs-local');
 
     setUp(() {
-      Pref.qjsPluginEnabled = false; // 引擎未装 → not_supported 秒回
+      // 测试环境无 Android 插件通道 → 引擎未装 → not_supported 秒回
       Pref.setQjsIpcEnabled(false);
     });
 
@@ -289,10 +286,7 @@ void main() {
     T4Site qjsLocal(String k) => T4Site(
         key: k, name: '本地-$k', api: '', sourceType: 'qjs-local');
 
-    setUp(() {
-      Pref.qjsPluginEnabled = false; // 引擎未装 → not_supported 秒回，零网络
-    });
-
+    // 测试环境无 Android 插件通道 → 引擎未装 → not_supported 秒回，零网络
     tearDown(() async {
       await GStorage.setting.clear();
     });

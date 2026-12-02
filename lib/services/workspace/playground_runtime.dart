@@ -12,7 +12,6 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/workspace/run_log_buffer.dart';
 import 'package:ds_player/services/workspace/workspace_service.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 
 /// 编程调试四通道分发（docs/plugin/PLAYGROUND-DESIGN.md §四/§十二.3）。
 ///
@@ -40,11 +39,10 @@ class PlaygroundRunResult {
 }
 
 /// 各运行时可用性探测（复用现行统一口径，§三）：
-/// qjs = Pref 开关 + resolveLibPath（Drpy3Service.availability 同闸）；
-/// py = isInstalled + 存储授权；php/node = binary runtime 插件已装。
+/// qjs = resolveLibPath（Drpy3Service.availability 同闸，Stage 5b 起内置，
+/// 无停用开关）；py = isInstalled + 存储授权；php/node = binary runtime 插件已装。
 abstract final class PlaygroundAvailability {
   static Future<bool> qjs() async =>
-      Pref.qjsPluginEnabled &&
       await QjsPluginManager.instance.resolveLibPath() != null;
 
   static Future<bool> py() async =>

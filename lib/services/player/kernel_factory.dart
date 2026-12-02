@@ -78,12 +78,12 @@ abstract final class KernelFactory {
         SmartDialog.showToast('$err，已使用 ExoPlayer 播放');
       }
       if (Pref.playerKernel == KernelId.mpv) {
-        // ABI 门控（宿主三 ABI 出包前提）：进程 ABI 不在 mpv 插件支持矩阵
-        //（arm64/x86_64）时跳过 dlopen 直接回退——arm32 即便装了插件也必拒
+        // ABI 门控（宿主三 ABI 出包前提）：进程 ABI 不在内置 MPV 支持矩阵
+        //（arm64/x86_64）时跳过 dlopen 直接回退——arm32 也必拒
         //（so 架构与进程 ABI 一致是 dlopen 硬前提，e_machine 62 历史坑）
-        if (!DeviceAbis.supported(MpvPluginDescriptor.id.supportedAbis)) {
+        if (!DeviceAbis.supported(KernelPluginManager.mpvSupportedAbis)) {
           SmartDialog.showToast(
-              '${DeviceAbis.unsupportedReason(MpvPluginDescriptor.id.supportedAbis)}，已使用 ExoPlayer 播放');
+              '${DeviceAbis.unsupportedReason(KernelPluginManager.mpvSupportedAbis)}，已使用 ExoPlayer 播放');
           return (ExoKernel.getInstance(), KernelId.exo);
         }
         // 模拟器 MPV 双 native 坑（Surface id=0 / GL 桥 SIGTRAP）明示不拦截，

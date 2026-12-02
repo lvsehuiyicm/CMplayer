@@ -49,22 +49,16 @@ abstract final class Drpy3Service {
   static bool _portHookInstalled = false;
 
   /// 可用性单点判定（源入口/调用方统一消费）。[reason] 不可用时为可直接展示文案。
-  /// dr3 与 dr2/cat js 源同闸（2026-09-29 用户拍板收敛）：**QJS 插件「安装且
-  /// 启用」是唯一前提**，无 dr3 独立开关；fjs 插件已退役与此判定无关。
+  /// dr3 与 dr2/cat js 源同闸（2026-09-29 用户拍板收敛）：**QJS 引擎装载态
+  /// 是唯一前提**（Stage 5b 起内置，无停用开关）；fjs 插件已退役与此判定无关。
   static Future<({bool usable, String? reason})> availability() async {
-    if (!Pref.qjsPluginEnabled) {
-      return (
-        usable: false,
-        reason: 'QJS 引擎插件已停用（插件中心可重新开启），dr3 源由它驱动'
-      );
-    }
     if (await QjsPluginManager.instance.resolveLibPath() == null) {
       return (
         usable: false,
         // 桌面语境「导入插件包」不成立：内置形态缺 dll = 安装包损坏
-        //（PC-PLUGIN-DESIGN §4.1-5）；Android 维持导入引导
+        //（PC-PLUGIN-DESIGN §4.1-5）；Android 内置 so 缺失 = 安装包损坏
         reason: Platform.isAndroid || Platform.isIOS
-            ? '未安装 QJS 引擎插件，可在「插件」页导入插件包（dr3 源由它驱动）'
+            ? 'QJS 引擎不可用（安装包缺失 quickjs_bridge.so）'
             : 'QJS 引擎不可用（quickjs_bridge.dll 缺失）',
       );
     }

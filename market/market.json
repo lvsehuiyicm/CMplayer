@@ -1,6 +1,6 @@
 {
   "name": "烛龙插件市场",
-  "desc": "烛龙官方插件：Python 爬虫引擎、MPV/IJK 播放内核、QJS 爬虫引擎、FFmpeg 软解。",
+  "desc": "烛龙官方插件：Python 爬虫引擎、IJK 播放内核、FFmpeg 软解。（MPV 内核与 QJS 爬虫引擎自 Stage 5b 起内置进主程序，不再走插件市场。）",
   "updatedAt": "2026-12-01",
   "plugins": [
     {
@@ -24,27 +24,6 @@
       ]
     },
     {
-      "id": "mpv",
-      "name": "烛龙 MPV 内核",
-      "author": "烛龙",
-      "desc": "提供全功能 MPV 内核（v1.2.6）：新增 DASH（MPD）原生播放支持、PGS 图形字幕、超分 shader、截图、广协议支持。导入后以应用内组件形态生效，可在「插件」页切换播放内核。",
-      "version": "1.0.2",
-      "type": "import",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-mpv-plugin-1.0.2.apk",
-      "md5": "675735e607ac4237eba89700d78aaf94",
-      "tags": [
-        "内核"
-      ],
-      "category": "env",
-      "abis": [
-        "arm64-v8a",
-        "x86_64"
-      ],
-      "platforms": [
-        "android"
-      ]
-    },
-    {
       "id": "ijk",
       "name": "烛龙 IJK 内核",
       "author": "烛龙",
@@ -57,26 +36,6 @@
         "内核"
       ],
       "category": "env",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "id": "qjs",
-      "name": "烛龙 QJS 引擎",
-      "author": "烛龙",
-      "desc": "本地 JS 爬虫源执行引擎（自研 QuickJS + C 扩展核心）：drpy2（type=3 的 .js 源与 sdcard spider/js 本地源）与 drpy3 新源（声明式/wasm 形态，sdcard spider/dr3）统一由本插件执行——drpy3 源不再需要单独的 fjs 插件。",
-      "version": "1.0.5",
-      "type": "import",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-qjs-plugin-1.0.2.apk",
-      "md5": "c18d5e754217f4b9d6adf25834cc2d8c",
-      "tags": [
-        "引擎"
-      ],
-      "category": "env",
-      "abis": [
-        "arm64-v8a"
-      ],
       "platforms": [
         "android"
       ]

@@ -51,16 +51,15 @@ void main() {
 
     test('官方市场内置条目 id 全量对齐（防市场侧漏登记）', () {
       // 官方市场内置条目 id 白名单快照（防市场侧漏登记；新增内置插件同步
-      // 市场仓库 market.json 后在此补一行）
+      // 市场仓库 market.json 后在此补一行；Stage 5b 起 mpv/qjs 已内置，
+      // 不再是市场条目，从白名单移除）
       const officialIds = {
         'mediaProxy',
         'nodejs',
         'php',
         'py',
-        'mpv',
         'ijk',
         'ffmpeg',
-        'qjs',
       };
       for (final d in registrable) {
         if (d is BinaryPluginDescriptor) continue;

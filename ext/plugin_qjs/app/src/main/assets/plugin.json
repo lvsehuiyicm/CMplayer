@@ -1,8 +1,0 @@
-{
-  "name": "烛龙 QJS 引擎",
-  "kind": "qjs-engine",
-  "pluginVersion": "1.0.5",
-  "component": "quickjs",
-  "componentVersion": "19.0.0",
-  "installMode": "import"
-}

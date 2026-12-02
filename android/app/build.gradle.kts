@@ -29,8 +29,12 @@ android {
     // 不定义自定义 release signingConfig：release 一律用系统默认 debug
     // keystore 签名（见 buildTypes.release 的 signingConfig）。
 
-    // 本体为 Exo-only：media_kit 的 mpv/ffmpeg native 库由「MPV 插件 APK」提供
-    // （docs/plugin/PLUGIN-DESIGN.md），打包时剔除，本体省 ~15MB。
+    // Stage 5b 起 MPV 内置：media_kit 的 libmpv.so /
+    // libmedia_kit_native_event_loop.so 不再剔除——依赖 AAR 自带的 so 随主程序
+    // 打包（方案 A：只从 excludes 删这两行，不拷插件的 jniLibs，避免与 AAR
+    // 重复冲突；CI 构建后检查 APK 里有 lib/arm64-v8a/libmpv.so 即证实）。
+    // ffmpeg 系（libav*/libffmpegJNI）仍剔除：由 FFmpeg 插件 APK 跨包提供
+    // （Stage 5c 再内置）。
     // 例外：libmediakitandroidhelper.so 是 JNI 库（MediaKitAndroidHelper 静态块
     // System.loadLibrary），跨包 dlopen 无法向 JVM 注册 native 方法，必须随本体打包。
     packaging {
@@ -40,7 +44,6 @@ android {
             // 差异，分发体积近乎减半
             useLegacyPackaging = true
             excludes += setOf(
-                "**/libmpv.so",
                 "**/libavcodec.so",
                 "**/libavformat.so",
                 "**/libavutil.so",
@@ -51,7 +54,6 @@ android {
                 // FongMi fork 的 media3-decoder-ffmpeg 软解 JNI（classes 进 dex，8 个 so 由
                 // plugin_ffmpeg 插件跨包 System.load 提供，未装插件自动回落官方解码路径）
                 "**/libffmpegJNI.so",
-                "**/libmedia_kit_native_event_loop.so",
                 // drpy3 源运行时（hosts/fjs/APK接入指南.md §2 方式 A）：fjs 引擎
                 // so 由「fjs 插件 APK」跨包 dlopen 提供（同 plugin_qjs 模式），
                 // 本体仅保留 frb Dart 层（零 native 体积）。桌面 Windows 不走

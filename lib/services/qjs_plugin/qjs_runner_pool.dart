@@ -78,12 +78,6 @@ class QjsRunnerPool {
   /// 引擎进程注入的 spawn 配置（null = 宿主进程实时解析）
   static QjsSpawnConfig Function(T4Site site)? injectSpawnConfig;
 
-  /// 插件启用开关的注入覆盖（引擎进程读不到 Hive/Pref）
-  static bool? injectPluginEnabled;
-
-  static bool get _pluginEnabled =>
-      injectPluginEnabled ?? Pref.qjsPluginEnabled;
-
   /// [method] 决定超时档（LocalSourceLimits）：必传——默认值会把漏标的
   /// 新调用点静默当 action 档（60s），掩盖分类错误
   Future<T> _withRunner<T>(
@@ -91,9 +85,6 @@ class QjsRunnerPool {
     Future<T> Function(SpiderRunner r) fn, {
     required String method,
   }) async {
-    if (!_pluginEnabled) {
-      throw QjsException('QJS 插件已停用（插件中心可重新开启）');
-    }
     // 引擎忙冷却：等待式（原直接抛「引擎繁忙」逼用户手等，2026-10-17 修）
     await _waitWhileBusy(site.key);
     final entry = await _ensure(site);
@@ -186,7 +177,7 @@ class QjsRunnerPool {
     if (injected != null) return injected;
     final libPath = await QjsPluginManager.instance.resolveLibPath();
     if (libPath == null) {
-      throw QjsException('QJS 引擎不可用（未安装 plugin_qjs）');
+      throw QjsException('QJS 引擎不可用（内置 quickjs_bridge.so 缺失）');
     }
     return QjsSpawnConfig(
       libPath: libPath,
@@ -482,7 +473,7 @@ class QjsRunnerPool {
       } else {
         final resolved = await QjsPluginManager.instance.resolveLibPath();
         if (resolved == null) {
-          throw QjsException('QJS 引擎不可用（未安装 plugin_qjs）');
+          throw QjsException('QJS 引擎不可用（内置 quickjs_bridge.so 缺失）');
         }
         libPath = resolved;
         cacheDir = await QjsPluginManager.instance.cacheDirFor('__agent__');

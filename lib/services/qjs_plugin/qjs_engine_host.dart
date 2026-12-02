@@ -65,7 +65,6 @@ class QjsEngineHost {
     // 调 QjsPluginManager（无插件注册），改用宿主注入的配置
     QjsRunnerPool.injectSpawnConfig =
         (site) => _siteConfigs[site.key] ?? _fallbackConfig(site);
-    QjsRunnerPool.injectPluginEnabled = true; // 引擎进程不做插件启用判定（宿主已判）
     // 容量兜底（bootstrap 带宿主 Pref 值后覆盖）：本进程无 Hive，不能读 Pref
     QjsRunnerPool.injectMaxIdle = 8;
     channel.setMethodCallHandler(_onCall);

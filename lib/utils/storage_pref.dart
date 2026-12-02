@@ -1169,10 +1169,6 @@ abstract final class Pref {
   static bool get backgroundPlay =>
       _setting.get(SettingBoxKey.backgroundPlay, defaultValue: false);
 
-  /// MPV 插件启用开关（停用后内核选择回退 Exo），默认开
-  static bool get pluginMpvEnabled =>
-      _setting.get(SettingBoxKey.pluginMpvEnabled, defaultValue: true);
-
   /// IJK 插件启用开关（停用后内核选择回退 Exo），默认开
   static bool get pluginIjkEnabled =>
       _setting.get(SettingBoxKey.pluginIjkEnabled, defaultValue: true);
@@ -1218,12 +1214,6 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.folderViewMode, defaultValue: 'list');
 
   static set folderViewMode(String v) => _setting.put(SettingBoxKey.folderViewMode, v);
-
-  /// QJS 插件启停（关闭后 qjs 源调用被拒，源条目保留）
-  static bool get qjsPluginEnabled =>
-      _setting.get(SettingBoxKey.qjsPluginEnabled, defaultValue: true);
-
-  static set qjsPluginEnabled(bool v) => _setting.put(SettingBoxKey.qjsPluginEnabled, v);
 
   /// 沙盒内软件包源偏好（SandboxAptMirror.name；缺省 'huawei'=华为云——
   /// 2026-10-17 用户真机实证清华对 apk fetch 拒绝、华为云跑通后拍板默认）

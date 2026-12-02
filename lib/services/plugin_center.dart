@@ -132,7 +132,8 @@ typedef PluginImportInspect = ({
 /// 缺省 'mpv' 保证既有调用点零改动。
 abstract final class PluginCenter {
   // 目录名常量统一收敛到 PluginDescriptor 身份表（本处保留旧名作缺省参数）
-  static const pluginDirName = MpvPluginDescriptor.dir;
+  // Stage 5b：MPV 已内置，'mpv' 仅是 files 安装通道的历史缺省目录名
+  static const pluginDirName = 'mpv';
 
   /// agent-ui 资源型插件落盘子目录（Stage 5a 已删 AgentUiPluginDescriptor，
   /// 目录名改为字面量保留：导入/识别链路仍按 agent-ui 分流落盘，
@@ -142,8 +143,9 @@ abstract final class PluginCenter {
 
   /// so 文件名特征 → 插件目录名（installFromFile 自动路由用）。
   /// 新增 so 载体插件时在此登记特征（目录名与对应 Descriptor.filesDir 同源）。
+  /// Stage 5b：QJS 已内置，'qjs' 仅是 files 显式换 so 调试通道的目录名
   static const _soDirRoutes = <String, String>{
-    'quickjs': QjsPluginDescriptor.dir,
+    'quickjs': 'qjs',
   };
 
   /// 本地源扫描目录名（sdcard/dsplayer/spider/ 下，与各 SourceStore 对齐）：

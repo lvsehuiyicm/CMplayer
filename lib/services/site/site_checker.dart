@@ -339,7 +339,7 @@ bool isEngineBucket(T4Site s) => s.isPy || s.isQjs || s.isDrpy3;
 
 /// 引擎可用性前置（D3）：不可用返回用户可读原因（→ not_supported 秒回
 /// 不烧超时），可用返回 null。qjs 系（qjs/dr3/dr2）同闸
-/// `Drpy3Service.availability()`（Pref.qjsPluginEnabled + 插件装载态）；
+/// `Drpy3Service.availability()`（Stage 5b 起内置，引擎装载态唯一前提）；
 /// py = 开关 + 插件安装态（不触发 bindService——检测是诊断动作，不拉起插件）
 Future<String?> engineUnavailableReason(T4Site s) async {
   // platform channel 无内建超时：插件进程异常时 queryPyPlugin/
