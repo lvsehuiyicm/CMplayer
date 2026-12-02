@@ -314,6 +314,8 @@ class _PySourcesPageState extends State<PySourcesPage>
         readable = false;
       }
       if (!readable) {
+        // 异步等待后用 context 前先检查 mounted（静态检查 use_build_context_synchronously）
+        if (!mounted) return;
         final ok = await confirmAction(
           context,
           content: '文件夹无法读取：请先在系统设置里给烛龙开「所有文件访问」权限，否则导入的源读不出来。',
