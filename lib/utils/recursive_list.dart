@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 /// 目录递归枚举文件（2026-09-19 本地源深度扫描，需求 todo4#16：
 /// 用户常在 spider/hipy、spider/dr3 里建子目录放源，一级扫描收不全）。
 ///
@@ -12,7 +14,12 @@ List<File> listFilesDeep(Directory dir, {int maxDepth = 2}) {
     List<FileSystemEntity> entries;
     try {
       entries = d.listSync(followLinks: false);
-    } catch (_) {
+    } catch (e) {
+      // 顶层目录列失败不要静默吞：调用方会把“读不到”误判成“空文件夹”
+      // （子目录失败继续吞掉，只跳过该子目录）
+      if (depth == 0) {
+        debugPrint('[recursive_list] list failed: ${d.path}: $e');
+      }
       return;
     }
     for (final e in entries) {

@@ -9,6 +9,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
+import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/recursive_list.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -288,11 +289,38 @@ class _PySourcesPageState extends State<PySourcesPage>
   /// 后扫的覆盖（导入列表越靠后优先级越高），撞输的计入失败。
   Future<void> _importFolder() async {
     try {
+      // 没权限先走授权流程（系统页 / SAF 文件夹授权），别直接进选择器：
+      // 否则用户授权了文件夹，扫描却因 dart:io 列不出文件报 0 个
+      if (!await StoragePermission.has()) {
+        final err = await StoragePermission.ensureCompatible();
+        if (err != null) {
+          SmartDialog.showToast(err);
+          return;
+        }
+      }
       final folderPath = await PathPicker.pickDirectory();
       if (folderPath == null) return; // 用户取消或解析失败（PathPicker 已 toast）
       final dir = Directory(folderPath);
       if (!dir.existsSync()) {
         SmartDialog.showToast('文件夹不存在或无法访问');
+        return;
+      }
+      // 可读性探测：目录 stat 得通但列不出 = 没权限，别当成空文件夹
+      // 走扫描报 0 个（SAF 授权未放行直接路径时就是这个表现）
+      var readable = true;
+      try {
+        dir.listSync();
+      } catch (_) {
+        readable = false;
+      }
+      if (!readable) {
+        final ok = await confirmAction(
+          context,
+          content: '文件夹无法读取：请先在系统设置里给烛龙开「所有文件访问」权限，否则导入的源读不出来。',
+          confirmText: '去开启',
+        );
+        if (!mounted) return;
+        if (ok) await _requestStorage();
         return;
       }
       SmartDialog.showLoading(msg: '正在导入文件夹…');
@@ -328,6 +356,7 @@ class _PySourcesPageState extends State<PySourcesPage>
       final afterSites = SiteController.to.sites;
       final afterKeys = afterSites.map((s) => s.key).toSet();
       var newPy = 0, newJs = 0;
+      String? firstNewKey;
       final failed = <String>[];
       for (final s in pyScanned) {
         final key = '${PySourceStore.localKeyPrefix}${s.stem}';
@@ -337,6 +366,7 @@ class _PySourcesPageState extends State<PySourcesPage>
         }
         if (!beforeKeys.contains(key)) {
           newPy++;
+          firstNewKey ??= key;
           continue;
         }
         // 已存在：撞 key 且解析路径不是本文件 = 被别处同名文件覆盖
@@ -352,6 +382,7 @@ class _PySourcesPageState extends State<PySourcesPage>
         }
         if (!beforeKeys.contains(s.key)) {
           newJs++;
+          firstNewKey ??= s.key;
           continue;
         }
         final existing = afterSites.firstWhereOrNull((e) => e.key == s.key);
@@ -359,10 +390,23 @@ class _PySourcesPageState extends State<PySourcesPage>
           failed.add(stem);
         }
       }
-      SmartDialog.showToast(
-        '已导入 $newPy 个 py、$newJs 个 js，失败 ${failed.length} 个，跳过 $skipped 个'
-        '${failed.isEmpty ? '' : '（${failed.take(2).join('、')}…）'}',
-      );
+      // 导入成功后当前源为空时自动选第一个新导入的源：全新安装时首页
+      // 跟随 current，导入不设 current 的话首页仍提示配置接口
+      final firstKey = firstNewKey;
+      if (SiteController.to.current.value == null && firstKey != null) {
+        final first = afterSites.firstWhereOrNull((e) => e.key == firstKey);
+        if (first != null) SiteController.to.setCurrent(first);
+      }
+      // 文件夹里一个文件都没有时别报“已导入 0 个”——那是空文件夹，
+      // 不是导入失败（读不到的情况前面已拦截，不会走到这里）
+      if (newPy == 0 && newJs == 0 && failed.isEmpty && skipped == 0) {
+        SmartDialog.showToast('文件夹为空，未导入任何源');
+      } else {
+        SmartDialog.showToast(
+          '已导入 $newPy 个 py、$newJs 个 js，失败 ${failed.length} 个，跳过 $skipped 个'
+          '${failed.isEmpty ? '' : '（${failed.take(2).join('、')}…）'}',
+        );
+      }
       if (!mounted) return;
       setState(() {});
     } catch (e) {
@@ -676,7 +720,11 @@ class _PySourcesPageState extends State<PySourcesPage>
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.folder_open, size: 20),
-                onPressed: _busy ? null : _importFolder,
+                // 没权限时禁用（与多选按钮同款门禁）：先点页面里的
+                // 「授权文件访问」走授权流程，别直接进选择器
+                onPressed: _busy || !_initialized || !_storageGranted
+                    ? null
+                    : _importFolder,
               ),
               IconButton(
                 tooltip: '多选操作',

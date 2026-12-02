@@ -1,6 +1,7 @@
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
+import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_scope.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/common/focus/focus_wrap.dart';
@@ -11,8 +12,10 @@ import 'dart:math' show max;
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
+import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/app_background.dart';
+import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/pages/home/home_controller.dart';
@@ -333,6 +336,33 @@ class _ShellPageState extends State<ShellPage> {
           ..nextFocus();
       }
     });
+    // 首次启动强制提醒开「所有文件访问」：没这个权限，导入的源文件读不
+    // 出来（全新安装导入报 0 个的实锤根因）。点「取消」下次启动再提醒；
+    // 已授权则不弹。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_promptStoragePermissionIfNeeded());
+    });
+  }
+
+  /// 本次启动是否已弹过「所有文件访问」提醒（static：壳重建不重复弹；
+  /// 点「取消」后下次启动再提醒）。
+  static bool _storagePromptShown = false;
+
+  /// 首次启动强制提醒开「所有文件访问」权限（仅 Android、仅未授权时）。
+  Future<void> _promptStoragePermissionIfNeeded() async {
+    if (_storagePromptShown || !mounted) return;
+    if (!PlatformUtils.isAndroid) return;
+    if (await StoragePermission.has()) return;
+    _storagePromptShown = true;
+    if (!mounted) return;
+    final ok = await confirmAction(
+      context,
+      content: '烛龙的源文件（py/js）都存在手机存储里，要先打开「所有文件访问」权限才能读到。没开的话，导入文件夹会一个源都读不出来。\n\n这次先不开也行，下次打开还会再提醒。',
+      confirmText: '去开启',
+    );
+    if (!ok || !mounted) return;
+    final err = await StoragePermission.ensure();
+    if (err != null && mounted) SmartDialog.showToast(err);
   }
 
   /// nav scope 全量动作表（静态项 + 自定义项动态 id，tap 切 tab）；

@@ -80,8 +80,10 @@ object PathPickerBridge {
 
     /**
      * SAF 文件夹授权（兼容模式）：拉起系统目录选择器，用户确认后持久化读写。
-     * EXTRA_INITIAL_URI 定位到 sdcard/dsplayer（app 自有数据根，py/订阅/本地源
-     * 全在其子树内）；结果经 MainActivity.onActivityResult 回 [onTreeResult]。
+     * EXTRA_INITIAL_URI 定位到手机根目录（内部存储根，primary:）：用户的源
+     * 文件夹都在自家目录里（1ACM 等），默认打开 app 自己的 dsplayer 目录
+     * 反而要一级一级退回根目录再找；dsplayer 文件夹本身选了还会报
+     * “无法使用此文件夹”。结果经 MainActivity.onActivityResult 回 [onTreeResult]。
      *
      * 同 openDocumentPicker 钉标准 DocumentsUI 包名：防厂商文件管理接管
      * OPEN_DOCUMENT_TREE 返回私有 provider URI。
@@ -97,7 +99,7 @@ object PathPickerBridge {
                 putExtra(
                     android.provider.DocumentsContract.EXTRA_INITIAL_URI,
                     android.provider.DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:dsplayer")
+                        "com.android.externalstorage.documents", "primary:")
                 )
             }
         }

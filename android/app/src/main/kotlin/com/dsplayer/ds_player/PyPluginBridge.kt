@@ -430,10 +430,11 @@ object PyPluginBridge {
         // 被 FUSE 降级为仅媒体，非媒体目录扫描仍 errno 13（docs/plugin/PY-PLUGIN-DESIGN.md §6.2）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!android.os.Environment.isExternalStorageManager()) {
-                // SAF 目录授权兜底：Android 11+ 上 tree grant 会同步放行 FUSE
-                // 直接路径（dart:io File/Directory 无需迁移），覆盖「所有文件
-                // 访问」被厂商裁剪/失效的设备
-                return hasSafGrant(act)
+                // SAF 目录授权兜底：只认「授权树在直接路径下真的能列目录」
+                // 的授权——部分 ROM 上 tree grant 不放行 FUSE 直接路径，
+                // 只看“有授权”会误判（dart:io 列不出文件，导入报 0 个，
+                // 2026-12-02 全新安装实锤）
+                return hasReadableSafGrant(act)
             }
             // 开关开着也要实写验证：部分 ROM（荣耀 Android 16 实锤）appops
             // 显示 allow 但 FUSE 实际拒绝（幽灵态）——能写才是真有权限
@@ -448,11 +449,34 @@ object PyPluginBridge {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             android.os.Environment.isExternalStorageManager() && !canReallyWrite(act)
 
-    /** 是否存在持久化的 SAF 目录读写授权 */
-    private fun hasSafGrant(act: Activity): Boolean =
-        act.contentResolver.persistedUriPermissions.any {
-            it.isReadPermission && it.isWritePermission
+    /** 持久化的 SAF 目录授权中，是否至少有一个在直接路径下真的能列目录。
+     *  只看“有授权”会误判：授权在、dart:io 却列不出文件时，调用方会把
+     *  “读不到”当成“已授权”，导入报 0 个且无任何提示。 */
+    private fun hasReadableSafGrant(act: Activity): Boolean {
+        for (perm in act.contentResolver.persistedUriPermissions) {
+            if (!perm.isReadPermission) continue
+            val phys = safTreePhysicalPath(perm.uri) ?: continue
+            try {
+                if (File(phys).list() != null) return true
+            } catch (_: Exception) {
+                // 授权树解不出来/列失败 = 这条授权读不到，试下一条
+            }
         }
+        return false
+    }
+
+    /** SAF tree URI → 物理路径（与 Dart 侧 decodeSafPath 同规则：只认
+     *  com.android.externalstorage.documents 的 primary: 形态） */
+    private fun safTreePhysicalPath(uri: Uri): String? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val docId = try {
+            android.provider.DocumentsContract.getTreeDocumentId(uri)
+        } catch (_: Exception) {
+            return null
+        }
+        if (!docId.startsWith("primary:")) return null
+        return "/storage/emulated/0/" + docId.substring("primary:".length)
+    }
 
     /** 实写测试：对 sdcard/dsplayer 目录创建+删除探测文件（app 自有数据根） */
     private fun canReallyWrite(act: Activity): Boolean = try {
