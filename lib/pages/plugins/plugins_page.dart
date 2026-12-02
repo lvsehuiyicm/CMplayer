@@ -16,7 +16,6 @@ import 'package:ds_player/pages/plugins/widgets/py_deps_sheet.dart';
 import 'package:ds_player/pages/plugins/widgets/service_sheets.dart'
     show showServiceFormSheet;
 import 'package:ds_player/pages/plugins/widgets/services_tab.dart';
-import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
