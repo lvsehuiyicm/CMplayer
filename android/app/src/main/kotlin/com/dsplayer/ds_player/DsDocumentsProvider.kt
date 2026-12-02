@@ -234,7 +234,7 @@ class DsDocumentsProvider : DocumentsProvider() {
     // 数据加固 G6（BACKUP-RESTORE-DESIGN §四）：hive/、L1 JSON 备份、
     // plugins/、services/ 是 app 管理的数据本体与安装态——外部文件管理器
     // 递归删除 = 整库丢失（L1 与数据同区会一起死），一律拒绝；novels/
-    // 与其余目录是用户内容，放行。L2 备份 zip 在公共区 sdcard/dsplayer/
+    // 与其余目录是用户内容，放行。L2 备份 zip 在公共区 sdcard/cmplayer/
     // backup/ 的不归本 provider 管辖；**权限回落 appSupport/backup/ 的
     // zip 自 2026-10-20 起同样只读**（红队 P5R 实锤可被 SAF 授权方截断/
     // 篡改——备份面 DoS；用户取走备份=读操作不受影响，导入导出走应用内

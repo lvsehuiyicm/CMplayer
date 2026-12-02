@@ -52,7 +52,7 @@ abstract final class AutomationCore {
 - tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/search，省略开关=翻转
 - homesource [follow|custom|status]  首页内容源模式
 - factoryreset yes               恢复出厂：UI 偏好重置、用户配置保留（须显式 yes）
-- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/pysources/customtabs/backup-center/source-check/site-trash/workspace/sandbox/shell-t4/folder/child-lock/push
+- nav <页面>                     路由跳转：settings[:0-2]/favorite/history/pysources/customtabs/backup-center/source-check/site-trash/workspace/sandbox/shell-t4/folder/push
 - play [序号]                    进点播列表第 n 项详情并自动播放（默认 0）
 - search <关键词>                切搜索 tab 并直接发起搜索
 - vodopen <siteKey,vodId>        直开任意源任意影片详情（逗号分隔，与收藏/历史入口同构）
@@ -116,8 +116,6 @@ py/qjs 引擎：
 - prowebeval <JS>                服务端托管 Pro 页面 JS 求值（open 版已移除，占位回执）
 - saf                            SAF 选目录链调试（PathPicker 授权回显）
 - safdoc                         SAF 选文件链调试（与选本地配置同通道）
-- childlock on|off               童锁开关（仅影响 Pref，空=关闭）
-- lock on|off                    童锁旁路（off 关锁进 shell / on 恢复开锁）
 系统：
 - back                           返回
 - reload                         刷新点播列表

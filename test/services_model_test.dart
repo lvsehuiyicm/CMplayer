@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// 导入信封校验与导入选择决策。全部纯逻辑，无设备依赖。
 void main() {
   const roots = PlaceholderRoots(
-    // sdcard 带尾分隔符：__sdcard__dsplayer/... 直接粘连展开（§3.2 示例口径）
+    // sdcard 带尾分隔符：__sdcard__cmplayer/... 直接粘连展开（§3.2 示例口径）
     sdcard: '/storage/emulated/0/',
     filesDir: '/data/user/0/com.dsplayer.ds_player.debug/files',
     pluginsRoot: '/data/user/0/com.dsplayer.ds_player.debug/files/plugins',
@@ -20,8 +20,8 @@ void main() {
   group('占位符四件套展开（§3.2）', () {
     test('__sdcard__ 前缀替换', () {
       expect(
-        expandPlaceholders('__sdcard__dsplayer/server/node/drpy-node', roots),
-        '/storage/emulated/0/dsplayer/server/node/drpy-node',
+        expandPlaceholders('__sdcard__cmplayer/server/node/drpy-node', roots),
+        '/storage/emulated/0/cmplayer/server/node/drpy-node',
       );
     });
 
@@ -71,8 +71,8 @@ void main() {
       name: 'drpy-node',
       executable: '__plugin:nodejs__/node24-arm64',
       params: '  --port   5757 index.js  ',
-      workDir: '__sdcard__dsplayer/server/node/drpy-node',
-      env: {'HOME': '__sdcard__dsplayer/server/node/drpy-node'},
+      workDir: '__sdcard__cmplayer/server/node/drpy-node',
+      env: {'HOME': '__sdcard__cmplayer/server/node/drpy-node'},
       pidFile: '__filesDir__/services/drpy-node.pid',
       autoStart: true,
       keepAlive: true,
@@ -319,8 +319,8 @@ void main() {
       expect(
         decodeSafPath(
             'content://com.android.externalstorage.documents/document/'
-            'primary%3Adsplayer%2Fserver%2Fnode%2Fdemo%2Findex.js'),
-        '/storage/emulated/0/dsplayer/server/node/demo/index.js',
+            'primary%3Acmplayer%2Fserver%2Fnode%2Fdemo%2Findex.js'),
+        '/storage/emulated/0/cmplayer/server/node/demo/index.js',
       );
     });
 
@@ -328,8 +328,8 @@ void main() {
       expect(
         decodeSafPath(
             'content://com.android.externalstorage.documents/tree/'
-            'primary%3Adsplayer%2Fserver%2Fnode'),
-        '/storage/emulated/0/dsplayer/server/node',
+            'primary%3Acmplayer%2Fserver%2Fnode'),
+        '/storage/emulated/0/cmplayer/server/node',
       );
     });
 
@@ -337,7 +337,7 @@ void main() {
       expect(
         decodeSafPath(
             'content://com.android.externalstorage.documents/tree/primary:dsplayer'),
-        '/storage/emulated/0/dsplayer',
+        '/storage/emulated/0/cmplayer',
       );
     });
 
@@ -368,12 +368,12 @@ void main() {
 
     test('__sdcard__ 归一：/storage/emulated/0/ 与 /sdcard/ 双前缀', () {
       expect(
-        toSdcardPlaceholder('/storage/emulated/0/dsplayer/server/node/demo'),
-        '__sdcard__dsplayer/server/node/demo',
+        toSdcardPlaceholder('/storage/emulated/0/cmplayer/server/node/demo'),
+        '__sdcard__cmplayer/server/node/demo',
       );
       expect(
-        toSdcardPlaceholder('/sdcard/dsplayer/server/node/demo/index.js'),
-        '__sdcard__dsplayer/server/node/demo/index.js',
+        toSdcardPlaceholder('/sdcard/cmplayer/server/node/demo/index.js'),
+        '__sdcard__cmplayer/server/node/demo/index.js',
       );
     });
 
@@ -390,9 +390,9 @@ void main() {
     });
 
     test('归一后与展开互逆（占位符展开带尾分隔符口径）', () {
-      const phys = '/storage/emulated/0/dsplayer/server/node/demo/index.js';
+      const phys = '/storage/emulated/0/cmplayer/server/node/demo/index.js';
       final ph = toSdcardPlaceholder(phys);
-      expect(ph, '__sdcard__dsplayer/server/node/demo/index.js');
+      expect(ph, '__sdcard__cmplayer/server/node/demo/index.js');
       expect(expandPlaceholders(ph, roots), phys);
     });
   });

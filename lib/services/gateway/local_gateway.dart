@@ -79,11 +79,11 @@ void clearDrpy3SegCache() {
 /// 协商，旧插件/旧本体组合自动回落 base64 旧路径。
 abstract final class PyProxySlot {
   /// 槽目录（Android = sdcard 公共区；桌面 = appSupport 同构
-  /// dsplayer/cache/py_slot，PC-PLUGIN-DESIGN §4.8，LocalGateway.start
+  /// cmplayer/cache/py_slot，PC-PLUGIN-DESIGN §4.8，LocalGateway.start
   /// 初始化后覆写）。桌面默认 ''：网关未启动时 envFor 注入空串，py 端
   /// 恒走 base64 旧路径（空串语义 = 能力未协商；PC-PY-EXEC-DESIGN §5.5-6）
   static String dir = Platform.isAndroid
-      ? '/storage/emulated/0/dsplayer/cache/py_slot'
+      ? '/storage/emulated/0/cmplayer/cache/py_slot'
       : '';
 
   /// 启动清扫（崩溃残留的槽文件无主，直接整目录重建）
@@ -109,7 +109,7 @@ class LocalGateway {
   Future<void> start() async {
     if (_server != null) return;
     // 桌面根初始化（PC-PLUGIN-DESIGN §4.8）：/file 闸门根、py 槽、gw 日志
-    // 全部落 appSupport/dsplayer 同构树（Android 恒 sdcard 零变化）。
+    // 全部落 appSupport/cmplayer 同构树（Android 恒 sdcard 零变化）。
     // 必须先于 sweep 与 listen——请求处理只能发生在根就位之后
     await _initDesktopRoots();
     // py 大载荷槽残留清扫（PERF A1）：崩溃遗留的槽文件无主，重建目录
@@ -164,7 +164,7 @@ class LocalGateway {
   }
 
   /// 桌面根初始化（PC-PLUGIN-DESIGN §4.8）：fileProxyRoot 收窄为
-  /// `<appSupport>/dsplayer/`（与 Android sdcard/dsplayer 同构语义——网关
+  /// `<appSupport>/cmplayer/`（与 Android sdcard/cmplayer 同构语义——网关
   /// 绑 anyIPv4，/file 是局域网可达面，开 `/` 等于全盘文件对局域网裸奔，
   /// **禁止**）；PyProxySlot 与 gw 日志同根。§4.7 的 spider 目录都在该根
   /// 下，file:// 源加载自洽。
@@ -172,7 +172,7 @@ class LocalGateway {
     if (!Platform.isAndroid && Platform.isWindows) {
       try {
         final support = await getApplicationSupportDirectory();
-        final root = '${support.path}/sdcard/dsplayer';
+        final root = '${support.path}/sdcard/cmplayer';
         fileProxyRoot = '$root/';
         PyProxySlot.dir = '$root/cache/py_slot';
         _gwLogPath = '$root/gw_debug.log';
@@ -187,7 +187,7 @@ class LocalGateway {
   /// 临时诊断：直接落盘文件日志（debugPrint 在部分场景不可靠）。
   /// 路径由 start 侧初始化（Android sdcard / 桌面 appSupport，§4.8）；
   /// 桌面早期调用（根未就位）写 sdcard 恒失败静默，无副作用
-  static String _gwLogPath = '/sdcard/dsplayer/gw_debug.log';
+  static String _gwLogPath = '/sdcard/cmplayer/gw_debug.log';
 
   void gwLog(String m) {
     debugPrint(m);
@@ -318,7 +318,7 @@ class LocalGateway {
   // ============ /file：本地文件代理（FILE-PROXY-DESIGN §五） ============
 
   /// 前缀闸门根（Android 生产恒 '/storage/emulated/0/'；桌面由 start 侧
-  /// _initDesktopRoots 收窄为 `<appSupport>/dsplayer/`（§4.8）；测试主机
+  /// _initDesktopRoots 收窄为 `<appSupport>/cmplayer/`（§4.8）；测试主机
   /// 单测临时指向临时目录后还原，生产代码不得改动）
   static String fileProxyRoot = '/storage/emulated/0/';
 
@@ -365,7 +365,7 @@ class LocalGateway {
     final path = '/${parts.join('/')}';
     // 前缀闸门（硬约束）：网关绑 anyIPv4，/file 是局域网可达面——只放行
     // 公共区根内路径（Android = sdcard 公共区 = 任何有存储权限 app 本来
-    // 就可读的区域；桌面 = appSupport/dsplayer 收窄同构，其余一律 403；
+    // 就可读的区域；桌面 = appSupport/cmplayer 收窄同构，其余一律 403；
     // 比较归一分隔符与盘符大小写见 _allowedByRoot）
     if (!_allowedByRoot(path)) {
       req.response.statusCode = 403;

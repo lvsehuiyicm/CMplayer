@@ -1,10 +1,9 @@
 import 'dart:convert' show utf8;
 
 import 'package:collection/collection.dart';
-import 'package:ds_player/pages/child_lock/child_lock_verify_dialog.dart';
+import 'package:ds_player/common/constants.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
-import 'package:ds_player/app/catalog.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -31,11 +30,7 @@ class _DataTabState extends State<DataTab> {
   @override
   void initState() {
     super.initState();
-    // 童锁开关的语义 id（自动化真机验收：坐标盲点铁律，2026-09-20）
     UiActions.bindScope('settings.data', {
-      'settings.data.childlock': () => _toggleChildLock(!Pref.childLockEnabled),
-      'settings.data.childlock.verify': () =>
-          showChildLockVerifyDialog(context),
       // 备份与恢复入口卡（BACKUP-RESTORE-DESIGN §六屏 A）
       'settings.data.backup': () => Get.toNamed(Routes.backupCenter),
     });
@@ -55,8 +50,6 @@ class _DataTabState extends State<DataTab> {
       padding: const EdgeInsets.all(12),
       children: [
         _backupEntryCard(),
-        const SizedBox(height: 12),
-        _securityCard(),
         const SizedBox(height: 12),
         _imageCard(),
         const SizedBox(height: 12),
@@ -96,29 +89,6 @@ class _DataTabState extends State<DataTab> {
                 title: const Text('导入历史', style: TextStyle(fontSize: 13)),
                 onTap: () => _import(context, history.importJson),
               ),
-              // 匿名使用统计开关（2026-10-20，Pro 默认关闭；隐私政策 §3.3）
-              // **未授权不展示且不允许关闭**（2026-10-20 用户拍板，铁律）：
-              // 未授权用户看不到这个开关，统计恒开（有效值见
-              // `TrafficStat.enabled`）——把开关收进授权门，避免「未授权用户
-              // 一进来就先把统计关掉」。
-              if (ProCatalog.mediaVisible)
-                SwitchListTile(
-                  dense: true,
-                  secondary: const Icon(Icons.insights_outlined, size: 18),
-                  title:
-                      const Text('匿名使用统计', style: TextStyle(fontSize: 13)),
-                  subtitle: const Text(
-                    '仅上报「哪个功能被用到」的匿名计数，不含任何设备标识或观看内容'
-                    '（详见 关于 → 隐私政策）',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                  value: Pref.trafficStatEnabled,
-                  onChanged: (v) {
-                    Pref.setTrafficStatEnabled(v);
-                    setState(() {});
-                    SmartDialog.showToast(v ? '已开启匿名统计' : '已关闭匿名统计');
-                  },
-                ),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.delete_outline, size: 18),
@@ -138,16 +108,6 @@ class _DataTabState extends State<DataTab> {
           ),
         ),
         const SizedBox(height: 8),
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.privacy_tip_outlined, size: 18),
-          title: const Text('隐私政策', style: TextStyle(fontSize: 13)),
-          subtitle: const Text('数据如何处理 · 匿名统计范围',
-              style: TextStyle(fontSize: 11)),
-          trailing: const Icon(Icons.chevron_right, size: 18),
-          onTap: () => Get.toNamed(Routes.privacy),
-        ),
-        const SizedBox(height: 8),
         // 原型屏 A：数据安全说明（L1 防损层的用户感知说明）
         Container(
           padding: const EdgeInsets.all(10),
@@ -157,10 +117,18 @@ class _DataTabState extends State<DataTab> {
             border: Border.all(color: AppColors.text3.withValues(alpha: 0.2)),
           ),
           child: const Text(
-            '数据安全说明：观看历史 / 接口配置 / 收藏 / 书架 / 设置均有'
+            '数据安全说明：观看历史 / 接口配置 / 收藏 / 设置均有'
             '崩溃防损快照（应用数据目录内自动维护），异常清空后下次启动'
             '自动还原，无需手动操作。',
             style: TextStyle(fontSize: 11),
+          ),
+        ),
+        const SizedBox(height: 16),
+        // 版本号（2026-12-03 用户决定：关于 tab 拿掉后，版本号放数据页最下方）
+        Center(
+          child: Text(
+            'v${Constants.appVersion}',
+            style: const TextStyle(fontSize: 12, color: AppColors.text3),
           ),
         ),
       ],
@@ -202,44 +170,6 @@ class _DataTabState extends State<DataTab> {
     if (that == today) return '今天 $hm';
     if (that == today.subtract(const Duration(days: 1))) return '昨天 $hm';
     return '${t.month}-${t.day} $hm';
-  }
-
-  /// 安全卡片：童锁开关（默认开，docs/ui/CHILD-LOCK-DESIGN.md §5）。
-  /// 关闭必须先过七段验证——防孩子进软件后自己把锁关了（关键闭环）
-  Widget _securityCard() {
-    return Card(
-      child: SwitchListTile(
-        dense: true,
-        secondary: const Icon(Icons.lock_outline, size: 18),
-        title: const Text('童锁', style: TextStyle(fontSize: 13)),
-        subtitle: Text(
-          '启动时需点亮七段 LED 拼出随机数字才能进入软件；关闭童锁同样需先通过验证。',
-          style: TextStyle(fontSize: 11, color: AppColors.text3),
-        ),
-        value: Pref.childLockEnabled,
-        onChanged: _toggleChildLock,
-      ),
-    );
-  }
-
-  Future<void> _toggleChildLock(bool v) async {
-    if (v) {
-      // 开启：直接生效（本次会话已在软件内，不回溯拦截）
-      Pref.childLockEnabled = true;
-      setState(() {});
-      SmartDialog.showToast('已开启，下次启动生效');
-      return;
-    }
-    final ok = await showChildLockVerifyDialog(context);
-    if (!mounted) return;
-    if (!ok) {
-      // 取消或未通过：开关回弹（不动存储）
-      setState(() {});
-      return;
-    }
-    Pref.childLockEnabled = false;
-    setState(() {});
-    SmartDialog.showToast('已关闭童锁');
   }
 
   /// 图片设置合一卡：下载并发数（P0-3 唯一事实源——Dart 下载队列与

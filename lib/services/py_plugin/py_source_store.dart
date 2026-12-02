@@ -38,19 +38,19 @@ typedef PyScannedSource = ({
 /// 文件位置语义（严禁混用）：
 /// - py-online 缓存：`<appSupport>/py_cache/<sha256>.py`，索引存 site box
 ///   `pyCacheIndex`（siteKey → sha256/cachedAt/size/url）；清理/更新由管理页驱动
-/// - py-local 真源：`/storage/emulated/0/dsplayer/spider/hipy/<name>.py`，直接读，
+/// - py-local 真源：`/storage/emulated/0/cmplayer/spider/hipy/<name>.py`，直接读，
 ///   外部改动经 (mtime,size) 指纹检测后 loadSource 新 key 实时生效
 ///   （原 spider/py 目录已取消：py 源统一归 hipy 目录，2026-09-14 用户拍板，
 ///   旧目录存量由用户自行迁移）
 /// - 插件运行时缓存：插件 filesDir/sources/（loadSource 落盘），本类不感知
 abstract final class PySourceStore {
   /// py-local 真源目录：Android = sdcard 公共区；PC = appSupport 下
-  /// `sdcard/dsplayer/spider/hipy`（与 qjs/dr3 的桌面 sdcard 模拟根同构，且与
+  /// `sdcard/cmplayer/spider/hipy`（与 qjs/dr3 的桌面 sdcard 模拟根同构，且与
   /// LocalGateway._initDesktopRoots 的 fileProxyRoot 同根，file:// 语义自洽；
   /// PC-PY-EXEC-DESIGN §5.5-1。引用点对路径只做字符串拼接，getter 化零扩散）
   static String get localDirPath => PlatformUtils.isWindows
-      ? '$appSupportDirPath/sdcard/dsplayer/spider/hipy'
-      : '/storage/emulated/0/dsplayer/spider/hipy';
+      ? '$appSupportDirPath/sdcard/cmplayer/spider/hipy'
+      : '/storage/emulated/0/cmplayer/spider/hipy';
   static const localKeyPrefix = 'local_py_';
 
   /// 本地源显示名后缀（用户定稿）：换源列表里与线上源的 (hipy) 对仗，

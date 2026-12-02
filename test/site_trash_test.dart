@@ -201,13 +201,13 @@ void main() {
         () {
       expect(
         SiteTrash.sourceFileOf(siteOf('local_js_x',
-            api: '/storage/emulated/0/dsplayer/spider/js/x.js')),
-        '/storage/emulated/0/dsplayer/spider/js/x.js',
+            api: '/storage/emulated/0/cmplayer/spider/js/x.js')),
+        '/storage/emulated/0/cmplayer/spider/js/x.js',
       );
       expect(
         SiteTrash.sourceFileOf(siteOf('dr2local_rule',
-            api: 'qjs-bundle://dr2-engine', ext: 'file:///sdcard/dsplayer/spider/dr2/rule.js')),
-        '/sdcard/dsplayer/spider/dr2/rule.js',
+            api: 'qjs-bundle://dr2-engine', ext: 'file:///sdcard/cmplayer/spider/dr2/rule.js')),
+        '/sdcard/cmplayer/spider/dr2/rule.js',
       );
       expect(
         SiteTrash.sourceFileOf(siteOf('local_py_song', api: '')),
@@ -248,7 +248,7 @@ void main() {
     });
 
     test('C1 收录链互斥：删除本地源 → 重扫描不复活；恢复 → 放行', () async {
-      final spiderJs = Directory('${temp.path}/sdcard/dsplayer/spider/js')
+      final spiderJs = Directory('${temp.path}/sdcard/cmplayer/spider/js')
         ..createSync(recursive: true);
       addTearDown(() {
         if (spiderJs.existsSync()) spiderJs.deleteSync(recursive: true);
@@ -301,11 +301,11 @@ void main() {
       // 本地源（key 前缀命中）：豁免
       final local = File('${d.path}/local_js_old_1.json')
         ..writeAsStringSync(
-            entryJson(siteOf('local_js_old', api: '/sdcard/dsplayer/spider/js/old.js')));
+            entryJson(siteOf('local_js_old', api: '/sdcard/cmplayer/spider/js/old.js')));
       // 本地源（sourceType 后缀命中，key 无前缀）：豁免
       final stLocal = File('${d.path}/weird_1.json')
         ..writeAsStringSync(entryJson(
-            siteOf('weird', api: '/sdcard/dsplayer/spider/hipy/w.py',
+            siteOf('weird', api: '/sdcard/cmplayer/spider/hipy/w.py',
                 sourceType: 'hipy_py-local')));
       // 未超期的在线源：保留
       final fresh = File('${d.path}/csp_fresh_1.json')
@@ -380,7 +380,7 @@ void main() {
       c
         ..appendProfileSiteOnRestore(siteOf('manual_y'))
         ..appendProfileSiteOnRestore(
-            siteOf('local_js_z', api: '/sdcard/dsplayer/spider/js/z.js'));
+            siteOf('local_js_z', api: '/sdcard/cmplayer/spider/js/z.js'));
       expect((GStorage.site.get('profileSites:p1') as List).length, 1,
           reason: '手动/本地源不回写 profile');
       // 无活跃 profile：不写（无处安放）

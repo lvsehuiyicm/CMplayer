@@ -32,8 +32,8 @@ class LogOverlayHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 双条件显隐：用户开关 + 全屏遮挡场景（童锁启动锁页置 suppressed，
-    // docs/ui/CHILD-LOCK-DESIGN.md——锁页上不出现悬浮日志按钮）
+    // 双条件显隐：用户开关 + 全屏遮挡场景（画中画时 suppressed，
+    // 悬浮日志按钮不出现）
     return ListenableBuilder(
       listenable:
           Listenable.merge([LogSettings.enabled, LogSettings.suppressed]),

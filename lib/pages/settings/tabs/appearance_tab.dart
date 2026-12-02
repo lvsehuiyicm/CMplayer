@@ -47,7 +47,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
   bool _showFocusColorTab = false;
 
   /// 影视类功能是否可用（授权门，2026-10-20）：未授权时底栏里的点播/电视/
-  /// 搜索/书架开关与「自定义标签页」入口**整个不渲染**——没授权就等于
+  /// 搜索开关与「自定义标签页」入口**整个不渲染**——没授权就等于
   /// 没有这些功能。授权变更（激活/退授权）走 revision 监听即时重建。
   bool get mediaVisible => ProCatalog.mediaVisible;
 
@@ -97,7 +97,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       },
       'theme.preset_daozhang': _showPresetPicker,
       'nav.home_tab': () => _setHomeTab(!Pref.showHomeTab),
-      'nav.search_tab': () => _setSearchTab(!Pref.showSearchTab),
       'nav.vod_tab': () => _setVodTab(!Pref.showVodTab),
       'nav.live_tab': () => _setLiveTab(!Pref.showLiveTab),
       // 自定义标签页管理页入口（docs/ui/CUSTOM-NAV-TAB-DESIGN.md §六）
@@ -609,21 +608,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
             value: Pref.showLiveTab,
             onChanged: _setLiveTab,
           ),
-          // 底部导航常驻搜索（默认关：搜索入口在点播区右上角）；
-          // ShellController.showSearchTab 是 Rx，改动即时刷新底部导航。
-          // 搜索查的是影视源，归影视门（无源时搜索页无意义）
-          SwitchListTile(
-            dense: true,
-            title: const Text('底部导航常驻搜索', style: TextStyle(fontSize: 13)),
-            subtitle: const Text(
-              '关闭时从点播区右上角进入搜索',
-              style: TextStyle(fontSize: 11),
-            ),
-            value: Pref.showSearchTab,
-            onChanged: _setSearchTab,
-          ),
-          // 底部导航常驻书架（2026-09-24 用户需求）：竖屏底栏与横屏 Rail
-          // 的书架入口均随开关显隐
         ],
         // 自定义标签页入口（分组内追加；2026-10-03 用户反馈「像 label 不像
         // 入口」——卡片化提视觉层级，与开关行拉开）。
@@ -770,15 +754,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       shell.showHomeTab.value = v;
     }
     setState(() {}); // 开关状态实时刷新（StatelessWidget 下不会重建）
-  }
-
-  /// 底部导航常驻搜索开关
-  void _setSearchTab(bool v) {
-    GStorage.setting.put('showSearchTab', v);
-    if (Get.isRegistered<ShellController>()) {
-      ShellController.to.showSearchTab.value = v;
-    }
-    setState(() {});
   }
 
   /// 底部导航常驻点播开关（默认关；页面恒挂载，仅控底栏可见性）

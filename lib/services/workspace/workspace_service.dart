@@ -8,8 +8,8 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 
 /// 编程调试工作区（docs/plugin/PLAYGROUND-DESIGN.md §五/§十二.1）：
-/// 根目录 `/storage/emulated/0/dsplayer/workspace/`（用户感知
-/// /sdcard/dsplayer/workspace），懒播种 + 文件 CRUD。
+/// 根目录 `/storage/emulated/0/cmplayer/workspace/`（用户感知
+/// /sdcard/cmplayer/workspace），懒播种 + 文件 CRUD。
 ///
 /// **白名单 = workspace 根整树**：三个种子目录之下（及根上）允许任意
 /// 嵌套子目录，CRUD 一律经 [normalizeRel] 前缀校验（拒绝 `..` 与
@@ -72,7 +72,7 @@ class WorkspaceService extends GetxService {
       ensureReady() async {
     try {
       _root ??= rootOverride ??
-          '${(await ServiceManager.resolveRoots()).sdcard}dsplayer/workspace/';
+          '${(await ServiceManager.resolveRoots()).sdcard}cmplayer/workspace/';
       final rootDir = Directory(_root!);
       if (!rootDir.existsSync()) {
         await rootDir.create(recursive: true);

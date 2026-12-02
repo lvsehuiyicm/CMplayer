@@ -112,7 +112,7 @@ abstract final class PipService {
     if (_overlayRoute != null) return; // 幂等：连续 true 不重复 push
     // 小窗里只留画面：悬浮日志层挂在 main._builder（Navigator 之上），
     // 覆盖路由盖不住它，不显式遮蔽的话悬浮球/日志窗会画在小窗上
-    //（童锁同款运行期遮蔽机制；解除见 popOverlayIfShowing）
+    //（运行期遮蔽机制；解除见 popOverlayIfShowing）
     LogSettings.suppressed.value = true;
     final nav = SnifferService.navigatorKey.currentState;
     if (nav == null) return;

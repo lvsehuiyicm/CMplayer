@@ -77,15 +77,6 @@ import 'package:ds_player/services/log/log_record.dart';
 
 EdgeInsets? tmpPadding;
 
-/// 冷启动入口路由（docs/ui/CHILD-LOCK-DESIGN.md §3）：童锁开启时先落锁页。
-/// `DS_SELFTEST` 自测旁路——自测要直达详情页，被锁页拦住会让发布前自测全挂；
-/// release 包不存在该环境变量，线上无绕过面（debug 旁路仅影响本机自测）。
-String initialRoute() {
-  if (!Pref.childLockEnabled) return Routes.shell;
-  if (Platform.environment['DS_SELFTEST'] != null) return Routes.shell;
-  return Routes.childLock;
-}
-
 /// SmartDialog 全局 loading 构建（无进度场景）：统一四点合图 spinner
 /// （loading.png + 文案，2026-10-17 用户要求统一——此前进度圆弧版
 /// LoadingWidget 的进度值全仓无写入点恒 0，属死功能，已随本笔删除）
@@ -303,7 +294,7 @@ Future<void> _bootstrap() async {
     onPause: DataGuard.snapshotAll,
     onResume: () {
       if (PlatformUtils.isMobile) _recoverSystemBars();
-      // sdcard/dsplayer .nomedia 守卫：被误删后回前台自动补（utils/nomedia_guard.dart）
+      // sdcard/cmplayer .nomedia 守卫：被误删后回前台自动补（utils/nomedia_guard.dart）
       unawaited(ensureDsPlayerNoMedia());
     },
   );
@@ -315,7 +306,7 @@ Future<void> _bootstrap() async {
   // 临时目录与 box 初始化无依赖（PERF B0-7）：随 GStorage 并行
   unawaited(_initTmpPath());
 
-  // sdcard/dsplayer .nomedia 守卫（utils/nomedia_guard.dart）：防止缓存/
+  // sdcard/cmplayer .nomedia 守卫（utils/nomedia_guard.dart）：防止缓存/
   // 下载的 ts 分段等被系统相册误扫；启动 + resume 双点确保，不阻塞启动
   unawaited(ensureDsPlayerNoMedia());
 
@@ -328,9 +319,7 @@ Future<void> _bootstrap() async {
     ),
   );
 
-  // 匿名使用统计（DISCLAIMER.md §9.1）刻意不在启动期调度：上报由功能埋点
-  // 触发（详情页/电视页打开时一次整数比较，services/media/traffic_stat.dart），
-  // 启动时刻零请求零计时——勿在此处加回调用
+  // 匿名使用统计已于 2026-12-03 拿掉（上报恒关）：此处不要加回调用
 
   // 观看历史崩溃兜底（lib/utils/history_backup.dart）：强杀撞写盘 →
   // hive_ce 静默清空实锤（2026-09-26），box 空且 JSON 快照在时整箱还原；
@@ -679,7 +668,7 @@ class MyApp extends StatelessWidget {
           locale: const Locale("zh", "CN"),
           fallbackLocale: const Locale("zh", "CN"),
           supportedLocales: const [Locale("zh", "CN"), Locale("en", "US")],
-          initialRoute: initialRoute(),
+          initialRoute: Routes.shell,
           getPages: Routes.getPages,
           defaultTransition: Transition.cupertino,
           builder: FlutterSmartDialog.init(

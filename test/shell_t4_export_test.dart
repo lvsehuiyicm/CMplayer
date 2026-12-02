@@ -163,18 +163,18 @@ void main() {
     });
     test('file:///sdcard/… → 网关 /file 真实根 + 百分号编码', () {
       expect(
-        T4Export.webRewrite('file:///sdcard/dsplayer/web/页 面.html', host),
-        '$host/file/storage/emulated/0/dsplayer/web/%E9%A1%B5%20%E9%9D%A2.html',
+        T4Export.webRewrite('file:///sdcard/cmplayer/web/页 面.html', host),
+        '$host/file/storage/emulated/0/cmplayer/web/%E9%A1%B5%20%E9%9D%A2.html',
       );
     });
     test('web://file://… 剥外层前缀后同 file 形态', () {
-      expect(T4Export.webRewrite('web://file:///sdcard/dsplayer/a.html', host),
-          '$host/file/storage/emulated/0/dsplayer/a.html');
+      expect(T4Export.webRewrite('web://file:///sdcard/cmplayer/a.html', host),
+          '$host/file/storage/emulated/0/cmplayer/a.html');
     });
     test('裸本地路径形态（真机 local_web 存储态，无 file:// 头）同款转 /file', () {
       expect(
-        T4Export.webRewrite('/storage/emulated/0/dsplayer/spider/html/a.html', host),
-        '$host/file/storage/emulated/0/dsplayer/spider/html/a.html',
+        T4Export.webRewrite('/storage/emulated/0/cmplayer/spider/html/a.html', host),
+        '$host/file/storage/emulated/0/cmplayer/spider/html/a.html',
       );
     });
     test('无前缀回环 http（在线形态但指向本机服务）同款换 host 段', () {

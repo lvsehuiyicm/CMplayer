@@ -45,8 +45,8 @@ void main() {
       expect(c.executable,
           '__plugin:${isWin ? 'nodejs-win' : 'nodejs'}__/bin/${isWin ? 'node.exe' : 'node24-arm64'}');
       expect(c.params,
-          '__sdcard__dsplayer/server/node/demo/index.js --port 1000');
-      expect(c.workDir, '__sdcard__dsplayer/server/node/demo');
+          '__sdcard__cmplayer/server/node/demo/index.js --port 1000');
+      expect(c.workDir, '__sdcard__cmplayer/server/node/demo');
       expect(c.portField, '--port');
       expect(c.healthType, 'tcp');
       expect(c.healthPort, isNull, reason: '端口应从 portField 解析');
@@ -86,7 +86,7 @@ void main() {
       expect(c.executable, '__plugin:${isWin ? 'php-win' : 'php'}__/bin/${isWin ? 'php.exe' : 'php'}',
           reason: '批次 #6：bin/ 统一布局（§4.6 win32 = php.exe）');
       expect(c.params,
-          '-S 0.0.0.0:1001 -t __sdcard__dsplayer/server/php/demo');
+          '-S 0.0.0.0:1001 -t __sdcard__cmplayer/server/php/demo');
       expect(c.healthType, 'http');
       expect(c.healthPort, 1001);
       expect(c.resolvePort(), 1001);

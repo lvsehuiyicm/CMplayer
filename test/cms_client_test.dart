@@ -201,12 +201,12 @@ void main() {
  {"key":"dr2c","name":"D3","type":3,"api":"https://y/drpy2.min.js","ext":{"a":1}}
 ]}''';
       final list = SiteController.parseConfigSitesForTest(
-          cfg, 'file:///storage/emulated/0/dsplayer/cfg/config.json');
+          cfg, 'file:///storage/emulated/0/cmplayer/cfg/config.json');
       final byKey = {for (final s in list!) s.key: s};
       expect(byKey['dr2a']!.api,
-          'file:///storage/emulated/0/dsplayer/cfg/js/drpy2.min.js');
+          'file:///storage/emulated/0/cmplayer/cfg/js/drpy2.min.js');
       expect(byKey['dr2a']!.ext,
-          'file:///storage/emulated/0/dsplayer/cfg/json/r.json');
+          'file:///storage/emulated/0/cmplayer/cfg/json/r.json');
       // JSON 串 / 对象形态的 ext 与路径无关，绝不改写
       expect(byKey['dr2b']!.ext, '{"flag":"a"}');
       expect(byKey['dr2c']!.ext, '{"a":1}');

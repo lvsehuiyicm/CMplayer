@@ -19,9 +19,9 @@ class QjsSourceStore {
 
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，§4.7）
   static Future<String> localDirPath() async {
-    if (Platform.isAndroid) return '/storage/emulated/0/dsplayer/spider/js';
+    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer/spider/js';
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/dsplayer/spider/js';
+    return '${support.path}/sdcard/cmplayer/spider/js';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());

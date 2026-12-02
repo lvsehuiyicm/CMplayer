@@ -28,7 +28,7 @@ abstract final class SiteTrash {
   /// 当前 trash 目录：sdcard（用户可见域）→ appSupport 回落
   static Future<Directory> dir() async {
     if (Platform.isAndroid && await StoragePermission.has()) {
-      return Directory('/sdcard/dsplayer/trash');
+      return Directory('/sdcard/cmplayer/trash');
     }
     return _fallbackDir();
   }
@@ -41,7 +41,7 @@ abstract final class SiteTrash {
       return Directory('$appSupportDirPath/trash');
     } catch (_) {
       return Directory(
-          '${Directory.systemTemp.path}/dsplayer_trash_fallback');
+          '${Directory.systemTemp.path}/cmplayer_trash_fallback');
     }
   }
 

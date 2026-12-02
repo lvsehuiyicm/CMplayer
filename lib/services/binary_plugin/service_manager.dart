@@ -603,7 +603,7 @@ abstract final class ServiceManager {
   /// 一键创建演示服务（docs/plugin/SERVICE-DEMO-DESIGN.md §二/§3.1）：
   /// 探针资产覆盖写公共目录 + 构造配置入库（重名 -2 序号，pidFile 按最终名
   /// 生成）。抛异常 = 创建失败（调用侧 toast）。落盘经 resolveRoots 桌面
-  /// 同构（Android sdcard / 桌面 appSupport/dsplayer，PC-PLUGIN-DESIGN
+  /// 同构（Android sdcard / 桌面 appSupport/cmplayer，PC-PLUGIN-DESIGN
   /// §4.6-2——不落盘则 demo 服务建了配置没文件必失败）。
   static Future<void> createDemo({required String rt, required int port}) async {
     final isNode = rt == 'node';
@@ -650,7 +650,7 @@ abstract final class ServiceManager {
     final text = await AssetPack.read(asset);
     final data = text == null ? null : Uint8List.fromList(utf8.encode(text));
     final target = File(
-        '${roots.sdcard}/dsplayer/'
+        '${roots.sdcard}/cmplayer/'
         '${isNode ? ServiceDemo.nodeDir : ServiceDemo.phpDir}'
         '/${isNode ? 'index.js' : 'index.php'}');
     if (data == null) {
@@ -861,12 +861,12 @@ abstract final class ServiceManager {
   // ============ 占位符 / 导入导出 ============
 
   /// 占位符基准路径：sdcard = /storage/emulated/0/（Android，与 drpy3/py
-  /// 本地源同根口径；**带尾分隔符**——`__sdcard__dsplayer/...` 直接粘连展开，
+  /// 本地源同根口径；**带尾分隔符**——`__sdcard__cmplayer/...` 直接粘连展开，
   /// §3.2 示例口径）；filesDir = getApplicationSupportDirectory（即
   /// /data/user/0/<包名>/files）；plugins = binary 插件安装根。
   /// 桌面 sdcard 模拟根 = `<appSupport>/sdcard/`（2026-10-10 扁平化改型：
-  /// 与移动端 /storage/emulated/0/ 逐段对应，`__sdcard__dsplayer/...`
-  /// → `<support>/sdcard/dsplayer/...`，docs 见 pc_flat_support.dart）
+  /// 与移动端 /storage/emulated/0/ 逐段对应，`__sdcard__cmplayer/...`
+  /// → `<support>/sdcard/cmplayer/...`，docs 见 pc_flat_support.dart）
   static Future<PlaceholderRoots> resolveRoots() async {
     final support = (await getApplicationSupportDirectory()).path;
     return PlaceholderRoots(

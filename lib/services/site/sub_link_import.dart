@@ -11,13 +11,13 @@ import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 
 /// dsplayer://sub 订阅深链的解析与下载（lang=语言类型、name=文件名、url=直链）。
-/// 壳子通用能力：识别链接 → 用户确认 → 下载 → 落盘 sdcard/dsplayer，
+/// 壳子通用能力：识别链接 → 用户确认 → 下载 → 落盘 sdcard/cmplayer，
 /// 与具体插件无关（py/ds/catvod… 等消费端各自扫描执行落盘文件）。
 /// - lang 枚举：ds/dr2/dr3/js/hipy/catvod/php/json/jx/txt/html（docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §六；
 ///   与 ImportGateActivity.SUB_LANGS 两处同步改；py 为 hipy 别名）
-/// - 目录映射：json → /sdcard/dsplayer/json、jx → /sdcard/dsplayer/jx、
-///   ds → /sdcard/dsplayer/server/node/drpy-node/spider/js（drpyS 服务端源目录）、
-///   其余 → /sdcard/dsplayer/spider/{lang}（目录不存在自动创建）
+/// - 目录映射：json → /sdcard/cmplayer/json、jx → /sdcard/cmplayer/jx、
+///   ds → /sdcard/cmplayer/server/node/drpy-node/spider/js（drpyS 服务端源目录）、
+///   其余 → /sdcard/cmplayer/spider/{lang}（目录不存在自动创建）
 /// - 文件名：name 自带后缀照用，无后缀按 lang 智能补齐（.js/.json/.py/.php）
 abstract final class SubLinkImport {
   static const supportedLangs = <String>{
@@ -99,7 +99,7 @@ abstract final class SubLinkImport {
   }
 
   /// lang → 存储目录（绝对路径）。py/hipy 走 PySourceStore.localDirPath
-  /// 平台分叉（PC = `<appSupport>/sdcard/dsplayer/spider/hipy` 桌面模拟根
+  /// 平台分叉（PC = `<appSupport>/sdcard/cmplayer/spider/hipy` 桌面模拟根
   /// 并被扫描消费；PC-PLUGIN-DESIGN §4.7 旧口径在 Windows 会把 /sdcard
   /// 解释为当前盘符根静默写错位置，PC-PY-EXEC-DESIGN §5.5-4）。其余 lang
   /// 的桌面化属 PC-PLUGIN-DESIGN §4.7 既定范围，本设计不扩散。
@@ -108,18 +108,18 @@ abstract final class SubLinkImport {
       case 'py' || 'hipy':
         return PySourceStore.localDirPath;
       case 'json':
-        return '/sdcard/dsplayer/json';
+        return '/sdcard/cmplayer/json';
       case 'jx':
-        return '/sdcard/dsplayer/jx';
+        return '/sdcard/cmplayer/jx';
       case 'ds':
         // drpyS（T4 node 服务）的源目录，由服务端扫描消费
-        return '/sdcard/dsplayer/server/node/drpy-node/spider/js';
+        return '/sdcard/cmplayer/server/node/drpy-node/spider/js';
       case 'html':
         // Web 源本地目录（.html/.htm 单文件与 *.web.json 清单），
         // syncWebLocalSources 扫描入库（docs/web/WEB-SOURCE-DESIGN.md §3.2）
-        return '/sdcard/dsplayer/spider/html';
+        return '/sdcard/cmplayer/spider/html';
       default:
-        return '/sdcard/dsplayer/spider/$lang';
+        return '/sdcard/cmplayer/spider/$lang';
     }
   }
 

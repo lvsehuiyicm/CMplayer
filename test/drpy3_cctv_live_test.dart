@@ -22,7 +22,7 @@ import 'package:qjs_ultra/qjs_ultra.dart' show JsEngineConfig;
 
 const bundlePath = r'assets\drpy3\drpy3-qjs.bundle.js';
 final d3Dir =
-    '${Platform.environment['APPDATA']}/com.dsplayer/sdcard/dsplayer/spider/dr3';
+    '${Platform.environment['APPDATA']}/com.dsplayer/sdcard/cmplayer/spider/dr3';
 const d3Source = '央视频d3.js';
 const key = 'cctv_d3_live';
 

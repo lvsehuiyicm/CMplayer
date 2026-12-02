@@ -16,7 +16,7 @@ import 'package:ds_player/services/site/sub_link_import.dart';
 /// 1. 「用 DsPlayer 打开」py 源文件（content/file 流字节）→ 弹窗确认
 ///    → 安装为 sdcard 本地源（换源列表带 (PY) 标识）
 /// 2. dsplayer://sub 订阅深链（壳子通用能力，见 SubLinkImport）
-///    → 转交通用层：确认 → 下载 → 落盘 sdcard/dsplayer 对应目录
+///    → 转交通用层：确认 → 下载 → 落盘 sdcard/cmplayer 对应目录
 class PyIncomingService extends GetxService {
   static const MethodChannel _channel = MethodChannel('com.dsplayer/py_plugin');
 
@@ -151,7 +151,7 @@ class PyIncomingService extends GetxService {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         content: Text(
           '「$name」（$size）\n\n是否安装到本地源目录 '
-          'sdcard/dsplayer/spider/py/？安装后将出现在点播源列表'
+          'sdcard/cmplayer/spider/py/？安装后将出现在点播源列表'
           '（带 (PY) 标识）。',
           style: const TextStyle(fontSize: 13, height: 1.5),
         ),

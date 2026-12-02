@@ -81,8 +81,8 @@ object PathPickerBridge {
     /**
      * SAF 文件夹授权（兼容模式）：拉起系统目录选择器，用户确认后持久化读写。
      * EXTRA_INITIAL_URI 定位到手机根目录（内部存储根，primary:）：用户的源
-     * 文件夹都在自家目录里（1ACM 等），默认打开 app 自己的 dsplayer 目录
-     * 反而要一级一级退回根目录再找；dsplayer 文件夹本身选了还会报
+     * 文件夹都在自家目录里（1ACM 等），默认打开 app 自己的 cmplayer 目录
+     * 反而要一级一级退回根目录再找；cmplayer 文件夹本身选了还会报
      * “无法使用此文件夹”。结果经 MainActivity.onActivityResult 回 [onTreeResult]。
      *
      * 同 openDocumentPicker 钉标准 DocumentsUI 包名：防厂商文件管理接管
@@ -111,7 +111,7 @@ object PathPickerBridge {
      * SAF 文件选择（服务表单路径插入，docs/plugin/SERVICE-PATH-INSERT-DESIGN.md
      * §3.3；添加接口「从 sdcard 选本地配置」同通道）：ACTION_OPEN_DOCUMENT
      * 拉系统选择器，EXTRA_INITIAL_URI 定位手机根目录（内部存储根，primary:，
-     * Stage 8：用户的配置文件都在自家目录里，默认打开 dsplayer 目录反而要
+     * Stage 8：用户的配置文件都在自家目录里，默认打开 cmplayer 目录反而要
      * 一级一级退回根目录再找——与 openTreePicker 同款）。一次性选择，不做
      * takePersistableUriPermission（不占授权槽位）；结果经
      * MainActivity.onActivityResult 回 [onDocResult]，物理路径由 Dart 侧解码

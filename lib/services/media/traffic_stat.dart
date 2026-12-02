@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
     show debugPrint, kDebugMode, visibleForTesting;
 
 /// 匿名使用统计上报（百度统计 hm.gif 打点，协议依据 DISCLAIMER.md §9.1）。
+/// 2026-12-03 用户决定拿掉：`enabled` 恒 false，上报不再发出。
 ///
 /// 机制（2026-10-15 用户拍板，多轮收敛后的最终形态）：
 /// - **触发**：零调度埋点式（无定时器、无轮询、无后台任务）——由功能埋点
@@ -37,9 +38,9 @@ abstract final class TrafficStat {
   /// 百度统计站点 ID（tongji.baidu.com 添加站点后「获取代码」的 hm.js? 后缀）
   static const String siteId = 'df18b9dbb18079d95d8666b7e4498251';
 
-  /// 统计开关的**有效值**（open 版恒放行影视功能，无未授权态）：
-  /// 由用户在数据页开关按其选择决定。
-  static bool get enabled => Pref.trafficStatEnabled;
+  /// 统计开关的**有效值**（2026-12-03 用户决定拿掉匿名统计：恒关，
+  /// 调用点留作 no-op）。
+  static bool get enabled => false;
 
   /// 页面 URL 基址（u 参数与 Referer 头；实际页面以锚点区分，见 [onFeatureUse]）
   static const String pageUrl = 'https://github.com/hjdhnx';

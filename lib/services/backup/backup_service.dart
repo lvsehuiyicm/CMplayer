@@ -19,7 +19,7 @@ import 'package:path/path.dart' as p;
 ///
 /// 格式：根 manifest.json（sections 全量内容，人类可读）+ `files/{plugins,
 /// services}/<名>/`（import 类插件与服务本体，按需携带）；排除 *.log/*.tmp/
-/// __pycache__//cache/，node_modules 保留。落位 /sdcard/dsplayer/backup/
+/// __pycache__//cache/，node_modules 保留。落位 /sdcard/cmplayer/backup/
 ///（存储权限缺失回落 `<appSupport>/backup/`），滚动保留最近 5 份（只删
 /// dsplayer_backup_*.zip；恢复前快照 pre_restore_ 前缀不参与滚动）。
 /// 写法与 L1 同款：tmp + rename 原子。
@@ -52,16 +52,16 @@ abstract final class BackupService {
 
   // ===== 落位 =====
 
-  /// 备份根目录：sdcard/dsplayer/backup（权限缺失回落 appSupport/backup）。
+  /// 备份根目录：sdcard/cmplayer/backup（权限缺失回落 appSupport/backup）。
   /// install -r 清运行时授权 → 回落分支是常态路径，不是异常。
   /// sdcard 公共区仅 Android 语义——PC 的 PyPluginManager.hasStoragePermission
   /// 恒 true（引擎门语义，PC-PY-EXEC-DESIGN §5.3-4），不能当 sdcard 存在依据。
   ///
-  /// open 版与 1.0 共用 `sdcard/dsplayer/backup`（schema=1，版本无关）。
+  /// open 版与 1.0 共用 `sdcard/cmplayer/backup`（schema=1，版本无关）。
   static Future<Directory> backupRoot() async {
     if (Platform.isAndroid && await PyPluginManager.hasStoragePermission()) {
       try {
-        return Directory('/storage/emulated/0/dsplayer/backup')
+        return Directory('/storage/emulated/0/cmplayer/backup')
           ..createSync(recursive: true);
       } catch (_) {
         // sdcard 只读等异常 → 回落
@@ -533,14 +533,14 @@ abstract final class BackupService {
     return segs.any((s) => s == '__pycache__' || s == 'cache');
   }
 
-  /// 服务本体真实落点根（A2：`<sdcard>/dsplayer/server`，服务包解压/demo/
+  /// 服务本体真实落点根（A2：`<sdcard>/cmplayer/server`，服务包解压/demo/
   /// 预设 workDir 全在此树）。经 [ServiceManager.resolveRoots] 与运行时
   /// 口径一致（Android=/storage/emulated/0/，PC=appSupport/sdcard 模拟根）；
   /// 解析失败回落 `<appSupport>/server`（旧 restore 侧同 base 前缀，不炸）。
   /// **不硬编码平台分支**——resolveRoots 已内聚。
   static Future<String> serverRootPath() async {
     try {
-      return '${(await ServiceManager.resolveRoots()).sdcard}dsplayer/server';
+      return '${(await ServiceManager.resolveRoots()).sdcard}cmplayer/server';
     } catch (_) {
       return '${_appSupportPath()}/server';
     }
@@ -548,7 +548,7 @@ abstract final class BackupService {
 
   /// 扫描插件/服务目录 → 行清单（纯数据，可跨 isolate 发送；path 供
   /// export 携带本体时收集文件用）。扫描根 = appSupport/plugins +
-  /// sdcard/dsplayer/server（A2：`services` 目录只有 pid/日志恒空，替换为
+  /// sdcard/cmplayer/server（A2：`services` 目录只有 pid/日志恒空，替换为
   /// server 根；旧 zip 的空 files/services 向后兼容）。
   /// 扫描结果短 TTL 缓存（30s）：实测本体树 14.7k 文件全量扫 4~6s——
   /// 「打开页 → 立即备份 → 刷新」这类链里同一棵树没必要重复扫。只服务

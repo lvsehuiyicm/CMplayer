@@ -34,20 +34,20 @@ class ImportGateActivity : Activity() {
         private const val TAG = "ImportGate"
         // 路由目录表（§三 目录总表；与 Dart sub_link_import.dart 两处同步改）
         private val DIRS = mapOf(
-            "dr2" to "/sdcard/dsplayer/spider/dr2",
-            "dr3" to "/sdcard/dsplayer/spider/dr3",
-            "js" to "/sdcard/dsplayer/spider/js",
-            "hipy" to "/sdcard/dsplayer/spider/hipy",
-            "catvod" to "/sdcard/dsplayer/spider/catvod",
-            "php" to "/sdcard/dsplayer/spider/php",
-            "json" to "/sdcard/dsplayer/json",
-            "jx" to "/sdcard/dsplayer/jx",
-            "txt" to "/sdcard/dsplayer/spider/txt",
+            "dr2" to "/sdcard/cmplayer/spider/dr2",
+            "dr3" to "/sdcard/cmplayer/spider/dr3",
+            "js" to "/sdcard/cmplayer/spider/js",
+            "hipy" to "/sdcard/cmplayer/spider/hipy",
+            "catvod" to "/sdcard/cmplayer/spider/catvod",
+            "php" to "/sdcard/cmplayer/spider/php",
+            "json" to "/sdcard/cmplayer/json",
+            "jx" to "/sdcard/cmplayer/jx",
+            "txt" to "/sdcard/cmplayer/spider/txt",
             // ds（drpyS）源：落端内 node 服务的源目录，由 drpyS 服务端扫描消费
-            "ds" to "/sdcard/dsplayer/server/node/drpy-node/spider/js",
+            "ds" to "/sdcard/cmplayer/server/node/drpy-node/spider/js",
             // html（Web）源：单 .html/.htm 与 *.web.json 清单，由
             // syncWebLocalSources 扫描入库（名称带 (WEB) 后缀）
-            "html" to "/sdcard/dsplayer/spider/html",
+            "html" to "/sdcard/cmplayer/spider/html",
         )
         // sub 深链 lang 枚举（py 为 hipy 别名，防存量链接失效）
         private val SUB_LANGS = setOf(

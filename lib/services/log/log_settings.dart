@@ -9,7 +9,7 @@ abstract final class LogSettings {
   static final ValueNotifier<bool> enabled =
       ValueNotifier<bool>(Pref.logEnabled);
 
-  /// 全屏遮挡场景的运行期遮蔽（童锁启动锁页等）：置 true 时悬浮按钮/
+  /// 全屏遮挡场景的运行期遮蔽（画中画等）：置 true 时悬浮按钮/
   /// 窗口整体隐藏但不落 Pref——遮挡页 dispose 自动恢复，与用户开关独立
   static final ValueNotifier<bool> suppressed = ValueNotifier<bool>(false);
 

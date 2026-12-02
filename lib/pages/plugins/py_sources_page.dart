@@ -627,7 +627,7 @@ class _PySourcesPageState extends State<PySourcesPage>
         // 两次平台通道 + 全量扫描才见内容
         body: _initialized && !_storageGranted
             ? _gate(cs, Icons.lock_outline, '需要文件访问权限',
-                '本地 py 源存放于 /sdcard/dsplayer/spider/hipy/，'
+                '本地 py 源存放于 /sdcard/cmplayer/spider/hipy/，'
                 '未授权则无法使用 py 源功能。', '授权文件访问', _requestStorage)
             : _initialized && !_installed
                 ? _gate(cs, Icons.extension_off, '未安装 Python 引擎插件',

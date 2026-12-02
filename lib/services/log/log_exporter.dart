@@ -137,7 +137,7 @@ abstract final class LogExporter {
   ///
   /// 与 [saveTxt] 的区别：不走系统分享/SAF 选择器（那些需要用户点选，
   /// 自动化无法完成）。直接写
-  /// `/sdcard/dsplayer/logs/<prefix>_<时间戳>.txt`，配合 adb pull 即可
+  /// `/sdcard/cmplayer/logs/<prefix>_<时间戳>.txt`，配合 adb pull 即可
   /// 一条命令取回本地分析——真机日志被 ROM 屏蔽（荣耀 logcat 全盲）时
   /// 这是唯一可靠的取证通道。
   ///
@@ -146,7 +146,7 @@ abstract final class LogExporter {
       {String filePrefix = 'dsplayer_log'}) async {
     try {
       final content = buildContent();
-      final dir = Directory('/storage/emulated/0/dsplayer/logs');
+      final dir = Directory('/storage/emulated/0/cmplayer/logs');
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final f = File('${dir.path}/${_fileName(filePrefix)}');
       await f.writeAsString(content, flush: true);

@@ -164,7 +164,7 @@ class _FileDrawerState extends State<FileDrawer> {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
           child: Text(
-            '工作目录 /sdcard/dsplayer/workspace\n点文件打开并自动收起抽屉',
+            '工作目录 /sdcard/cmplayer/workspace\n点文件打开并自动收起抽屉',
             style: TextStyle(fontSize: 10.5, color: cs.outline, height: 1.6),
           ),
         ),

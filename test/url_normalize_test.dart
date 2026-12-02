@@ -67,22 +67,22 @@ void main() {
       test('./ 相对 → file:// 绝对', () {
         expect(
             normalizeRelativeUrl('./py/xx.py',
-                ['file:///storage/emulated/0/dsplayer/cfg/config.json']),
-            'file:///storage/emulated/0/dsplayer/cfg/py/xx.py');
+                ['file:///storage/emulated/0/cmplayer/cfg/config.json']),
+            'file:///storage/emulated/0/cmplayer/cfg/py/xx.py');
       });
 
       test('../ 回退目录层（dr2 的规则文件）', () {
         expect(
             normalizeRelativeUrl('../json/yy.json',
-                ['file:///storage/emulated/0/dsplayer/cfg/js/drpy2.min.js']),
-            'file:///storage/emulated/0/dsplayer/cfg/json/yy.json');
+                ['file:///storage/emulated/0/cmplayer/cfg/js/drpy2.min.js']),
+            'file:///storage/emulated/0/cmplayer/cfg/json/yy.json');
       });
 
       test('裸相对解析到基座目录', () {
         expect(
             normalizeRelativeUrl('rule.json',
-                ['file:///storage/emulated/0/dsplayer/cfg/config.json']),
-            'file:///storage/emulated/0/dsplayer/cfg/rule.json');
+                ['file:///storage/emulated/0/cmplayer/cfg/config.json']),
+            'file:///storage/emulated/0/cmplayer/cfg/rule.json');
       });
 
       test('绝对 http 源不被 file 基座误伤（t4/t0/t1 常态）', () {
@@ -94,9 +94,9 @@ void main() {
 
       test('已是绝对 file:// 的 api 透传', () {
         expect(
-            normalizeRelativeUrl('file:///storage/emulated/0/dsplayer/py/a.py',
+            normalizeRelativeUrl('file:///storage/emulated/0/cmplayer/py/a.py',
                 ['https://cfg.com/cfg.json']),
-            'file:///storage/emulated/0/dsplayer/py/a.py');
+            'file:///storage/emulated/0/cmplayer/py/a.py');
       });
     });
   });

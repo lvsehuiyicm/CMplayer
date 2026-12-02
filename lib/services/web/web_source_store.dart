@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Web 源存储（docs/web/WEB-SOURCE-DESIGN.md §3.2，范式=Drpy3SourceStore）。
 ///
-/// 本地源目录：`/sdcard/dsplayer/spider/html/`（桌面 = appSupport 同构）。
+/// 本地源目录：`/sdcard/cmplayer/spider/html/`（桌面 = appSupport 同构）。
 /// 两种形态各注册一源：
 /// - 单文件源 `<名>.html`：api = 文件绝对路径
 /// - 目录包源 `<名>/index.html`：api = **目录绝对路径**（WebPane 加载时补
@@ -26,10 +26,10 @@ class WebSourceStore {
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，PC-paths 口径）
   static Future<String> localDirPath() async {
     if (Platform.isAndroid) {
-      return '/storage/emulated/0/dsplayer/spider/html';
+      return '/storage/emulated/0/cmplayer/spider/html';
     }
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/dsplayer/spider/html';
+    return '${support.path}/sdcard/cmplayer/spider/html';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());

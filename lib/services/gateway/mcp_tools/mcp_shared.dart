@@ -288,7 +288,7 @@ Future<Object?> runWithJobSoft({
 /// 生产恒此路径；测试主机无该路径，单测临时指向临时目录后还原。
 /// **调用方必须经 [resolveSpiderPath] 解析**，禁止自行拼路径。
 abstract final class McpSourcePaths {
-  static String root = '/storage/emulated/0/dsplayer/spider';
+  static String root = '/storage/emulated/0/cmplayer/spider';
 
   /// 相对路径 → spider 树内绝对路径；逐段校验防穿越（`..`、点段、
   /// 反斜杠、隐藏文件一律拒绝）。

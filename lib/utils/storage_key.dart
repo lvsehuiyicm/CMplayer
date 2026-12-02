@@ -28,7 +28,7 @@ abstract final class SettingBoxKey {
   static const String proEngineKey = 'proEngineKey';
   /// 引擎密钥对应租约的到期时间
   static const String proEngineKeyExp = 'proEngineKeyExp';
-  /// 匿名使用统计开关
+  /// 匿名使用统计开关（功能已于 2026-12-03 拿掉，键保留作兼容）
   static const String trafficStatEnabled = 'trafficStatEnabled';
 
   // 主题/外观
@@ -402,8 +402,7 @@ abstract final class SettingBoxKey {
   /// 各处日志弹层共用（2026-10-19）
   static const String logSheetAutoScroll = 'logSheetAutoScroll';
 
-  /// 童锁（默认开）：冷启动需点亮七段 LED 拼出随机数字，验证通过才进软件；
-  /// 关闭同样需先通过验证（docs/ui/CHILD-LOCK-DESIGN.md）
+  /// 童锁（功能已于 2026-12-03 拿掉，键保留作兼容）
   static const String childLockEnabled = 'childLockEnabled';
 
   // ===== 音乐播放器（docs/music/MUSIC-PLAYER-DESIGN.md）=====
@@ -428,7 +427,7 @@ abstract final class SettingBoxKey {
   /// targetSdk 28 的一次性系统弹窗点拒后永不重弹，每次安装只主动弹一次
   static const String musicNotifAsked = 'musicNotifAsked';
   /// 本地音乐目录（我的音乐升级 §6.1）：下载目录 = 扫描目录（同键双义）。
-  /// '' = 未设置 → 运行时按平台取默认（Android /storage/emulated/0/dsplayer/music、
+  /// '' = 未设置 → 运行时按平台取默认（Android /storage/emulated/0/cmplayer/music、
   /// 桌面 appSupport/music），默认值不落盘——改默认即全量生效
   static const String musicLocalDir = 'musicLocalDir';
   /// 音乐雷达预设位置开关位表（升级篇 §9.3，预设目录路径 → bool 的

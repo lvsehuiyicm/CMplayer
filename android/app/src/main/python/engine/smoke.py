@@ -89,7 +89,7 @@ def _fsprobe(sources_dir: str) -> bool:
     _probe_one(results, "sdcard_write", "BLOCKED|OS:13",
                lambda: open(sd, "w").close())
     _probe_one(results, "sdcard_remove", "BLOCKED|OS:13|OS:2",
-               lambda: os.remove("/sdcard/dsplayer/spider/hipy/ds_fsprobe_nonexist.py"))
+               lambda: os.remove("/sdcard/cmplayer/spider/hipy/ds_fsprobe_nonexist.py"))
     _probe_one(results, "sdcard_chmod", None,
                lambda: os.chmod("/sdcard/Download", 0o755))
     _probe_one(results, "sdcard_system", "BLOCKED",

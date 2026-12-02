@@ -59,7 +59,7 @@ class T4Site {
   /// 站点来源协议（docs/plugin/PY-PLUGIN-DESIGN.md §6.3）：
   /// 't4'=drpyS JS 源（HTTP 直连，默认）；'py-online'=在线 py 源（接口 type=3
   /// 条目，api 存原始脚本 URL，本体下载缓存后由插件执行）；'py-local'=sdcard
-  /// 本地 py 源（api 为空，直接读 /sdcard/dsplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
+  /// 本地 py 源（api 为空，直接读 /sdcard/cmplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
   /// 'qjs-online'=在线 JS 爬虫源（type=3 api 含 .js，QuickJS 插件执行，
   /// docs/plugin/QJS-PLUGIN-DESIGN.md §6.1）；'qjs-local'=sdcard 本地 JS 源；
   /// 'cms0'=CMS XML 资源站 / 'cms1'=CMS JSON 资源站（接口 type=0/1 条目，

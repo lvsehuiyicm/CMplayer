@@ -156,7 +156,7 @@ void main() {
         expect(env['slotDir'], '',
             reason: '桌面网关未 start 时 PyProxySlot.dir 默认空串（能力未协商）');
       } else if (Platform.isAndroid) {
-        expect(env['slotDir'], '/storage/emulated/0/dsplayer/cache/py_slot');
+        expect(env['slotDir'], '/storage/emulated/0/cmplayer/cache/py_slot');
       }
     });
 
@@ -169,14 +169,14 @@ void main() {
       if (!Platform.isWindows) return; // 分叉断言仅在 Windows 开发机有效
       await initTestEnv(); // 注入 appSupportDirPath（late final）
       expect(PySourceStore.localDirPath,
-          endsWith('/sdcard/dsplayer/spider/hipy'));
+          endsWith('/sdcard/cmplayer/spider/hipy'));
       expect(PySourceStore.localDirPath, startsWith(appSupportDirPath));
     });
 
     test('Android 保持 sdcard 公共区原路径', () {
       if (!Platform.isAndroid) return;
       expect(PySourceStore.localDirPath,
-          '/storage/emulated/0/dsplayer/spider/hipy');
+          '/storage/emulated/0/cmplayer/spider/hipy');
     });
   });
 

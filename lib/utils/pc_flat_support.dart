@@ -8,17 +8,17 @@ import 'package:path_provider_windows/path_provider_windows.dart';
 ///
 /// path_provider(windows) 缺省把 appSupport 落在
 /// `%APPDATA%/(CompanyName)/(ProductName)`（= `%APPDATA%\com.dsplayer\ds_player`），
-/// 公司目录里只套一个产品目录、且模拟树再叠一层 `dsplayer`
-/// （`...\ds_player\dsplayer`），两层难看。改型目标布局：
+/// 公司目录里只套一个产品目录、且模拟树再叠一层 `cmplayer`
+/// （`...\ds_player\cmplayer`），两层难看。改型目标布局：
 ///
 /// ```text
 /// %APPDATA%\com.dsplayer\          ← appSupport 直接扁平（shim 剥产品段）
 ///     plugins\ hive\ logs\ ...     ← 原 ds_player 内容上提一层
 ///     sdcard\                      ← 桌面 sdcard 模拟根（↔ /storage/emulated/0）
-///         dsplayer\                ← 模拟树（↔ /sdcard/dsplayer；spider/server/catLib）
+///         cmplayer\                ← 模拟树（↔ /sdcard/cmplayer；spider/server/catLib）
 /// ```
 ///
-/// 由此「sdcard 根 + dsplayer/…」的全部既有拼法（源仓/网关根/__sdcard__
+/// 由此「sdcard 根 + cmplayer/…」的全部既有拼法（源仓/网关根/__sdcard__
 /// 占位符展开）零改动获得与移动端逐段对应的映射。Android 零变化
 /// （shim 不安装、迁移不执行）。
 ///
@@ -53,7 +53,7 @@ class _FlatSupportShim extends PathProviderWindows {
 }
 
 /// 旧布局一次性迁移（幂等，逐项 rename、失败留旧下次重试）：
-/// - 旧根 `<新根>\ds_player\`；子项 `dsplayer\` → `<新根>\sdcard\dsplayer\`
+/// - 旧根 `<新根>\ds_player\`；子项 `cmplayer\` → `<新根>\sdcard\cmplayer\`
 /// - 其余子项上提一层；目标已存在跳过留旧
 /// 必须在一切路径消费者（GStorage/FileErrorSink/插件扫描）之前执行。
 /// [newRootPath] 传迁移后的 appSupport（main 的 appSupportDirPath）
@@ -66,11 +66,11 @@ Future<void> migratePcFlatDataRoot(String newRootPath) async {
   for (final e in oldRoot.listSync(followLinks: false)) {
     final name = p.basename(e.path);
     try {
-      if (name == 'dsplayer' && e is Directory) {
-        // 模拟树 → sdcard/dsplayer。合并语义（勿预建目标后 rename——
+      if (name == 'cmplayer' && e is Directory) {
+        // 模拟树 → sdcard/cmplayer。合并语义（勿预建目标后 rename——
         // Windows 对已存在目录 rename 必败，首轮迁移即栽在此）：只建父，
         // 目标存在时逐子项并入（同名跳过），不存在时整树直改
-        final dst = Directory(p.join(newRootPath, 'sdcard', 'dsplayer'));
+        final dst = Directory(p.join(newRootPath, 'sdcard', 'cmplayer'));
         if (dst.existsSync()) {
           _mergeTreeInto(e, dst);
           if (e.listSync(followLinks: false).isEmpty) e.deleteSync();

@@ -415,7 +415,7 @@ class SiteController extends GetxController {
       // scanRoot 先取并兜失效回落（path_provider 不可用的测试环境不再
       // 打 sync failed 噪音日志；不存在目录 → prune 跳过）
       final scanRoot = await QjsSourceStore.localDir().catchError(
-        (_) => Directory('dsplayer_local_unavailable'),
+        (_) => Directory('cmplayer_local_unavailable'),
       );
       // 导入文件夹被删/移走时扫描跳过并记一条（不阻塞同步）
       for (final folder in Pref.importedSourceFolders) {
@@ -478,7 +478,7 @@ class SiteController extends GetxController {
   Future<void> syncDr2LocalSources() async {
     try {
       final scanRoot = await Dr2SourceStore.localDir().catchError(
-        (_) => Directory('dsplayer_local_unavailable'),
+        (_) => Directory('cmplayer_local_unavailable'),
       );
       final scanned = await Dr2SourceStore.scanLocalSites();
       pruneMissingLocalSites(
@@ -530,7 +530,7 @@ class SiteController extends GetxController {
   Future<void> syncDrpy3LocalSources() async {
     try {
       final scanRoot = await Drpy3SourceStore.localDir().catchError(
-        (_) => Directory('dsplayer_local_unavailable'),
+        (_) => Directory('cmplayer_local_unavailable'),
       );
       final scanned = await Drpy3SourceStore.scanLocalSites();
       pruneMissingLocalSites(
@@ -591,7 +591,7 @@ class SiteController extends GetxController {
       // → listSync errno 13 的扫描失败
       await WebSourceStore.ensureLocalDir();
       final scanRoot = await WebSourceStore.localDir().catchError(
-        (_) => Directory('dsplayer_local_unavailable'),
+        (_) => Directory('cmplayer_local_unavailable'),
       );
       final scanned = await WebSourceStore.scanLocalSites();
       pruneMissingLocalSites(
@@ -641,7 +641,7 @@ class SiteController extends GetxController {
   /// sdcard 上被删文件对应条目自动清理（2026-09-19 todo4#3，授权通过才判定，
   /// 无权限时文件系统不可读不动条目）。
   /// PC 已随 python-win worker 放开（PC-PY-EXEC-DESIGN §5.5-2）：本地目录
-  /// 走 `<appSupport>/sdcard/dsplayer/spider/hipy` 桌面模拟根，.so 形态由
+  /// 走 `<appSupport>/sdcard/cmplayer/spider/hipy` 桌面模拟根，.so 形态由
   /// scanLocalSources 平台跳过（架构不兼容永不可执行）。
   /// 进行中的 py 同步（并发合并：页面刷新/启动扫描/调试钩子同时触发只跑一次）
   Future<void>? _pySyncInflight;

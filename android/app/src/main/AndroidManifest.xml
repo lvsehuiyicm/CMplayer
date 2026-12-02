@@ -40,7 +40,7 @@
          普通权限仅声明；M-SEARCH 响应是单播，MulticastLock 加固在 P1 -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <!-- 保存封面到相册（saver_gallery）+ py 本地源目录读写
-         （/sdcard/dsplayer/spider/py，docs/plugin/PY-PLUGIN-DESIGN.md §6.2）：
+         （/sdcard/cmplayer/spider/py，docs/plugin/PY-PLUGIN-DESIGN.md §6.2）：
          targetSdk 28 的 legacy 视图下运行时授权即全盘读写。勿加 maxSdkVersion——
          Android 13+ 设备上 maxSdk<设备API 会被视为「未声明」，pm grant/运行时
          授权全部失效（真机实锤）；targetSdk≥33 的 app 系统自动忽略此权限，
@@ -197,7 +197,7 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
             <!-- zhulong://sub?lang=xx&name=xx&url=xx 订阅导入深链：
-                 校验 → 确认 → 下载 → 落盘 sdcard/dsplayer 对应 lang 目录
+                 校验 → 确认 → 下载 → 落盘 sdcard/cmplayer 对应 lang 目录
                  （json/jx 专属，其余 spider/<lang>）；完成即终结回来源。
                  烛龙版用 zhulong://sub（原 dsplayer://sub 已改名）。 -->
             <intent-filter>

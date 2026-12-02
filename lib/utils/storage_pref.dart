@@ -1138,6 +1138,8 @@ abstract final class Pref {
 
   /// 后台播放前台服务：锁屏/切后台保活（听歌场景），默认关
   /// 匿名使用统计开关（2026-10-20 用户拍板：默认开启）。
+  /// （2026-12-03 用户决定拿掉匿名统计：上报已在 `TrafficStat.enabled`
+  /// 侧恒关；本 getter 保留作兼容，读到的旧值不再生效。）
   ///
   /// **读写口径（2026-10-20 二次拍板）**：该开关只对**已授权**用户展示与
   /// 生效；未授权用户的数据页不显示它，且统计恒开（不可关闭）。
@@ -1155,8 +1157,8 @@ abstract final class Pref {
   static bool get backgroundPlay =>
       _setting.get(SettingBoxKey.backgroundPlay, defaultValue: false);
 
-  /// 童锁（docs/ui/CHILD-LOCK-DESIGN.md）：**默认开**——新装/清数据首启即遇锁，
-  /// 第一次解开进软件后可自行关闭（关锁需先过验证）
+  /// 童锁：功能已于 2026-12-03 拿掉（启动锁页、开关、验证页全删）。
+  /// 本 getter/setter 保留作兼容（facade 只加不删），读到的旧值不再生效。
   static bool get childLockEnabled =>
       _setting.get(SettingBoxKey.childLockEnabled, defaultValue: true);
 
@@ -1593,7 +1595,7 @@ abstract final class Pref {
   static set homeBrowserUrl(String v) =>
       _setting.put(SettingBoxKey.homeBrowserUrl, v);
 
-  // ===== 恢复出厂设置（关于页入口）=====
+  // ===== 恢复出厂设置（自动化 factoryreset 通道）=====
   //
   // 语义（2026-10-20 用户拍板）：「所有 UI 相关的都重置回默认出厂状态，
   // 但用户自己配置的东西尽量不删」。

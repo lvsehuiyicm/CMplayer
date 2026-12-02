@@ -8,7 +8,6 @@ import 'package:ds_player/pages/category/category_controller.dart';
 import 'package:ds_player/pages/category/category_page.dart';
 import 'package:ds_player/pages/shared/route_backdrop.dart';
 import 'package:ds_player/pages/settings/custom_tabs_page.dart';
-import 'package:ds_player/pages/child_lock/child_lock_page.dart';
 import 'package:ds_player/pages/web/web_fullscreen_page.dart';
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/action/action_page.dart';
@@ -24,7 +23,6 @@ import 'package:ds_player/pages/folder/folder_page.dart';
 import 'package:ds_player/pages/history/history_page.dart';
 import 'package:ds_player/pages/plugins/py_sources_page.dart';
 import 'package:ds_player/pages/profile/disclaimer_page.dart';
-import 'package:ds_player/pages/profile/privacy_page.dart';
 import 'package:ds_player/pages/profile/changelog_page.dart';
 import 'package:ds_player/pages/push/push_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
@@ -55,7 +53,6 @@ abstract final class Routes {
   static const String shellT4 = '/lab/shell-t4';
   /// 免责声明阅读页（docs/ui/DISCLAIMER-DESIGN.md）
   static const String disclaimer = '/disclaimer';
-  static const String privacy = '/privacy';
   /// 更新日志阅读页（docs/ui/CHANGELOG-VIEWER-DESIGN.md）
   static const String changelog = '/changelog';
   static const String action = '/action';
@@ -77,9 +74,6 @@ abstract final class Routes {
   static const String siteTrash = '/site-trash';
   /// 【临时】粘贴探针页，排查完删除
 
-  /// 童锁启动验证页（冷启动 initialRoute 落点，docs/ui/CHILD-LOCK-DESIGN.md）
-  static const String childLock = '/child-lock';
-
   /// Web 源全屏路由页（docs/web/WEB-SOURCE-DESIGN.md §六，
   /// arguments = T4Site）
   static const String webFs = '/web-fs';
@@ -93,9 +87,6 @@ abstract final class Routes {
         name: webFs,
         page: () => RouteBackdrop(
             child: WebFullscreenPage(site: Get.arguments as T4Site))),
-    GetPage(
-        name: childLock,
-        page: () => const RouteBackdrop(child: ChildLockPage())),
     // 控制器生命周期归路由：pop 时自动 onClose（修原先 State 内 Get.put 的实例滞留）
     GetPage(
       name: detail, middlewares: [MediaRouteGuard()],
@@ -139,9 +130,6 @@ abstract final class Routes {
     GetPage(
         name: disclaimer,
         page: () => const RouteBackdrop(child: DisclaimerPage())),
-    GetPage(
-        name: privacy,
-        page: () => const RouteBackdrop(child: PrivacyPage())),
     GetPage(
         name: changelog,
         page: () => const RouteBackdrop(child: ChangelogPage())),

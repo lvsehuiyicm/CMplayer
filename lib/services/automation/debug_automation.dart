@@ -26,7 +26,6 @@ import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_top_bar.dart';
-import 'package:ds_player/pages/child_lock/child_lock_controller.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -72,7 +71,8 @@ import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
-import 'package:ds_player/pages/settings/tabs/about_tab.dart' show applyFactoryReset;
+import 'package:ds_player/pages/settings/factory_reset.dart'
+    show applyFactoryReset;
 import 'package:ds_player/services/sandbox/sandbox_service.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
@@ -871,7 +871,6 @@ abstract final class DebugAutomation {
           'sandbox': Routes.sandbox,
           'shell-t4': Routes.shellT4,
           'folder': Routes.folder,
-          'child-lock': Routes.childLock,
           'push': Routes.push,
         };
         final route = table[arg0];
@@ -958,13 +957,6 @@ abstract final class DebugAutomation {
         _toast('qjsipc=${Pref.qjsIpcEnabled ? 'on' : 'off'}'
             '（arg on/off 切换）');
       }
-    },
-    'childlock': (arg) async {
-      // 童锁开关（自动化免手动拼图）：arg on/off，空=关闭。
-      // 仅影响 Pref，不绕过启动验证本身
-      final v = (arg ?? 'off').trim() != 'off';
-      Pref.childLockEnabled = v;
-      _toast('童锁 ${v ? '已开启' : '已关闭'}');
     },
     'qjs': (arg) async {
       // :qjs 引擎进程隔离验证（docs/plugin/QJS-PROCESS-ISOLATION-DESIGN.md §六）。
@@ -1244,8 +1236,8 @@ abstract final class DebugAutomation {
       _toast('首页源已切换为 $a');
     },
     'factoryreset': (arg) async {
-      // 恢复出厂（自动化/售后通道，2026-10-20）：与关于页确认框**同一实现**
-      //（AboutTab.applyFactoryReset），语义 = UI 全重置 + 用户配置保留。
+      // 恢复出厂（自动化/售后通道，2026-10-20）：语义 = UI 全重置 +
+      // 用户配置保留（实现见 factory_reset.dart）。
       // 破坏性操作：必须显式 arg=yes 才执行，裸调用只回报范围说明。
       final a = (arg ?? '').trim();
       if (a != 'yes') {
@@ -1338,16 +1330,6 @@ abstract final class DebugAutomation {
           _toast('压测灌入开始：5000 条');
         default:
           _toast('log 需要 arg=on|off|export|dump|stress');
-      }
-    },
-    'lock': (arg) async {
-      // 童锁旁路（自动化验收用，与 DS_SELFTEST 旁路同语义）：arg=off 关锁
-      // 即进 shell；arg=on 恢复开锁
-      final lockOff = arg == 'off';
-      GStorage.setting.put(SettingBoxKey.childLockEnabled, !lockOff);
-      _toast(lockOff ? '童锁已旁路（重启后生效于冷启动）' : '童锁已恢复');
-      if (lockOff && Get.currentRoute == Routes.childLock) {
-        Get.offNamed(Routes.shell);
       }
     },
     'back': (arg) async {
@@ -1656,8 +1638,8 @@ abstract final class DebugAutomation {
       _toast('资产自检已输出到 logcat');
     },
     'dump': (arg) async {
-      // 整段 try：dump 依赖多个常驻 controller（童锁 initialRoute 等场景
-      // 可能有个别未注册），任一抛异常会让整条 dump 静默无输出
+      // 整段 try：dump 依赖多个常驻 controller（个别场景可能有个别未注册），
+      // 任一抛异常会让整条 dump 静默无输出
       // （2026-09-25 tv34 实锤：dump 广播无任何回显而 tap 正常）
       try {
         _dumpDetail();
@@ -1747,12 +1729,6 @@ abstract final class DebugAutomation {
         // 按键后 dump 一次即可读出焦点挂在哪类控件下
         final pfCtxAlive = FocusManager.instance.primaryFocus?.context;
         debugPrint('[DSDEBUG] focusAlive: ctxMounted=${pfCtxAlive?.mounted}');
-        // 童锁状态（导航图按键排障：亮段/目标实时可见）
-        if (Get.isRegistered<ChildLockController>()) {
-          final cl = Get.find<ChildLockController>();
-          debugPrint('[DSDEBUG] childlock: target=${cl.target} '
-              'lit=${cl.lit.toList()..sort()}');
-        }
         try {
           final pfCtx = FocusManager.instance.primaryFocus?.context;
           if (pfCtx != null) {

@@ -200,7 +200,7 @@ class _DsFocusableState extends State<DsFocusable> {
     // 外部持有的节点同样原子化（见 _ownNode 注释）
     widget.focusNode?.descendantsAreFocusable = widget.descendantsFocusable;
     // autofocus 用首帧后强制抢焦而非 Focus(autofocus: true)：后者是
-    // 「竞争请求」，会输给路由/页面的默认焦点落点（童锁/详情选集首格
+    // 「竞争请求」，会输给路由/页面的默认焦点落点（详情选集首格
     // tv34 双实锤）；mount 一次仅触发一次，不干扰后续焦点流转
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -243,7 +243,7 @@ class ServiceLaunchPlan {
     return ServiceLaunchPlan(
       exec: exec,
       // params 先按空白切 token 再逐 token 前缀替换——占位符可在任意参数位
-      //（§5.1 示例 `--max-old-space-size=… __sdcard__dsplayer/.../index.js`），
+      //（§5.1 示例 `--max-old-space-size=… __sdcard__cmplayer/.../index.js`），
       // 仍是 startsWith 前缀语义，不做通用模板渲染
       args: [for (final t in splitArgs(c.params)) expandPlaceholders(t, r)],
       workDir: workDirRaw.isEmpty ? '' : workDirRaw,
@@ -357,7 +357,7 @@ String dedupeNumberedName(String name, Set<String> existing) {
 /// 一键创建演示服务（docs/plugin/SERVICE-DEMO-DESIGN.md §二）：
 /// 探针服务配置的纯构造 + sdcard 目录约定。IO（资产落盘）在调用侧。
 abstract final class ServiceDemo {
-  /// 服务脚本目录约定：`sdcard/dsplayer/server/<运行时>/<用途>/`
+  /// 服务脚本目录约定：`sdcard/cmplayer/server/<运行时>/<用途>/`
   static const nodeDir = 'server/node/demo';
   static const phpDir = 'server/php/demo';
   static const nodeAsset = 'assets/services_demo/node_probe.js';
@@ -391,11 +391,11 @@ abstract final class ServiceDemo {
           ? '__plugin:${nodePlugin}__/bin/$nodeBinRel'
           : '__plugin:${phpPlugin}__/bin/$phpRel',
       params: isNode
-          ? '__sdcard__dsplayer/$dir/index.js --port $port'
+          ? '__sdcard__cmplayer/$dir/index.js --port $port'
           // php -S 把端口内嵌在 -S addr:port 单 token，portField 不适用
           //（探活端口由 healthPort 手填，改端口需同步两处）
-          : '-S 0.0.0.0:$port -t __sdcard__dsplayer/$dir',
-      workDir: '__sdcard__dsplayer/$dir',
+          : '-S 0.0.0.0:$port -t __sdcard__cmplayer/$dir',
+      workDir: '__sdcard__cmplayer/$dir',
       // php 环境变量名统一 PHP_PATH（drpy-node 的 phpEnv.js 只认它；
       // 批次 #11：原 PHP_BIN 与之脱节致 drpys 侧 checkPhpAvailable
       // 拿不到）。php7 单文件静态链接，LD_LIBRARY_PATH 不再必需、
@@ -484,7 +484,7 @@ abstract final class ServiceDemo {
         id: 'svc-preset-py-live',
         name: 'PyLive-demo',
         executable: '__plugin:python-win__/bin/python.exe',
-        params: '__sdcard__dsplayer/server/python/ysp-live-v9.4.py $port',
+        params: '__sdcard__cmplayer/server/python/ysp-live-v9.4.py $port',
         env: const {},
         pidFile: '__filesDir__/services/py-live.pid',
         autoStart: false,
@@ -492,7 +492,7 @@ abstract final class ServiceDemo {
         healthType: 'tcp',
         healthPort: port,
         desc: '央视电视代理（Windows 独立进程）：需自备 ysp-live 脚本至 '
-            'dsplayer/server/python/；启动后 http://127.0.0.1:$port/all.m3u '
+            'cmplayer/server/python/；启动后 http://127.0.0.1:$port/all.m3u '
             '可直接挂进电视源',
       );
     }
@@ -501,7 +501,7 @@ abstract final class ServiceDemo {
       name: 'PyLive-demo',
       executable: '__plugin:python__/bin/ld-musl-aarch64.so.1',
       params: '__plugin:python__/bin/python3.12 '
-          '__sdcard__dsplayer/server/python/ysp-live-v9.4.py $port',
+          '__sdcard__cmplayer/server/python/ysp-live-v9.4.py $port',
       env: const {},
       pidFile: '__filesDir__/services/py-live.pid',
       autoStart: false,
@@ -509,7 +509,7 @@ abstract final class ServiceDemo {
       healthType: 'tcp',
       healthPort: port,
       desc: '央视电视代理（musl 3.12 独立进程，8768 与沙盒版 8767 错峰）：'
-          '需自备 ysp-live 脚本至 dsplayer/server/python/；启动后 '
+          '需自备 ysp-live 脚本至 cmplayer/server/python/；启动后 '
           'http://127.0.0.1:$port/all.m3u 可直接挂进电视源，逐频道秒播 '
           '（DNS shim 需 python 插件 ≥1.0.3）',
     );

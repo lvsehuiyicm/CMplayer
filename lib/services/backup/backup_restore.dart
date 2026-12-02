@@ -337,7 +337,7 @@ abstract final class BackupRestore {
   /// **解压整体在 isolate 执行**（2026-10-16 性能修订：万级条目逐条
   /// writeAsBytesSync + 逐条解压在主 isolate 会整段冻结 UI）；主 isolate
   /// 只做对账 + 可执行位补位（平台通道不可跨 isolate）。
-  /// root='server'（服务本体，A2）落 sdcard/dsplayer/server（运行时口径），
+  /// root='server'（服务本体，A2）落 sdcard/cmplayer/server（运行时口径），
   /// 其余落 appSupport base——两根不同父，目标前缀按 root 分派。
   static Future<List<PluginRestoreResult>> _restoreFiles(
       RestorePreview preview, RestorePolicy policy) async {

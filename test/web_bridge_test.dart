@@ -81,7 +81,7 @@ void main() {
     test('.mpd 后缀命中（data: 落盘改写后恒此形态）', () {
       expect(
         isDashPlayUrl(
-          'http://127.0.0.1:9978/file/storage/emulated/0/dsplayer/.cache/web/1.mpd',
+          'http://127.0.0.1:9978/file/storage/emulated/0/cmplayer/.cache/web/1.mpd',
         ),
         isTrue,
       );

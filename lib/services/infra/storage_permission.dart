@@ -9,7 +9,7 @@ import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 /// 系统页跳转），通道重构前调用侧一律走本层与 py 插件解耦。
 abstract final class StoragePermission {
   /// 已授予「所有文件访问」（11+）/ WRITE（legacy）返回 true。
-  /// 11+ 判据是**实写测试**（sdcard/dsplayer 建删探测文件）+ 开关/SAF
+  /// 11+ 判据是**实写测试**（sdcard/cmplayer 建删探测文件）+ 开关/SAF
   /// 机制位——厂商 ROM 存在「开关已开但 FUSE 实际拒绝」的幽灵态
   /// （荣耀 Android 16 实锤：appops allow 但 run-as Permission denied），
   /// 只看开关会误判，能写才是真有权限。
@@ -35,6 +35,6 @@ abstract final class StoragePermission {
     final phys = await PathPicker.pickDirectory();
     if (phys == null) return '未完成文件夹授权'; // 取消或解析失败（后者封装已 toast）
     if (await has()) return null;
-    return '文件夹授权后仍无法写入，请选择 dsplayer 文件夹重试';
+    return '文件夹授权后仍无法写入，请选择 cmplayer 文件夹重试';
   }
 }

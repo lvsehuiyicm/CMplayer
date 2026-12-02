@@ -162,7 +162,7 @@ void main() {
     test('转换 + 逐段编码 + 与 serveFile 路径还原契约往返', () {
       LocalGatewayPort.value = 9978;
       addTearDown(() => LocalGatewayPort.value = null);
-      const src = 'file:///storage/emulated/0/dsplayer/cfg/py/规则 a.py';
+      const src = 'file:///storage/emulated/0/cmplayer/cfg/py/规则 a.py';
       final proxied = LocalGatewayPort.gatewayUrlOf(src);
       expect(proxied,
           startsWith('http://127.0.0.1:9978/file/'));
@@ -170,7 +170,7 @@ void main() {
       // + skip(1) join）必须回到原始路径——中文/空格天然往返
       final restored =
           '/${Uri.parse(proxied).pathSegments.skip(1).join('/')}';
-      expect(restored, '/storage/emulated/0/dsplayer/cfg/py/规则 a.py');
+      expect(restored, '/storage/emulated/0/cmplayer/cfg/py/规则 a.py');
     });
 
     test('非 file:// 透传（http/JSON 串/空串零干扰）', () {

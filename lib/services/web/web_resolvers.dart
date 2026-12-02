@@ -117,7 +117,7 @@ class WebDataCache {
   static int _totalBytes = 0;
   static String? _resolvedDir;
 
-  /// 缓存目录。Android 优先设计路径（sdcard dsplayer 数据根，真机 FUSE
+  /// 缓存目录。Android 优先设计路径（sdcard cmplayer 数据根，真机 FUSE
   /// 可写）；模拟器 FUSE 对 root 预建目录拒写（雷电/tv34 errno 13 实锤）
   /// → 回落 app 私有外部目录（`/storage/emulated/0/Android/data/<pkg>/…`，
   /// 仍在 fileProxyRoot 放行根内，网关 /file 分发等价）。决策缓存一次。
@@ -125,7 +125,7 @@ class WebDataCache {
     final resolved = _resolvedDir;
     if (resolved != null) return resolved;
     if (Platform.isAndroid) {
-      const primary = '/storage/emulated/0/dsplayer/.cache/web';
+      const primary = '/storage/emulated/0/cmplayer/.cache/web';
       final d = Directory(primary);
       try {
         if (!d.existsSync()) d.createSync(recursive: true);
@@ -146,7 +146,7 @@ class WebDataCache {
       }
     }
     final support = await getApplicationSupportDirectory();
-    final desktop = Directory('${support.path}/sdcard/dsplayer/.cache/web');
+    final desktop = Directory('${support.path}/sdcard/cmplayer/.cache/web');
     try {
       if (!desktop.existsSync()) await desktop.create(recursive: true);
       _adoptExisting(desktop);

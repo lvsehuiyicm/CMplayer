@@ -95,7 +95,6 @@ final Map<String, (String, Object? Function())> settingsSchema = {
   'qjsEngineConcurrency': ('QJS 引擎并发', () => Pref.qjsEngineConcurrency),
   'pyEngineConcurrency': ('Py 引擎并发', () => Pref.pyEngineConcurrency),
   // 系统/其它
-  'childLockEnabled': ('童锁', () => Pref.childLockEnabled),
   'mcpControlEnabled': ('MCP 控制类工具开关', () => Pref.mcpControlEnabled),
   'showShelfTab': ('书架常驻 tab', () => Pref.showShelfTab),
   'showSearchTab': ('搜索 tab', () => Pref.showSearchTab),
@@ -177,7 +176,6 @@ final Map<String, void Function(String)> _settingsWriters = {
   'diskCacheMaxMb': (v) => _intInRange(v, 0, 4096, (i) =>
       GStorage.setting.put(SettingBoxKey.diskCacheMaxMb, i)),
   'siteCheckKeyword': (v) => Pref.siteCheckKeyword = v,
-  'childLockEnabled': (v) => Pref.childLockEnabled = _bool(v),
   'mcpControlEnabled': (v) => Pref.mcpControlEnabled = _bool(v),
   'autoPlayEnable': (v) => GStorage.setting.put(SettingBoxKey.autoPlayEnable, _bool(v)),
   'autoNextEpisode': (v) =>

@@ -49,11 +49,11 @@ void main() {
   });
 
   /// server 根（mock path_provider 后 resolveRoots 模拟根与 PC 生产同构）：
-  /// `<support>/sdcard/dsplayer/server`
-  String serverRoot() => '${temp.path}/sdcard/dsplayer/server';
+  /// `<support>/sdcard/cmplayer/server`
+  String serverRoot() => '${temp.path}/sdcard/cmplayer/server';
 
   /// 造 plugins/server 目录结构：正常文件 + 排除项 + node_modules
-  ///（A2：服务本体扫描根 = sdcard/dsplayer/server，测试环境经
+  ///（A2：服务本体扫描根 = sdcard/cmplayer/server，测试环境经
   /// serverRootPath 走 resolveRoots 模拟根；旧 services 根只有 pid/log
   /// 不再入包）
   Future<void> seedFiles() async {

@@ -439,7 +439,7 @@ class _BackupCenterPageState extends State<BackupCenterPage> {
         border: Border.all(color: AppColors.text3.withValues(alpha: 0.2)),
       ),
       child: Text(
-        '快照落盘 ${isSdcard ? 'sdcard/dsplayer/backup/' : _rootPath}'
+        '快照落盘 ${isSdcard ? 'sdcard/cmplayer/backup/' : _rootPath}'
         '（文件管理器可直接拷走迁移）· zip 包含站点凭据 / API Key 等'
         '敏感信息，请妥善保管${isSdcard ? '' : '；当前为应用私有目录回落位（未获存储权限）'}',
         style: const TextStyle(fontSize: 11),

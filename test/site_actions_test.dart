@@ -64,7 +64,7 @@ void main() {
 
     test('web 源（本地 html 路径 api）', () {
       final m = tvboxSiteMap(site(
-          sourceType: 'web', api: '/sdcard/dsplayer/spider/html/bilibili.html'));
+          sourceType: 'web', api: '/sdcard/cmplayer/spider/html/bilibili.html'));
       expect(m['type'], 3);
       expect(m['api'], contains('spider/html'));
     });

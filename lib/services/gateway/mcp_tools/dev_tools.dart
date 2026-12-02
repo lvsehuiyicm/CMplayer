@@ -26,7 +26,7 @@ final List<McpToolDef> devTools = [
   McpToolDef(
     name: 'read_source',
     title: '读本地源文件',
-    desc: '读本地源目录（/storage/emulated/0/dsplayer/spider/ 下 dr3/dr2/js/'
+    desc: '读本地源目录（/storage/emulated/0/cmplayer/spider/ 下 dr3/dr2/js/'
         'hipy/html 各引擎源）。不带 path=递归列出全部源文件（相对路径+'
         '字节数）；带 path=读该文件全文',
     inputSchema: mcpSchema(const {
