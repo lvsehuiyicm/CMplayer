@@ -1,14 +1,14 @@
 name: Publish release
 
 # Creates a GitHub Release for a verified build, without needing a Codespace.
-# Downloads the zhulong-apks artifact of the given build run, publishes all
-# 7 APKs (main app + 6 plugins) as release assets, then re-downloads every
-# published asset and checks its sha256. Only trigger this AFTER the build
-# run passes (static gate 0 issues + fingerprint check).
+# Downloads the zhulong-apks artifact of the given build run, publishes the
+# single arm64 APK as the release asset, then re-downloads it and checks its
+# sha256. Only trigger this AFTER the build run passes (static gate 0 issues
+# + fingerprint check).
 #
 # Inputs (workflow_dispatch):
 #   run_id  - the build run id (e.g. 46665283338)
-#   version - versionName, e.g. 1.0.2
+#   version - versionName, e.g. 1.1.0
 #   notes   - release body; use \n for newlines (interpreted with printf %b).
 #
 # NOTE: the old release.yml in this repo builds the upstream DsPlayer-*
@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       version:
-        description: 'Version, e.g. 1.0.2'
+        description: 'Version, e.g. 1.1.0'
         required: true
         type: string
       notes:
@@ -63,13 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in \
-            "zhulong-${VERSION}-arm64.apk" \
-            "zhulong-python-plugin-${VERSION}.apk" \
-            "zhulong-mpv-plugin-${VERSION}.apk" \
-            "zhulong-ffmpeg-plugin-${VERSION}.apk" \
-            "zhulong-ijk-plugin-${VERSION}.apk" \
-            "zhulong-agent-plugin-${VERSION}.apk" \
-            "zhulong-qjs-plugin-${VERSION}.apk"; do
+            "zhulong-${VERSION}-arm64.apk"; do
             f=$(find /tmp/apk -name "$name" | head -n 1)
             if [ -z "$f" ]; then
               echo "::error::missing expected APK in artifact: $name"
@@ -109,13 +103,7 @@ jobs:
             --target "$HEAD_SHA" \
             --title "${VERSION}" \
             --notes-file /tmp/release/body.md \
-            /tmp/release/zhulong-${VERSION}-arm64.apk \
-            /tmp/release/zhulong-python-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-mpv-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-ffmpeg-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-ijk-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-agent-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-qjs-plugin-${VERSION}.apk
+            /tmp/release/zhulong-${VERSION}-arm64.apk
           echo "release v${VERSION} created"
 
       - name: Verify release + re-download published assets
@@ -131,4 +119,4 @@ jobs:
           gh release download "v${VERSION}" -D /tmp/recheck --repo lvsehuiyicm/OpenDsPlayer
           ls -la /tmp/recheck/
           cd /tmp/recheck && sha256sum -c /tmp/release/sha256.txt
-          echo "PUBLISH VERIFIED: all 7 published assets sha256 match the built APKs"
+          echo "PUBLISH VERIFIED: the published asset sha256 matches the built APK"
