@@ -11,12 +11,13 @@ name: Build APKs
 # Pinned toolchain (do not upgrade): Flutter 3.47.2, JDK 24, AGP 9.1.0,
 # Gradle 9.3.1. Main app targetSdk is 28 (intentional, plugin exec/dlopen).
 #
-# NOTE (Stage 5d risk): Chaquopy needs a `python3.12` binary on the runner
+# NOTE (Stage 5d): Chaquopy needs a `python3.12` binary on the runner
 # (android/app/build.gradle.kts buildPython falls back to "python3.12" when
-# CHAQUOPY_PYTHON is unset). The old setup-python step was deleted with the
-# plugin build; ubuntu-latest currently ships /usr/bin/python3.12, so the
-# build should still find it. If the build fails on "python3.12 not found",
-# re-add a setup-python 3.12 step before the main build step.
+# CHAQUOPY_PYTHON is unset). Build #32 proved ubuntu-latest does NOT ship
+# python3.12 on PATH (installReleasePythonRequirements failed: "Couldn't
+# find 'python3.12'"), so the setup-python step below is REQUIRED — do not
+# delete it. It installs 3.12 and puts it on PATH; the build step also
+# exports CHAQUOPY_PYTHON explicitly (same pattern as the old py plugin build).
 
 on:
   workflow_dispatch:
@@ -117,8 +118,17 @@ jobs:
       - name: Static gate (0 issues)
         run: flutter analyze --no-pub
 
+      - name: Set up Python 3.12 (Chaquopy needs python3.12 on the runner)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Build main app APK (arm64, release)
-        run: flutter build apk --release --target-platform android-arm64 --no-pub
+        run: |
+          # CHAQUOPY_PYTHON must be exported in this same step: the main
+          # app's build.gradle.kts reads it at configuration time.
+          export CHAQUOPY_PYTHON=$(which python3.12)
+          flutter build apk --release --target-platform android-arm64 --no-pub
 
       - name: Fingerprint check (1 APK must carry the same cert)
         run: |
