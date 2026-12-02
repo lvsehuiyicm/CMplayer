@@ -128,6 +128,74 @@ class SiteController extends GetxController {
   /// 当前处于「不使用接口」模式
   bool get isNoProfileMode => activeProfileId.value == noneProfileId;
 
+  /// 选中的导入文件夹（绝对路径；'' = 未选）。与 activeProfileId 严格单选：
+  /// 选文件夹时 profile 切到 [noneProfileId]，选 profile/「不使用接口」时
+  /// 清空；落 site box（'activeFolder'，与 'activeProfileId' 同款裸键），
+  /// 启动恢复，文件夹不在导入列表里时回落 ''（删/移走）。
+  /// Stage 7：切换列表「本地文件夹」一段 + 标题行文件夹名共用。
+  final activeFolder = ''.obs;
+
+  /// 当前是否只看一个文件夹的源
+  bool get isFolderMode => activeFolder.value.isNotEmpty;
+
+  /// 全部手动/本地源注册表（key → 站点，与当前选中项无关）：
+  /// _rebuildSites 的裁剪只影响内存视图 [sites]，注册表永远完整——
+  /// 切换列表的文件夹个数、文件夹单选的重建都从这里取，否则切到文件夹后
+  /// 再切回就丢源（快照 'sites' 只存当前视图）。启动时从持久化快照播种，
+  /// 之后由 addSite/updateSite/removeSite 维护。
+  final _manualSites = <String, T4Site>{};
+
+  /// 导入文件夹显示名 = 路径最后一段（末尾斜杠先去掉；取不到时原样返回）。
+  static String folderDisplayName(String folder) {
+    final t = folder.endsWith('/') && folder.length > 1
+        ? folder.substring(0, folder.length - 1)
+        : folder;
+    final i = t.lastIndexOf('/');
+    return i >= 0 && i < t.length - 1 ? t.substring(i + 1) : t;
+  }
+
+  /// 本地源的真实文件路径（只认内存索引/站点 api，不做 IO 探测——
+  /// _rebuildSites 高频调用，探测会掉帧）：
+  /// py-local 走 PySourceStore 已解析路径（启动同步后即有）；
+  /// 其余 -local 源（qjs/drpy3/web）的 api 本身就是文件绝对路径；
+  /// 其它源返回 null（无文件夹归属）。
+  static String? _localSourcePath(T4Site s) {
+    if (s.key.startsWith(PySourceStore.localKeyPrefix)) {
+      return PySourceStore.resolvedPathOf(s.key);
+    }
+    if (s.sourceType.endsWith('-local') &&
+        s.api.isNotEmpty &&
+        s.api.startsWith('/')) {
+      return s.api;
+    }
+    return null;
+  }
+
+  /// 本地源归属的导入文件夹（最长前缀匹配——允许嵌套导入；未命中返回 null）。
+  /// 只认 [Pref.importedSourceFolders] 里的路径，内置本地目录的源不归任何
+  /// 文件夹（「不使用接口」时才出现）。
+  static String? folderOfSite(T4Site s) {
+    final path = _localSourcePath(s);
+    if (path == null) return null;
+    String? best;
+    for (final f in Pref.importedSourceFolders) {
+      final prefix = f.endsWith('/') ? f : '$f/';
+      if (path.startsWith(prefix) &&
+          (best == null || f.length > best.length)) {
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  /// 该源是否属于指定导入文件夹
+  static bool siteInFolder(T4Site s, String folder) =>
+      folderOfSite(s) == folder;
+
+  /// 该文件夹的源个数（注册表口径，与当前选中项无关——切换列表计数用）。
+  int folderSiteCount(String folder) =>
+      _manualSites.values.where((s) => siteInFolder(s, folder)).length;
+
   /// 源级启用/禁用（SOURCE-CHECK-DESIGN §3.2，D7）：独立键集存 site box，
   /// **不进 T4Site**——接口源被 refreshProfile 整体覆盖、合成视图
   /// _rebuildSites 重建频繁，字段化必丢；键集按 key 存天然跨刷新稳定。
@@ -799,6 +867,12 @@ class SiteController extends GetxController {
     }
     activeProfileId.value =
         GStorage.site.get('activeProfileId')?.toString() ?? '';
+    // 选中的导入文件夹：不在导入列表里（删/移走）回落 ''（= 未选）。
+    final savedFolder = GStorage.site.get(SiteBoxKey.activeFolder)?.toString() ?? '';
+    activeFolder.value =
+        savedFolder.isNotEmpty && Pref.importedSourceFolders.contains(savedFolder)
+            ? savedFolder
+            : '';
 
     // 旧 configUrls 非空 → 迁移为 profiles（异步，不阻塞 UI）
     final urls = GStorage.site.get('configUrls');
@@ -810,6 +884,11 @@ class SiteController extends GetxController {
     }
 
     _cleanupOrphanOnlineSites();
+    // 手动源注册表播种（启动首帧 _rebuildSites 的裁剪依据；只认手动/本地源，
+    // 与 _rebuildSites 旧播种同口径）。
+    for (final s in _loadPersistedSites()) {
+      if (isManualOrLocalSite(s)) _manualSites[s.key] = s;
+    }
     _rebuildSites();
   }
 
@@ -841,6 +920,7 @@ class SiteController extends GetxController {
       profiles.map((p) => p.toMap()).toList(),
     );
     GStorage.site.put('activeProfileId', activeProfileId.value);
+    GStorage.site.put(SiteBoxKey.activeFolder, activeFolder.value);
     _backupSiteConfig();
   }
 
@@ -858,29 +938,36 @@ class SiteController extends GetxController {
       s.key.startsWith('local_web_') ||
       s.sourceType.endsWith('-local');
 
-  /// sites = active profile 站点 + 手动源（fromProfile 为空）
+  /// sites = 当前选中项的源（Stage 7 严格单选，三选一）：
+  /// 文件夹 → 仅该文件夹的源；profile → 仅该 profile 的站点；
+  /// 「不使用接口」→ 全部手动/本地源。手动源不再混进接口里。
+  /// 手动源取注册表 [_manualSites]（与选中项无关、永远完整），
+  /// 不再从内存视图/快照播种（视图在文件夹模式下是裁剪过的）。
   void _rebuildSites() {
     final merged = <T4Site>[];
-    final active = activeProfile;
-    if (active != null) {
-      // 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能
-      // api 为 .js（drpy2/catvod，非 py 脚本）——过滤防止误走 py 链路；
-      // qjs-online 对称校验 api 必须含 .js
-      merged.addAll(
-        _loadProfileSites(active.id).where(
-          (s) =>
-              (s.sourceType != 'py-online' || s.api.contains('.py')) &&
-              (s.sourceType != 'qjs-online' || s.api.contains('.js')),
-        ),
-      );
-    }
-    // 手动/本地源：运行中沿用内存（改动即时生效）；启动首帧内存为空，
-    // 从持久化快照播种（否则手动源重启即丢）。只认 isManualOrLocalSite，
-    // 快照里的接口配置源不再播种（见 isManualOrLocalSite 注释）
-    final manualSource = sites.isNotEmpty ? sites : _loadPersistedSites();
-    for (final s in manualSource) {
-      if (isManualOrLocalSite(s) && !merged.any((m) => m.key == s.key)) {
-        merged.add(s);
+    if (isFolderMode) {
+      // 仅该文件夹的源（注册表口径；路径未解析出的 py 源暂不归属，
+      // 启动同步完成后 addSite 补入——见 addSite）。
+      for (final s in _manualSites.values) {
+        if (siteInFolder(s, activeFolder.value)) merged.add(s);
+      }
+    } else {
+      final active = activeProfile;
+      if (active != null) {
+        // 仅该 profile 的站点（Stage 7 严格单选：手动源不混入接口；
+        // 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能
+        // api 为 .js（drpy2/catvod，非 py 脚本）——过滤防止误走 py 链路；
+        // qjs-online 对称校验 api 必须含 .js
+        merged.addAll(
+          _loadProfileSites(active.id).where(
+            (s) =>
+                (s.sourceType != 'py-online' || s.api.contains('.py')) &&
+                (s.sourceType != 'qjs-online' || s.api.contains('.js')),
+          ),
+        );
+      } else {
+        // 「不使用接口」：全部手动/本地源
+        merged.addAll(_manualSites.values);
       }
     }
     sites.value = merged;
@@ -911,9 +998,19 @@ class SiteController extends GetxController {
     // 批量扫描窗口内只攒不写（PERF B2 余项 N→1）：首装几十个本地源时
     // addSite 逐条触发的落盘合并为窗口关闭后一次
     if (_persistSuspended > 0) return;
+    // 快照 = 全部手动/本地源（注册表）+ 视图里的接口源（Stage 7）：
+    // 与当前选中项无关——文件夹单选只裁剪内存视图，快照永远完整，
+    // 启动播种与备份才不丢源（文件夹模式下视图只有该文件夹的源）。
+    final byKey = <String, T4Site>{};
+    for (final s in _manualSites.values) {
+      byKey[s.key] = s;
+    }
+    for (final s in sites) {
+      byKey[s.key] = s;
+    }
     // 脏检查短路（PERF B1-4）：无变更（启动 _rebuildSites 大多数情况）直接
     // 跳过三份快照全链（site box 写 + setting 快照 + JSON 备份 ≈0.2-1MB/次）
-    final next = sites.map((s) => s.toDbMap()).toList();
+    final next = byKey.values.map((s) => s.toDbMap()).toList();
     if (const DeepCollectionEquality().equals(
       next,
       GStorage.site.get('sites'),
@@ -1095,10 +1192,26 @@ class SiteController extends GetxController {
   /// 启用 profile（radio 单选）：重建合成 sites；current 失效则取第一个。
   /// [noneProfileId] 表示「不使用接口」：全部 enabled 置 false，sites 只剩
   /// 手动/本地源（activeProfile getter 对哨兵自然返回 null，无需特判）。
+  /// Stage 7：选 profile 即清文件夹选中（严格单选三选一）。
   Future<void> activateProfile(String id) async {
     activeProfileId.value = id;
+    activeFolder.value = '';
     for (var i = 0; i < profiles.length; i++) {
       profiles[i] = profiles[i].copyWith(enabled: profiles[i].id == id);
+    }
+    _persistProfiles();
+    _rebuildSites();
+    profiles.refresh();
+  }
+
+  /// 选中导入文件夹（单选）：profile 切到「不使用接口」语义，重建后 sites
+  /// 只剩该文件夹的源；current 失效则取第一个。首页经 HomeSiteFeed ever
+  /// 自动 reload（与 activateProfile 同一条链，不补 reload）。
+  Future<void> activateFolder(String folder) async {
+    activeFolder.value = folder;
+    activeProfileId.value = noneProfileId;
+    for (var i = 0; i < profiles.length; i++) {
+      profiles[i] = profiles[i].copyWith(enabled: false);
     }
     _persistProfiles();
     _rebuildSites();
@@ -1118,6 +1231,9 @@ class SiteController extends GetxController {
   Future<String?> addAndActivateProfile(String url, {String? name}) async {
     if (url.isEmpty) return '地址为空';
     final prevActive = activeProfileId.value;
+    // 回退要连文件夹选中一起还（Stage 7：文件夹模式下 prevActive 是哨兵，
+    // 只还 profile 会把用户踢回「不使用接口」丢了文件夹）。
+    final prevFolder = activeFolder.value;
     final existing = profiles.firstWhereOrNull((p) => p.url == url);
     final profile = existing ?? _createProfile(url);
     if (existing == null) {
@@ -1134,7 +1250,11 @@ class SiteController extends GetxController {
       timeout: const Duration(seconds: 10),
     );
     if (!ok || profileSiteCount(profile.id) == 0) {
-      await activateProfile(prevActive);
+      if (prevFolder.isNotEmpty) {
+        await activateFolder(prevFolder);
+      } else {
+        await activateProfile(prevActive);
+      }
       return ok ? '接口未发现可用源，已回退' : '拉取失败（超时或网络错误），已回退';
     }
     return null;
@@ -1533,12 +1653,20 @@ class SiteController extends GetxController {
   }
 
   void addSite(T4Site site) {
+    // 注册表永远收录手动源（与选中项无关）；视图按单选过滤——文件夹模式下
+    // 只有该文件夹的源进视图（同步/恢复/手动添加同口径，见 _rebuildSites）。
+    if (isManualOrLocalSite(site)) _manualSites[site.key] = site;
+    if (isFolderMode && !siteInFolder(site, activeFolder.value)) {
+      _persistSites();
+      return;
+    }
     sites.removeWhere((s) => s.key == site.key);
     sites.add(site);
     _persistSites();
   }
 
   void removeSite(String key) {
+    _manualSites.remove(key);
     sites.removeWhere((s) => s.key == key);
     if (current.value?.key == key) {
       setCurrent(sites.firstOrNull);
@@ -1596,6 +1724,7 @@ class SiteController extends GetxController {
   }
 
   void updateSite(T4Site site) {
+    if (_manualSites.containsKey(site.key)) _manualSites[site.key] = site;
     final idx = sites.indexWhere((s) => s.key == site.key);
     if (idx >= 0) {
       sites[idx] = site;

@@ -547,6 +547,11 @@ abstract final class SiteBoxKey {
   /// 电视收藏频道（本地置顶组「我的收藏」）
   static const String liveFavs = 'liveFavs';
 
+  /// 当前选中的导入文件夹（绝对路径；'' = 未选）。Stage 7 单选模型：
+  /// 与 activeProfileId 三选一（profile / 文件夹 / 不使用接口），
+  /// 落 site box，启动恢复（SiteController._loadFromDb 校验回落）。
+  static const String activeFolder = 'activeFolder';
+
   /// 站点自定义嗅探正则规则（`Map<siteKey, List<RegExp>>`）
   static const String sniffRules = 'sniffRules';
 

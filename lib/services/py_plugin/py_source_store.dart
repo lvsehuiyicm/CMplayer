@@ -105,6 +105,10 @@ abstract final class PySourceStore {
   static bool? isLocalSourcePresent(String key) =>
       _pathsResolved ? _resolvedPaths.containsKey(key) : null;
 
+  /// 已解析的真实路径（仅内存索引；未扫描过返回 null，不做 IO 探测——
+  /// _rebuildSites 高频调用，探测会掉帧。Stage 7 文件夹归属判定用）。
+  static String? resolvedPathOf(String key) => _resolvedPaths[key];
+
   /// 源形态（py/pyc/so）：优先用扫描解析到的路径后缀（纯内存），
   /// 未扫描过按明文返回——管理页 build 期禁止再走目录探测。
   static String localSourceKindOf(String key) {

@@ -28,6 +28,7 @@ import 'package:ds_player/pages/web/web_pane.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/app_colors.dart';
@@ -241,23 +242,26 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  /// 接口行标题（Stage 6：原「分类」标题位）：当前接口名 + 「切换」钮。
-  /// 点切换弹出接口列表，选后整体切换（activateProfile → _rebuildSites →
-  /// HomeSiteFeed ever → 首页自动 reload，链路与设置页 _activate 同款，
-  /// 此处不补 reload）。
+  /// 接口行标题（Stage 6：原「分类」标题位）：当前选中项名 + 「切换」钮。
+  /// Stage 7：选中项三选一——文件夹名 / 接口名 / 「不使用接口」。
+  /// 点切换弹出切换列表，选后整体切换（activateProfile/activateFolder →
+  /// _rebuildSites → HomeSiteFeed ever → 首页自动 reload，链路与设置页
+  /// _activate 同款，此处不补 reload）。
   /// Obx 自含（外层不包 Obx，与 _homeSiteEntry 同款，2026-09-20 零依赖
-  /// 回归同理）；同步段无条件读 activeProfileId + 快照 profiles（Obx
-  /// 依赖注册定式——activeProfile getter 的谓词在空列表时不执行，单用它
-  /// 有零依赖红屏风险）。接口名限宽（屏宽 35%）：Row 的 Spacer 不兜底，
-  /// 过长名省略号。
+  /// 回归同理）；同步段无条件读 activeProfileId + activeFolder + 快照
+  /// profiles（Obx 依赖注册定式——activeProfile getter 的谓词在空列表时
+  /// 不执行，单用它有零依赖红屏风险）。名限宽（屏宽 35%）：Row 的 Spacer
+  /// 不兜底，过长名省略号。
   Widget _interfaceTitle(BuildContext context) {
     return Obx(() {
       final cs = Theme.of(context).colorScheme;
       final site = SiteController.to;
       final activeId = site.activeProfileId.value;
+      final folder = site.activeFolder.value;
       final all = site.profiles.toList();
-      final name =
-          all.firstWhereOrNull((p) => p.id == activeId)?.name ?? '不使用接口';
+      final name = folder.isNotEmpty
+          ? SiteController.folderDisplayName(folder)
+          : all.firstWhereOrNull((p) => p.id == activeId)?.name ?? '不使用接口';
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -615,11 +619,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 接口切换底部面板（Stage 6）：全部 profile + 顶部固定「不使用接口」；
-  /// 点一个调 activateProfile（设置页 _activate 同款文案），首页经
-  /// HomeSiteFeed ever 自动 reload。容器对齐点播布局面板
-  /// showVodLayoutPicker（showAppSheetBox + glassSheet + sheetScrollBody，
-  /// 内容定高、超了内滚）；行样式对齐设置页 _profileTile（名字 + 个数 +
-  /// 选中勾）。
+  /// Stage 7 加「本地文件夹」一段（导入文件夹名 + 源个数，点一个只看该
+  /// 文件夹的源）。点一个调 activateProfile/activateFolder（设置页
+  /// _activate 同款文案），首页经 HomeSiteFeed ever 自动 reload。容器对齐
+  /// 点播布局面板 showVodLayoutPicker（showAppSheetBox + glassSheet +
+  /// sheetScrollBody，内容定高、超了内滚）；行样式对齐设置页 _profileTile
+  ///（名字 + 个数 + 选中勾）。
   Future<void> _showProfileSheet() async {
     final site = SiteController.to;
     final cs = Theme.of(context).colorScheme;
@@ -630,6 +635,14 @@ class _HomePageState extends State<HomePage> {
         .toList();
     final activeId = site.activeProfileId.value;
     final isNone = site.isNoProfileMode;
+    // 导入文件夹（Stage 7）：名字 = 路径最后一段，个数按注册表归属口径。
+    final folders = Pref.importedSourceFolders;
+    final folderRows =
+        folders.map((f) => (f, site.folderSiteCount(f))).toList();
+    final activeFolder = site.activeFolder.value;
+    // 「不使用接口」当且仅当 profile 是哨兵且未选文件夹（文件夹模式下
+    // activeProfileId 同样是哨兵，不能只看 isNone）。
+    final isNoneSelected = isNone && activeFolder.isEmpty;
     Widget? check(bool selected) =>
         selected ? Icon(Icons.check, size: 18, color: cs.primary) : null;
     Color iconColor(bool selected) =>
@@ -660,7 +673,7 @@ class _HomePageState extends State<HomePage> {
                   leading: Icon(
                     Icons.power_off_outlined,
                     size: 22,
-                    color: iconColor(isNone),
+                    color: iconColor(isNoneSelected),
                   ),
                   title:
                       const Text('不使用接口', style: TextStyle(fontSize: 14)),
@@ -668,7 +681,7 @@ class _HomePageState extends State<HomePage> {
                     '停用全部接口，仅保留手动添加与本地扫描的源',
                     style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                   ),
-                  trailing: check(isNone),
+                  trailing: check(isNoneSelected),
                   onTap: () =>
                       Navigator.pop(context, SiteController.noneProfileId),
                 ),
@@ -689,7 +702,43 @@ class _HomePageState extends State<HomePage> {
                     trailing: check(p.id == activeId),
                     onTap: () => Navigator.pop(context, p.id),
                   ),
-                if (rows.isEmpty)
+                // ▎本地文件夹（Stage 7）：导入的文件夹名 + 源个数；点一个只看
+                // 该文件夹的源。无文件夹时整段不出现。
+                if (folderRows.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      '本地文件夹',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text2,
+                      ),
+                    ),
+                  ),
+                  for (final (folder, count) in folderRows)
+                    ListTile(
+                      leading: Icon(
+                        Icons.folder_outlined,
+                        size: 22,
+                        color: iconColor(folder == activeFolder),
+                      ),
+                      title: Text(
+                        SiteController.folderDisplayName(folder),
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        count > 0 ? '$count 个源' : '暂无源',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: check(folder == activeFolder),
+                      onTap: () => Navigator.pop(context, folder),
+                    ),
+                ],
+                if (rows.isEmpty && folderRows.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Center(
@@ -708,9 +757,18 @@ class _HomePageState extends State<HomePage> {
     );
     if (picked == null || !mounted) return;
     if (picked == SiteController.noneProfileId) {
-      if (isNone) return;
+      if (isNoneSelected) return;
       await site.activateProfile(SiteController.noneProfileId);
       SmartDialog.showToast('已停用接口，源列表只剩手动/本地源');
+      return;
+    }
+    if (picked.startsWith('/')) {
+      // 导入文件夹绝对路径（profile id 永不以 / 开头，见 SourceProfile）。
+      if (picked == activeFolder) return;
+      await site.activateFolder(picked);
+      SmartDialog.showToast(
+        '已切换到文件夹「${SiteController.folderDisplayName(picked)}」，只看该文件夹的源',
+      );
       return;
     }
     if (picked == activeId) return;
