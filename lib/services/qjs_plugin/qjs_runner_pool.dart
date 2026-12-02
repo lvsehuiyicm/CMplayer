@@ -429,12 +429,9 @@ class QjsRunnerPool {
   QjsWorkerConfig? _evalCfg;
 
   /// 求值一次：返回 `{result, log}` / `{error, stack?, log}`；
-  /// 插件停用或未安装抛 [QjsException]。引擎由 worker 每次 eval 现场
+  /// 引擎不可用抛 [QjsException]。引擎由 worker 每次 eval 现场
   /// 建/毁（全局作用域不跨 eval 残留），config 随消息透传。
   Future<Map?> evalScript(String code) async {
-    if (!_pluginEnabled) {
-      throw QjsException('QJS 插件已停用（插件中心可重新开启）');
-    }
     await _ensureEvalRunner();
     try {
       return await _evalRunner!
