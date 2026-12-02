@@ -15,6 +15,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/pages/settings/manual_source_dialog.dart'
     show showManualSourceDialog;
 import 'package:ds_player/services/infra/path_picker.dart';
+import 'package:ds_player/services/py_plugin/folder_import.dart';
 import 'package:ds_player/services/gateway/push_inbox.dart'
     show PendingSitePreset;
 import 'package:ds_player/services/site/site_service.dart';
@@ -989,6 +990,20 @@ class _SiteManageTabState extends State<SiteManageTab> {
                   color: _trashCount > 0 ? AppColors.danger : null,
                 ),
               ),
+            ),
+            // 导入文件夹（Stage 8：与 py 源管理页同款流程，见
+            // services/py_plugin/folder_import.dart；直接读原文件夹，
+            // .py/.js 一次全导；列表是 Obx 响应式的，导入后自动刷新）
+            TextButton.icon(
+              onPressed: () => FolderImport.importFolder(context),
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('导入文件夹'),
+            ),
+            // py 源文件入口（在线源缓存/本地源在 py 源管理页）
+            TextButton.icon(
+              onPressed: () => Get.toNamed(Routes.pySources),
+              icon: const Icon(Icons.code, size: 16),
+              label: const Text('py 源文件'),
             ),
           ],
         ),

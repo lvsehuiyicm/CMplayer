@@ -110,7 +110,9 @@ object PathPickerBridge {
     /**
      * SAF 文件选择（服务表单路径插入，docs/plugin/SERVICE-PATH-INSERT-DESIGN.md
      * §3.3；添加接口「从 sdcard 选本地配置」同通道）：ACTION_OPEN_DOCUMENT
-     * 拉系统选择器，EXTRA_INITIAL_URI 定位 sdcard/dsplayer。一次性选择，不做
+     * 拉系统选择器，EXTRA_INITIAL_URI 定位手机根目录（内部存储根，primary:，
+     * Stage 8：用户的配置文件都在自家目录里，默认打开 dsplayer 目录反而要
+     * 一级一级退回根目录再找——与 openTreePicker 同款）。一次性选择，不做
      * takePersistableUriPermission（不占授权槽位）；结果经
      * MainActivity.onActivityResult 回 [onDocResult]，物理路径由 Dart 侧解码
      * 或原生兜底链解析。
@@ -131,7 +133,7 @@ object PathPickerBridge {
                 putExtra(
                     android.provider.DocumentsContract.EXTRA_INITIAL_URI,
                     android.provider.DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:dsplayer")
+                        "com.android.externalstorage.documents", "primary:")
                 )
             }
         }

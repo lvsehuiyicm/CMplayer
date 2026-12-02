@@ -1,7 +1,5 @@
 import 'package:ds_player/utils/theme_utils.dart';
-import 'package:ds_player/common/constants.dart';
 import 'package:ds_player/main.dart' show MyApp;
-import 'package:ds_player/models/common/theme/theme_color_type.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
@@ -69,12 +67,11 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.fav': () => Get.toNamed(Routes.favorite),
       'profile.stat.history': () => Get.toNamed(Routes.history),
       'profile.stat.sources': _openSourceManage,
-      'profile.grid.history': () => Get.toNamed(Routes.history),
-      // py 源管理入口（Stage 5d 起回「我的」页菜单组，插件中心 py 卡片已删）
-      'profile.menu.py': () => Get.toNamed(Routes.pySources),
+      // 源管理入口（Stage 8：改道设置-源管理 tab，与「源」统计同款；
+      // py 源文件入口已搬进设置-源管理 tab 里）
+      'profile.menu.py': () => Get.toNamed(Routes.settings, arguments: 0),
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
-      'profile.menu.changelog': () => Get.toNamed(Routes.changelog),
       'profile.menu.settings': () => Get.toNamed(Routes.settings),
       // 主题快捷区块（docs/ui/PROFILE-THEME-DESIGN.md）
       'profile.theme.more': () => Get.toNamed(Routes.settings, arguments: 2),
@@ -94,9 +91,6 @@ class _ProfilePageState extends State<ProfilePage> {
     _swatchCtrl.dispose();
     super.dispose();
   }
-
-  /// 在线状态点的语义绿（原型 #7CFFB2，状态色不随主题）
-  static const Color _statusGreen = Color(0xFF7CFFB2);
 
   @override
   Widget build(BuildContext context) {
@@ -126,10 +120,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                      child: _buildQuickGrid(context),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                       child: _buildThemeCard(context),
                     ),
                     const Spacer(),
@@ -148,7 +138,8 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // ── Hero 品牌资料卡 ─────────────────────────────────────────────
+  // ── 统计卡（原 Hero 品牌资料卡：Stage 8 去掉顶部品牌行——图标/应用名/
+  // 版本徽章/当前源行——只剩收藏/历史/源三连；卡片外壳与玻璃/渐变不动）──
 
   Widget _buildHero(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -160,12 +151,6 @@ class _ProfilePageState extends State<ProfilePage> {
     final Color subColor = glass
         ? cs.onSurfaceVariant
         : Colors.white.withValues(alpha: .78);
-    final Color dividerColor = glass
-        ? cs.outlineVariant
-        : Colors.white.withValues(alpha: .22);
-    final Color avatarBorder = glass
-        ? cs.primary.withValues(alpha: .5)
-        : Colors.white.withValues(alpha: .5);
     final Color statSplash = glass
         ? cs.onSurface.withValues(alpha: .08)
         : Colors.white.withValues(alpha: .12);
@@ -176,85 +161,6 @@ class _ProfilePageState extends State<ProfilePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              // app 真实图标（mipmap ic_launcher 拷入 assets）
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: avatarBorder, width: 1.5),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(2.5),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/app_icon.png',
-                      width: 45,
-                      height: 45,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            Constants.appName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: .5,
-                              color: titleColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: glass
-                                ? cs.primary.withValues(alpha: .12)
-                                : Colors.white.withValues(alpha: .2),
-                            border: Border.all(
-                              color: glass
-                                  ? cs.outlineVariant
-                                  : Colors.white.withValues(alpha: .35),
-                            ),
-                          ),
-                          child: Text(
-                            Constants.appVersion,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: subColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    _buildSourceLine(subColor),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(height: 1, color: dividerColor),
           _buildStats(titleColor, subColor, statSplash),
         ],
       ),
@@ -339,45 +245,6 @@ class _ProfilePageState extends State<ProfilePage> {
         color: Colors.white.withValues(alpha: alpha),
       ),
     );
-  }
-
-  /// 当前源状态行（Obx 响应源切换）；无源时给引导文案
-  Widget _buildSourceLine(Color subColor) {
-    return Obx(() {
-      final site = SiteController.to.current.value;
-      return Row(
-        children: [
-          if (site != null)
-            Container(
-              width: 6,
-              height: 6,
-              margin: const EdgeInsets.only(right: 5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _statusGreen,
-                boxShadow: [
-                  BoxShadow(
-                    color: _statusGreen.withValues(alpha: .6),
-                    blurRadius: 6,
-                  ),
-                ],
-              ),
-            ),
-          Flexible(
-            child: Text(
-              site?.name ?? '未配置源 · 在源管理中添加',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: subColor,
-              ),
-            ),
-          ),
-        ],
-      );
-    });
   }
 
   // ── 主题快捷区块（docs/ui/PROFILE-THEME-DESIGN.md，2026-09-18）──────
@@ -899,72 +766,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String _fmtCount(int n) => n > 999 ? '999+' : '$n';
 
-  // ── 快捷宫格 ────────────────────────────────────────────────────
-
-  Widget _buildQuickGrid(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
-    Widget tile(IconData icon, String label, VoidCallback onTap) {
-      return Expanded(
-        // TV：快捷宫格卡（DsFocusBox 补焦点视觉）
-        child: DsFocusBox(
-          borderRadius: 14,
-          onActivate: onTap,
-          child: Material(
-            color:
-                AppBackground.glassSurface(cs.brightness) ??
-                cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        color: cs.primary.withValues(alpha: .12),
-                      ),
-                      child: Icon(icon, size: 21, color: cs.primary),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // 授权门（2026-10-20）：观看历史/离线下载属于影视功能，未授权时不渲染；
-    // 音乐库/手机推送保留（非影视入口）
-    final media = ProCatalog.mediaVisible;
-    return Row(
-      children: [
-        if (media) ...[
-          tile(Icons.history, '观看历史', () => Get.toNamed(Routes.history)),
-          const SizedBox(width: 10),
-        ],
-        // 手机推送（docs/ui/TV-KEYBOARD-PUSH-DESIGN.md §5.4）：二维码引导页
-        tile(Icons.send_outlined, '手机推送', () => Get.toNamed(Routes.push)),
-      ],
-    );
-  }
-
   // ── 底部锚定菜单组 ──────────────────────────────────────────────
 
   Widget _buildMenuGroup(BuildContext context) {
@@ -991,8 +792,8 @@ class _ProfilePageState extends State<ProfilePage> {
             context,
             icon: Icons.manage_search,
             title: '源管理',
-            subtitle: '导入与管理 Python / JS 爬虫源',
-            onTap: () => Get.toNamed(Routes.pySources),
+            subtitle: '接口与站点管理',
+            onTap: () => Get.toNamed(Routes.settings, arguments: 0),
           ),
           Container(height: 1, color: cs.outlineVariant),
           _menuRow(
@@ -1001,14 +802,6 @@ class _ProfilePageState extends State<ProfilePage> {
             title: '免责声明',
             subtitle: '使用前请阅读完整条款',
             onTap: () => Get.toNamed(Routes.disclaimer),
-          ),
-          Container(height: 1, color: cs.outlineVariant),
-          _menuRow(
-            context,
-            icon: Icons.article_outlined,
-            title: '更新日志',
-            subtitle: '查看版本演进与功能更新',
-            onTap: () => Get.toNamed(Routes.changelog),
           ),
           Container(height: 1, color: cs.outlineVariant),
           _menuRow(
