@@ -2387,13 +2387,12 @@ class DetailController extends GetxController {
     }
   }
 
-  /// 全屏「片头片尾」按钮：按当前播放位置决定（2026-12-03 用户定，不开对话框
-  /// ——没值时除外：两个值都没设就打开设置框让用户定时间）：
+  /// 全屏「片头片尾」按钮：按当前播放位置决定（2026-12-03 用户定，全屏
+  /// 点一下直接跳时间，不弹设置框）：
   /// 片头内（position < headSkip）→ seek 到 headSkip；
   /// 片尾内（position >= duration - tailSkip）→ 走跳片尾自动续播同一路径
   /// （_autoNextCounting 置位 + _record + _onEpisodeEnd 循环模式状态机）；
-  /// 两个值都没设 → 打开现成的跳过设置框（editSkipPrompt：存回本片设置，
-  /// 片头立即 seek，片尾到点自动跳；滑条已是点击定位），定完设置里跟着变；
+  /// 两个值都没设 → toast 提示去设置里定时间（不弹框）；
   /// 值已设但当前位置在中间 → toast 提示。
   /// 读的就是本片记忆 headSkip/tailSkip（片记忆 > 全局默认 > 0），
   /// 设置改了按钮自动跟着变，不另起存储。
@@ -2420,9 +2419,8 @@ class DetailController extends GetxController {
       return;
     }
     if (_headSkip <= 0 && _tailSkip <= 0) {
-      // 两个值都没设：打开现成的跳过设置框，在全屏里点滑条定时间；
-      // 存回同一份本片设置，设置里跟着变（滑条已是点击定位）
-      await editSkipPrompt();
+      // 两个值都没设：不弹设置框，提示去设置里定时间
+      SmartDialog.showToast('本片未设置跳过时间');
       return;
     }
     SmartDialog.showToast('当前不在片头/片尾范围内');
