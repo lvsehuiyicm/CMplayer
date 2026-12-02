@@ -31,6 +31,7 @@ import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -2058,65 +2059,5 @@ class _PluginsPageState extends State<PluginsPage>
     BinaryPluginManager.invalidateScan();
     SmartDialog.showToast('已卸载');
     await _query(refresh: true);
-  }
-
-  /// QJS 爬虫引擎卡片（统一模板）
-  /// 引擎源并发配置（2026-10-14 用户需求）：qjs 插件卡操作列。
-  /// 滑块 0-32（0 视为 1 串行），默认 8——确定落盘，作用于聚合搜索并发、
-  /// 源检测引擎桶并发（qjs 另含引擎池容量）
-  Future<void> _showEngineConcurrency(BuildContext context,
-      {required bool isPy}) async {
-    final title = isPy ? 'py 引擎源并发' : 'qjs 引擎源并发';
-    var v = isPy ? Pref.pyEngineConcurrencyRaw : Pref.qjsEngineConcurrencyRaw;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(title),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                v <= 0 ? '当前：串行（0 视为 1）' : '当前：$v 路',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              Slider(
-                value: v.clamp(0, 32).toDouble(),
-                max: 32,
-                divisions: 32,
-                label: v <= 0 ? '串行' : '$v',
-                onChanged: (nv) => setDlg(() => v = nv.round()),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '作用于：聚合搜索并发 + 源检测引擎桶并发'
-                '${isPy ? '' : ' + 引擎池常驻容量'}。'
-                '\n参考：默认 8（qjs 真机压测 8/16 路存活，32 触崩溃边界）',
-                style: TextStyle(
-                    fontSize: 11.5, color: Theme.of(ctx).colorScheme.outline),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('确定')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    if (isPy) {
-      Pref.pyEngineConcurrency = v;
-    } else {
-      Pref.qjsEngineConcurrency = v;
-    }
-    setState(() {});
-    SmartDialog.showToast(
-        '$title：${v <= 0 ? '串行' : '$v 路'}（下次搜索/检测生效）');
   }
 }
