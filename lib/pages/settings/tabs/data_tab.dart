@@ -123,9 +123,10 @@ class _DataTabState extends State<DataTab> {
             style: TextStyle(fontSize: 11),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         // 版本号（2026-12-03 用户决定：关于 tab 拿掉后，版本号放数据页最下方；
-        // 弱色字直接放壁纸上看不清，改成与数据安全说明同款白底卡 + 正常字色）
+        // 弱色字直接放壁纸上看不清，改成与数据安全说明同款白底卡 + 正常字色；
+        // 上下间距与其他卡一致都是 12：上边 12，下边不另加、靠 ListView 自身的 12 内边距）
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
@@ -140,7 +141,6 @@ class _DataTabState extends State<DataTab> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
       ],
     );
   }
