@@ -1,5 +1,6 @@
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/main.dart' show MyApp;
+import 'package:ds_player/models/common/theme/theme_color_type.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
