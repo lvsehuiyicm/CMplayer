@@ -672,12 +672,27 @@ abstract final class Pref {
 
   static set autoPlayNextVod(bool v) => _setting.put(SettingBoxKey.autoPlayNextVod, v);
 
+  /// 新默认弹幕接口（danmu_api，Netlify 部署；裸 host，匹配服务自动补 /danmaku）。
+  static const _defaultDanmakuApi = 'https://chipper-belekoy-1ca22a.netlify.app';
+
+  /// 旧默认（2026-12-03 前）：本地弹幕插件地址；插件中心已拿掉，本机没有
+  /// 这个服务——已存的旧值只认准这一条，当作没设过。
+  static const _legacyLocalDanmakuApi = 'http://127.0.0.1:9321/87654321';
+
+  /// 已存值归一：空或旧本机地址 → 新默认；用户自己填的其他地址原样保留。
+  static String _danmakuApiOrDefault(String? v) {
+    if (v == null || v.isEmpty || v == _legacyLocalDanmakuApi) {
+      return _defaultDanmakuApi;
+    }
+    return v;
+  }
+
   /// 弹幕接口 base（dandanplay v2 协议兼容）。
   ///
-  /// 默认指向**本地弹幕插件**（danmu-api，端口 9321，2026-09-21 用户需求）：
-  /// 官方 `api.dandanplay.net` 的 v2 端点需客户端签名，裸调不可达（等于没配）。
-  /// 本地插件自带 `87654321` 路径前缀（DanDanPlay 兼容口径），装上市场里的
-  /// 「弹幕 API 服务」即可零配置直接出弹幕。用户仍可在设置里改回官方或自建。
+  /// 默认指向**网上的 danmu_api**（Netlify 部署，上个烛龙 0.1.130 同款，
+  /// 2026-12-03 run18）：打开视频自动出弹幕，不用装任何东西。官方
+  /// `api.dandanplay.net` 的 v2 端点需客户端签名，裸调不可达（等于没配）。
+  /// 用户仍可在设置里改回官方或自建。
   static String get danmakuApiBase {
     final list = danmakuApiList;
     final act = _setting.get(SettingBoxKey.danmakuApiActive, defaultValue: '') as String;
@@ -687,8 +702,8 @@ abstract final class Pref {
       if (e['url'] == act) return e['url']!;
     }
     if (list.isNotEmpty) return list.first['url']!;
-    return _setting.get(
-        SettingBoxKey.danmakuApiBase, defaultValue: 'http://127.0.0.1:9321/87654321');
+    return _danmakuApiOrDefault(
+        _setting.get(SettingBoxKey.danmakuApiBase)?.toString());
   }
 
   static set danmakuApiBase(String v) {
@@ -723,19 +738,23 @@ abstract final class Pref {
       try {
         final v = jsonDecode(raw);
         if (v is List && v.isNotEmpty) {
-          return [
+          final list = [
             for (final e in v)
               if (e is Map && '${e['url']}'.isNotEmpty)
                 {'name': '${e['name'] ?? ''}', 'url': '${e['url']}'}
           ];
+          // 旧默认那条（本机地址）当作没设过，只滤这一条，用户其他条目不动；
+          // 滤完空了就落到默认播种
+          list.removeWhere((e) => e['url'] == _legacyLocalDanmakuApi);
+          if (list.isNotEmpty) return list;
         }
       } catch (_) {}
     }
     return [
       {
         'name': '默认弹幕接口',
-        'url': _setting.get(SettingBoxKey.danmakuApiBase,
-            defaultValue: 'http://127.0.0.1:9321/87654321')
+        'url': _danmakuApiOrDefault(
+            _setting.get(SettingBoxKey.danmakuApiBase)?.toString()),
       }
     ];
   }

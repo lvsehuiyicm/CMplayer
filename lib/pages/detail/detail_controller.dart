@@ -1546,9 +1546,15 @@ class DetailController extends GetxController {
     // · 本集属 jx 解析类（isJxEpisode）——解析失败（手选嗅探型未命中等）
     //   也保持按钮可见，用户可换解析器重试（2026-09-13 W1 实锤）
     // · 正在 jx 解析轮询中（结果未出，用户可中途换解析器）
+    // · 本集播放失败且解析池非空（2026-12-03 run18）：直链播不出来时也给
+    //   解析入口，用户可换解析器重试；没失败的非 jx 源照样不显示。
+    //   失败状态复用内核现成的 dataStatus（Rx，_onDataStatusChanged 同源），
+    //   不另起状态机；池子是滤掉本机入口后的 resolvePool()
     return playedViaParser.value ||
         isJxEpisode.value ||
-        (resolving.value && resolveStage.value == ResolveStage.jx);
+        (resolving.value && resolveStage.value == ResolveStage.jx) ||
+        (player?.dataStatus.value == DataStatus.error &&
+            ParseManager.to.resolvePool().isNotEmpty);
   }
 
   /// 控制栏手选解析器（D6）：记忆手选 → 仅用该解析器重解析当前集

@@ -746,7 +746,7 @@ class _PlayerTabState extends State<PlayerTab> {
               autofocus: url.isEmpty,
               decoration: const InputDecoration(
                 labelText: '接口地址（dandanplay 协议兼容 base）',
-                hintText: 'http://127.0.0.1:9321/87654321',
+                hintText: 'https://chipper-belekoy-1ca22a.netlify.app',
               ),
             ),
           ],

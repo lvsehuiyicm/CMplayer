@@ -421,12 +421,21 @@ class ParseManager extends GetxService {
 
   // ============ 解析池 ============
 
+  /// 本机解析入口不可用（2026-12-03 run18）：这个壳子没有本机解析服务，
+  /// 配置里带的 127.0.0.1/localhost 解析器（如 demo.json 的「测试解析」）
+  /// 在本机解析不到；只排除出可用池，不删配置数据。
+  static bool _isLocalParser(T4Parser p) {
+    final host = Uri.tryParse(p.url)?.host.toLowerCase();
+    return host == '127.0.0.1' || host == 'localhost';
+  }
+
   /// 拼接顺序：上次手选（enabled 且平台匹配）→ 用户本地 enabled → 源配置 enabled；
   /// platformFlag 非空时整体过滤 flags.contains（官源场景）
   List<T4Parser> resolvePool({String? platformFlag}) {
     final last = lastSelected;
     bool ok(T4Parser p) =>
         p.enabled &&
+        !_isLocalParser(p) &&
         (platformFlag == null || p.flags.contains(platformFlag));
     return [
       if (last != null && ok(last)) last,
@@ -437,10 +446,11 @@ class ParseManager extends GetxService {
 
   /// 停用中的解析器（用户列表 + 源配置，2026-09-12 防污染自愈）：
   /// 一键探活在弱网/DNS 分流设备上会把全部解析器误杀并永久落库，之后
-  /// jx 源全部无法播放——此池供解析兜底轮使用，命中即 [revive] 自动复活
+  /// jx 源全部无法播放——此池供解析兜底轮使用，命中即 [revive] 自动复活。
+  /// 本机解析入口同样滤掉（同 resolvePool，这个壳子没有本机解析服务）。
   List<T4Parser> disabledPool() => [
-        ...parsers.where((p) => !p.enabled),
-        ...profileParses.where((p) => !p.enabled),
+        ...parsers.where((p) => !p.enabled && !_isLocalParser(p)),
+        ...profileParses.where((p) => !p.enabled && !_isLocalParser(p)),
       ];
 
   /// 停用解析器复活（启用 + 落库；手动/探活停用一视同仁，toast 告知用户）
