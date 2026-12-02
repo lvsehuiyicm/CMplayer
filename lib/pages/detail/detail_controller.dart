@@ -2387,40 +2387,31 @@ class DetailController extends GetxController {
     }
   }
 
-  /// 全屏「片头片尾」按钮：按当前播放位置决定（2026-12-03 用户定，全屏
-  /// 点一下直接跳时间，不弹设置框）：
-  /// 片头内（position < headSkip）→ seek 到 headSkip；
-  /// 片尾内（position >= duration - tailSkip）→ 走跳片尾自动续播同一路径
-  /// （_autoNextCounting 置位 + _record + _onEpisodeEnd 循环模式状态机）；
-  /// 两个值都没设 → toast 提示去设置里定时间（不弹框）；
-  /// 值已设但当前位置在中间 → toast 提示。
-  /// 读的就是本片记忆 headSkip/tailSkip（片记忆 > 全局默认 > 0），
-  /// 设置改了按钮自动跟着变，不另起存储。
-  Future<void> skipIntroOutro() async {
+  /// 全屏「片头片尾」按钮：点一下把当前位置记成本片的跳过时间（2026-12-03 用户定，
+  /// 全屏不弹设置框；记完设置里跟着变，设置里改了全屏也跟着变——同一份本片记忆，
+  /// 不另起存储）：
+  /// 靠前（position <= 180 秒）→ 记片头：_headSkip = position；
+  /// 靠后（duration - position <= 180 秒）→ 记片尾：_tailSkip = duration - position；
+  /// 中间 → 不记，toast 提示。
+  /// 记完立即 _record() 写回本片历史，下一集开播自动按新值跳片头、
+  /// 到片尾前自动跳下一集。180 秒是上限：跳过设置对话框的滑条就是 0–180 秒，
+  /// 超过这个范围的值本来也设不进去。
+  void skipIntroOutro() {
     final position = player?.position.value ?? 0;
     final duration = player?.duration.value ?? 0;
-    // 片头内：跳过片头
-    if (_headSkip > 0 && position < _headSkip) {
-      await player?.seekTo(Duration(seconds: _headSkip));
-      SmartDialog.showToast('已跳过片头');
-      return;
-    }
-    // 片尾内：跳片尾自动续播同一路径（防重入标志与自动触发点一致）。
-    // duration > tailSkip 保证片尾区是视频内一段真区间——短片配大 tailSkip
-    // 时 duration - tailSkip 为负会全程误触发（自动触发点的 duration > 60
-    // 是同款防护）。
-    if (_tailSkip > 0 &&
-        duration > _tailSkip &&
-        position >= duration - _tailSkip &&
-        !_autoNextCounting) {
-      _autoNextCounting = true;
+    if (duration <= 0) return;
+    // 靠前：记片头（当前这集的片头到这里结束）
+    if (position <= 180) {
+      _headSkip = position;
       _record();
-      _onEpisodeEnd();
+      SmartDialog.showToast('片头已记为 $position 秒');
       return;
     }
-    if (_headSkip <= 0 && _tailSkip <= 0) {
-      // 两个值都没设：不弹设置框，提示去设置里定时间
-      SmartDialog.showToast('本片未设置跳过时间');
+    // 靠后：记片尾（当前这集的片尾从这里开始）
+    if (duration - position <= 180) {
+      _tailSkip = duration - position;
+      _record();
+      SmartDialog.showToast('片尾已记为 $_tailSkip 秒');
       return;
     }
     SmartDialog.showToast('当前不在片头/片尾范围内');
