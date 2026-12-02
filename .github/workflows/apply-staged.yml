@@ -12,8 +12,8 @@ name: Apply staged changes
 #
 # The tarball must contain a top-level run*/ directory mirroring the repo
 # layout (lib/, android/, ext/, pubspec.yaml, ...). Files to DELETE must be
-# listed one per line in run*/deletions.txt (this workflow runs git rm on
-# them). run*/NOTES.md is ignored (documentation only).
+# listed one per line in run*/deletions.txt (this workflow runs git rm -r on
+# them, so whole directories can be listed, e.g. ext/plugin_qjs/). run*/NOTES.md is ignored (documentation only).
 
 on:
   workflow_dispatch:
@@ -73,7 +73,7 @@ jobs:
           if [ -f "$STAGED/deletions.txt" ]; then
             echo "--- deleting listed files ---"
             while IFS= read -r path; do
-              [ -n "$path" ] && git rm --ignore-unmatch "$path"
+              [ -n "$path" ] && git rm -r --ignore-unmatch "$path"
             done < "$STAGED/deletions.txt"
           fi
           echo "--- applied; git status ---"
