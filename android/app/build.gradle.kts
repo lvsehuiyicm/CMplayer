@@ -97,6 +97,13 @@ android {
         versionName = flutter.versionName
         // 资源语言限定（docs/infra/APK-SIZE-20MB.md §4.3 微优化）
         resourceConfigurations += setOf("zh", "en")
+        // 只留 arm64-v8a：Flutter 引擎、MPV、QJS、host jniLibs 全是 arm64；
+        // IJK 的 ex_so AAR 自带 5 个 ABI，不加这行会把 armeabi-v7a/x86_64
+        // 的 IJK/FFmpeg so 也打进包（白白变大，armeabi-v7a 的 FFmpeg
+        // 还缺 libc++_shared.so）。32 位机本来也装不了这个包（引擎无 32 位 so）。
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
