@@ -174,9 +174,9 @@ void main() {
     // 每域至少一个代表项（域拆分后按域聚合，防某个域被漏接）
     for (final probe in [
       'list_sites', 'site_filters', 'site_check', 'fav_list', 'live_list',
-      'music_status', 'shelf_list', 'settings_get', 'market_entries',
-      'logs_read', 'backup_list', 'write_source', 'sandbox_status',
-      'app_action', 'ui_tap',
+      'music_status', 'shelf_list', 'settings_get', 'logs_read',
+      'backup_list', 'write_source', 'sandbox_status', 'app_action',
+      'ui_tap',
     ]) {
       expect(names1.contains(probe), isTrue, reason: 'tools/list 缺: $probe');
     }

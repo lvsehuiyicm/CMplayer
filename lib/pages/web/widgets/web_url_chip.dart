@@ -279,7 +279,7 @@ Future<void> runWebSniffTest(BuildContext context, String url) async {
     SmartDialog.showToast('页面尚未加载出地址');
     return;
   }
-  // 四点 spinner 同款（SpinLoadingView，2026-10-13 用户要求与插件中心
+  // 四点 spinner 同款（SpinLoadingView，2026-10-13 用户要求与
   // 下载/强杀 loading 同素材同形态）
   SmartDialog.showLoading(
     builder: (_) => const SpinLoadingView('正在嗅探当前页面…', size: 40),

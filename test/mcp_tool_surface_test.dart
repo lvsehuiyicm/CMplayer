@@ -97,7 +97,6 @@ void main() {
         'shelf_list',
         'plugins_list',
         'services_list',
-        'market_entries',
         'settings_get',
         'logs_read',
         'backup_list',

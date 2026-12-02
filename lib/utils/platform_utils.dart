@@ -97,3 +97,44 @@ abstract final class PlatformUtils {
     } catch (_) {}
   }
 }
+
+/// 当前 Flutter 进程 ABI 探测（可注入 [versionSource] 便于单测）。
+///
+/// Stage 5e 起由 `lib/services/plugin_center/plugin_descriptor.dart` 移入
+/// 此处：插件中心已删，但 IJK/MPV 内核的 ABI 门控仍需它（纯平台工具，
+/// 仅依赖 `dart:io` Platform）。
+class DeviceAbis {
+  DeviceAbis._();
+
+  /// Platform.version 源（测试替换）
+  static String Function() versionSource = () => Platform.version;
+
+  /// 当前进程 ABI；非 Android 返回 null（桌面不受 ABI 门控）。
+  static String? processAbi() => abiFromVersion(versionSource());
+
+  /// Platform.version 中的进程 ABI 解析。Android 形如
+  /// `… on "android_arm64"`（VM 构建目标 = 进程 ABI）。
+  static String? abiFromVersion(String version) {
+    if (!version.contains('android')) return null;
+    if (version.contains('arm64')) return 'arm64-v8a';
+    if (RegExp(r'arm(?!64)').hasMatch(version)) return 'armeabi-v7a';
+    if (version.contains('x64') || version.contains('x86_64')) {
+      return 'x86_64';
+    }
+    return null;
+  }
+
+  /// 进程 ABI 是否被 [supported] 覆盖（空集 = 不限；进程 ABI 未知 = 放行）。
+  static bool supported(Set<String> supported) {
+    final abi = processAbi();
+    if (abi == null) return true;
+    return supported.isEmpty || supported.contains(abi);
+  }
+
+  /// 不支持时的诊断文案（内核回退 toast 口径）
+  static String unsupportedReason(Set<String> supported) {
+    final abi = processAbi() ?? '未知架构';
+    return '当前设备架构（$abi）不受该插件支持'
+        '${supported.isEmpty ? '' : '（需要 ${supported.join('/')}）'}';
+  }
+}

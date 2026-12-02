@@ -65,17 +65,15 @@ class QjsPluginManager {
   /// release 本体剔除内置 dll 后它是正式分发形态，files 退居调试通道）
   String? _marketLibPath;
 
-  /// 市场插件包内 plugin.json 版本（pluginVersion/version；未装 null）。
-  /// 不复用 PluginCenter.filesMeta——那会引入 plugin_center import 环
-  ///（plugin_center → plugin_descriptor → 本文件），此处轻量直读
+  /// 市场插件包内 plugin.json 版本（pluginVersion/version；未装 null），
+  /// 此处轻量直读 plugin.json，不走集中式元数据读取
   String? _marketVersion;
   bool _probed = false;
 
   /// 是否可用（APK 已装或 files 目录导入或内置 dll 或市场插件）。
   Future<bool> isAvailable() async => await resolveLibPath() != null;
 
-  /// files 目录（`plugins/qjs`，与 PluginCenter.filesPluginDir(plugin:'qjs')
-  /// 同一路径，插件标准 PLUGIN-DESIGN §八）是否已有固化/导入的 so/dll。
+  /// files 目录（`plugins/qjs`，插件标准 PLUGIN-DESIGN §八）是否已有固化/导入的 so/dll。
   /// 卡片来源展示（内置 / 应用内目录）用；内置态不置此位。
   Future<bool> isFilesInstalled() async {
     await _probe();

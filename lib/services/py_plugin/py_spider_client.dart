@@ -176,7 +176,7 @@ class PySpiderClient {
     }
     if (isScriptContentError(err)) {
       return '源脚本无法运行：$brief\n'
-          '在线源可到 插件中心 → Python → py 源管理「检查更新」重新下载；'
+          '在线源可到「我的」→ 源管理「检查更新」重新下载；'
           '本地源请更新脚本文件';
     }
     return err;

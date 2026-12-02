@@ -78,7 +78,6 @@ void main() {
     final args = <String, dynamic>{};
     // 等待式作业类工具：扫全量时只要协议层通即可，别真等 20s+
     if (tool.name == 'backup_now') args['waitSec'] = 1;
-    if (tool.name == 'market_install') return args; // 空 id 即快速 isError
     for (final key in required) {
       final spec = props[key];
       final type = spec is Map ? spec['type']?.toString() ?? 'string' : 'string';

@@ -15,7 +15,6 @@ import android.view.WindowManager
 import android.util.Rational
 import android.Manifest
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -448,28 +447,6 @@ class MainActivity : FlutterActivity() {
                             result.error("MEDIASTORE_FAIL", e.message, null)
                         }
                     }
-                    "pluginTrustState" -> {
-                        // 插件签名信任状态查询（2026-10-22）：UI 用它在插件卡片
-                        // 上标「签名未信任」，并给出「信任并启用」出口。
-                        // 返回 verdict 三态（ok/foreign/absent）+ 已装证书 +
-                        // 是否已记录，调用方据此决定是否显示警告。
-                        val pkg = call.argument<String>("package") ?: ""
-                        val verdict = PluginTrust.verify(this, pkg)
-                        result.success(
-                            mapOf(
-                                "verdict" to verdict.name.lowercase(),
-                                "certs" to PluginTrust.installedCerts(this, pkg).toList(),
-                                "recorded" to PluginTrust.recordedCerts(this, pkg).toList(),
-                            )
-                        )
-                    }
-                    "pluginTrustAccept" -> {
-                        // 手动信任当前已装版本（APK 不是经本应用装的场景：文件
-                        // 管理器直装 / 商店更新 / 自编译）。用户点「信任并启用」
-                        // 才走到这里——显式授权语义，与装机时的 TOFU 等价。
-                        val pkg = call.argument<String>("package") ?: ""
-                        result.success(PluginTrust.recordInstalled(this, pkg))
-                    }
                     "queryNativeLibDir" -> {
                         val pkg = call.argument<String>("package") ?: ""
                         // 校验的 so 名可指定：mpv 插件 libmpv.so（缺省）、
@@ -533,55 +510,7 @@ class MainActivity : FlutterActivity() {
                         // 失败 → false，Exo 回落官方 MediaCodec 路径
                         result.success(FfmpegDecoderLoader.ensureLoaded(this))
                     }
-                    "queryApkSourceDir" -> {
-                        // 资源型插件（无 so 载体）探测：
-                        // 按 sourceDir 存在判定，供宿主「当 zip 读 assets」固化用
-                        val pkg = call.argument<String>("package") ?: ""
-                        // 签名校验（2026-10-22 外部报告 §1）：固化会把插件 APK 的
-                        // assets 拷进私有目录并被当作代码/模板消费，来源必须是
-                        // 本项目的插件包。日志区分「没装」（正常探测）与
-                        // 「装了但不可信」（真实风险），见 queryNativeLibDir 注释。
-                        val verdict = PluginTrust.verify(this, pkg)
-                        if (verdict != PluginTrust.Verdict.OK) {
-                            if (verdict == PluginTrust.Verdict.FOREIGN) {
-                                android.util.Log.w(
-                                    "DSDEBUG-NATIVE",
-                                    "queryApkSourceDir 拒绝不可信插件：pkg=$pkg",
-                                )
-                            }
-                            result.success(null)
-                        } else try {
-                            @Suppress("DEPRECATION")
-                            val info = packageManager.getPackageInfo(pkg, 0)
-                            val src = info.applicationInfo?.sourceDir
-                            if (src != null && File(src).exists()) {
-                                val meta = PluginMetaReader.read(this, pkg)
-                                result.success(
-                                    mapOf(
-                                        "sourceDir" to src,
-                                        "versionName" to info.versionName,
-                                        "pluginVersion" to meta["pluginVersion"],
-                                        "component" to meta["component"],
-                                        "componentVersion" to meta["componentVersion"],
-                                        // 注入模板版本随固化透传（评审 P2-1）：meta
-                                        // 整体替换落盘，漏带此字段会把包声明的
-                                        // injectCompat 抹回缺省 1——未来升 v2 的
-                                        // 包固化后静默错配
-                                        "injectCompat" to meta["injectCompat"],
-                                    )
-                                )
-                            } else {
-                                result.success(null)
-                            }
-                        } catch (e: PackageManager.NameNotFoundException) {
-                            result.success(null)
-                        } catch (e: Exception) {
-                            result.error("QUERY_FAILED", e.message, null)
-                        }
-                    }
                     "isPackageInstalled" -> {
-                        // 通用包探测（bundle 安装器横幅用，docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五）
-                        //
                         // ⚠️ 这是**通用**存在性探测，不是插件信任判定：IDM+ 等
                         // 外部 App 探测也走它（lib/services/idm_downloader.dart）。
                         // 2026-10-22 一度在这里加签名门，导致「1DM+ 明明装着却报
@@ -596,80 +525,6 @@ class MainActivity : FlutterActivity() {
                             result.success(mapOf("installed" to false, "versionName" to null))
                         } catch (e: Exception) {
                             result.error("QUERY_FAILED", e.message, null)
-                        }
-                    }
-                    "launchMainActivity" -> {
-                        // 拉起外部 app 主界面（bundle 安装器横幅用，约定目标包主
-                        // activity 类名为 <pkg>.MainActivity，与各插件工程一致）
-                        val pkg = call.argument<String>("package") ?: ""
-                        try {
-                            val i = Intent(Intent.ACTION_MAIN).setClassName(pkg, "$pkg.MainActivity")
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(i)
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("LAUNCH_FAILED", e.message, null)
-                        }
-                    }
-                    "uninstallPluginApk" -> {
-                        // 一键转换的收尾：跳系统卸载确认页（app 无静默卸载权限，
-                        // 用户点一次系统确认即移除插件 APK 与桌面图标）。
-                        // 包名可指定（mpv 缺省；qjs 插件传 com.zhulong.plugin.qjs）
-                        val pluginPkg = call.argument<String>("package")
-                            ?: "com.zhulong.plugin.mpv"
-                        try {
-                            val i = Intent(
-                                Intent.ACTION_DELETE,
-                                android.net.Uri.parse("package:$pluginPkg")
-                            )
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(i)
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("UNINSTALL_FAILED", e.message, null)
-                        }
-                    }
-                    "installApkFromCache" -> {
-                        // 市场安装 APK 直装通道（docs/plugin/PLUGIN-MARKET-DESIGN.md
-                        // §6.2）：cache 内 APK 经 FileProvider 拉起系统安装器
-                        //（app 无静默安装面，用户在系统页点一次确认）
-                        //
-                        // **装机即记录信任（2026-10-22 三方插件生态前提）**：
-                        // 在拉起系统安装器之前读这个 APK 文件的签名证书并记进
-                        // PluginTrust（pkg → certs）。用户主动点「安装」就是一次
-                        // 显式授权——三方作者用自己的 keystore 签的插件包装完
-                        // 即可正常加载，零额外操作。没有这一步，插件劫持防护会把
-                        // 所有非官方签名的插件（三方市场 / 二进制插件）全部拒掉。
-                        val path = call.argument<String>("path") ?: ""
-                        try {
-                            val f = File(path)
-                            if (!f.exists()) {
-                                result.error("APK_NOT_FOUND", "下载文件不存在", null)
-                            } else {
-                                // 解析失败不阻断安装（老包/异常归档）：装完后
-                                // 加载被拒时，插件中心仍可手动「信任并启用」
-                                val trustedPkg = PluginTrust.recordFromApk(this, f.absolutePath)
-                                android.util.Log.i(
-                                    "plugin-trust",
-                                    "install intent path=$path trustedPkg=$trustedPkg",
-                                )
-                                val uri = FileProvider.getUriForFile(
-                                    this, "$packageName.apkprovider", f
-                                )
-                                val i = Intent(Intent.ACTION_VIEW)
-                                    .setDataAndType(
-                                        uri,
-                                        "application/vnd.android.package-archive"
-                                    )
-                                    .addFlags(
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                            Intent.FLAG_ACTIVITY_NEW_TASK
-                                    )
-                                startActivity(i)
-                                result.success(true)
-                            }
-                        } catch (e: Exception) {
-                            result.error("INSTALL_FAILED", e.message, null)
                         }
                     }
                     "downloadViaIdm" -> {
@@ -759,24 +614,6 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("LAUNCH_FAILED", e.message, null)
-                        }
-                    }
-                    "canInstallUnknownApps" -> {
-                        //「安装未知应用」授权检查（Android 8+ 口径）
-                        result.success(packageManager.canRequestPackageInstalls())
-                    }
-                    "openUnknownAppSettings" -> {
-                        // 跳系统「安装未知应用」授权页（本 app 项）
-                        try {
-                            val i = Intent(
-                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                android.net.Uri.parse("package:$packageName")
-                            )
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(i)
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("SETTINGS_FAILED", e.message, null)
                         }
                     }
                     "netRxBytes" -> {                        // 播放实时网速：本 app uid 的累计接收字节，Dart 侧每秒差分

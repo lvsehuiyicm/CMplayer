@@ -22,7 +22,6 @@ import 'package:ds_player/pages/shared/vod_entry.dart' show FolderArgs;
 import 'package:ds_player/pages/folder/folder_controller.dart';
 import 'package:ds_player/pages/folder/folder_page.dart';
 import 'package:ds_player/pages/history/history_page.dart';
-import 'package:ds_player/pages/plugins/plugins_page.dart';
 import 'package:ds_player/pages/plugins/py_sources_page.dart';
 import 'package:ds_player/pages/profile/disclaimer_page.dart';
 import 'package:ds_player/pages/profile/privacy_page.dart';
@@ -44,8 +43,6 @@ abstract final class Routes {
   static const String history = '/history';
   static const String search = '/search';
   static const String settings = '/settings';
-  static const String plugins = '/plugins';
-  static const String serviceWeb = '/plugins/service-web';
   static const String pySources = '/py-sources';
   /// 编程调试 IDE 单页（docs/plugin/PLAYGROUND-DESIGN.md）
   static const String workspace = '/workspace';
@@ -117,13 +114,6 @@ abstract final class Routes {
         page: () => RouteBackdrop(
             child: SettingsPage(
                 initialTab: Get.arguments is int ? Get.arguments as int : 0))),
-    GetPage(
-        name: plugins, page: () => const RouteBackdrop(child: PluginsPage())),
-    GetPage(
-        name: serviceWeb,
-        // 共用 WebView 页（webview_page.dart）：服务页 = 本机地址 + host 白名单
-        page: () => RouteBackdrop(
-            child: AppWebviewPage(args: Get.arguments as WebviewPageArgs))),
     GetPage(
         name: pySources, middlewares: [MediaRouteGuard()],
         page: () => const RouteBackdrop(child: PySourcesPage())),

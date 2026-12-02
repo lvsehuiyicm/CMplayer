@@ -6,7 +6,6 @@ import 'package:ds_player/plugin/mpv_kernel/mpv_kernel.dart' show MpvKernel;
 import 'package:ds_player/services/diag/play_diag.dart';
 import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
@@ -17,7 +16,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 abstract final class KernelFactory {
   static bool _emulatorToastShown = false;
 
-  /// 按设置创建内核：Android 默认 ExoPlayer（轻量），MPV 需已安装插件；
+  /// 按设置创建内核：Android 默认 ExoPlayer（轻量），MPV 需内置 so 就位；
   /// 插件缺失/加载失败自动回退 Exo（toast 带具体原因）。桌面缺省 Exo 通道
   /// （Windows 经 fvp=MDK），MPV 可选（PC 拆包 §4.2）。
   ///

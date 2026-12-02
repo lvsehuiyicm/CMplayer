@@ -1,6 +1,6 @@
 /// 系统与运维工具（docs/agent/MCP-CAPABILITY-DESIGN.md §七）。
 ///
-/// 覆盖：已装插件 / 进程服务（含日志与启停）/ 插件市场 / 设置读写 /
+/// 覆盖：已装插件 / 进程服务（含日志与启停）/ 设置读写 /
 /// 运行日志 / 备份快照 / 投屏 DLNA / 异步作业表。
 ///
 /// 设置读写走**白名单**（`settingsSchema`），不是任意 Pref 键直通——
@@ -16,7 +16,6 @@ import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/gateway/mcp_jobs.dart';
 import 'package:ds_player/services/gateway/mcp_tools/mcp_shared.dart';
 import 'package:ds_player/services/log/log_bus.dart';
-import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/sandbox/sandbox_jobs.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
@@ -304,121 +303,6 @@ final List<McpToolDef> systemTools = [
         'total': logs.length,
         'lines': logs.length <= n ? logs : logs.sublist(logs.length - n),
       };
-    }),
-  ),
-  McpToolDef(
-    name: 'market_sources',
-    title: '插件市场来源',
-    desc: '已添加的插件市场来源（id/名称/URL/启用态）+ 各源缓存条目数',
-    inputSchema: emptySchema,
-    execute: (args, {onProgress}) => mcpJson(() async {
-      await MarketManager.ensureLoaded();
-      return {
-        'count': MarketManager.sources.length,
-        'activeGithubProxy': MarketManager.activeGithubProxy,
-        'list': [
-          for (final s in MarketManager.sources)
-            {
-              'id': s.id,
-              'name': s.name,
-              'url': s.url,
-              'enabled': s.enabled,
-              'addedAt': s.addedAt.millisecondsSinceEpoch,
-            }
-        ],
-      };
-    }),
-  ),
-  McpToolDef(
-    name: 'market_entries',
-    title: '市场条目',
-    desc: '归并后的市场条目（id/名称/版本/类型/是否已装/本地版本/是否可更新）。'
-        'query 按名称/id 过滤',
-    inputSchema: mcpSchema(const {
-      'query': {'type': 'string', 'description': '名称/id 包含匹配（可空）'},
-      'onlyUpgradable': {
-        'type': 'boolean',
-        'description': 'true = 只返回可更新条目（默认 false）',
-      },
-      'limit': {'type': 'number', 'description': '最多条数（默认 200）'},
-    }),
-    execute: (args, {onProgress}) => mcpJson(() async {
-      await MarketManager.ensureLoaded();
-      final q = (args['query']?.toString() ?? '').trim().toLowerCase();
-      final onlyUpgradable = args['onlyUpgradable'] == true ||
-          args['onlyUpgradable']?.toString() == 'true';
-      final limit = (int.tryParse('${args['limit']}') ?? 200).clamp(1, 2000);
-      var merged = MarketManager.merged();
-      if (q.isNotEmpty) {
-        merged = merged
-            .where((e) =>
-                e.name.toLowerCase().contains(q) ||
-                e.id.toLowerCase().contains(q))
-            .toList();
-      }
-      if (onlyUpgradable) {
-        merged = merged
-            .where((e) =>
-                e.hasUpdate(MarketManager.local[e.id]?.$2 ?? ''))
-            .toList();
-      }
-      return {
-        'count': merged.length,
-        'list': [
-          for (final e in merged.take(limit))
-            {
-              'id': e.id,
-              'name': e.name,
-              'version': e.version,
-              'type': e.best.entry.type,
-              'offerCount': e.offers.length,
-              'installed': MarketManager.local[e.id]?.$1 ?? false,
-              'localVersion': MarketManager.local[e.id]?.$2 ?? '',
-              'hasUpdate':
-                  e.hasUpdate(MarketManager.local[e.id]?.$2 ?? ''),
-              if (e.best.entry.desc.isNotEmpty) 'desc': e.best.entry.desc,
-            }
-        ],
-      };
-    }),
-  ),
-  McpToolDef(
-    name: 'market_install',
-    title: '安装市场条目',
-    desc: '按市场条目 id 安装/升级（官方 install 链：下载→md5 校验→按类型'
-        '导入）。分钟级任务走等待式作业：窗内完成回结果，超窗回 jobId',
-    inputSchema: mcpSchema(const {
-      'id': {'type': 'string', 'description': '条目 id（market_entries）'},
-      'waitSec': {'type': 'number', 'description': '同步等待秒数（默认 22，上限 28）'},
-    }, required: ['id']),
-    control: true,
-    destructive: false,
-    idempotent: false,
-    execute: (args, {onProgress}) => mcpJson(() async {
-      await MarketManager.ensureLoaded();
-      final id = args['id']?.toString() ?? '';
-      final all = MarketManager.merged();
-      final hit = all.where((e) => e.id == id).toList();
-      if (hit.isEmpty) {
-        throw StateError('市场里没有条目: $id（market_entries 可查）');
-      }
-      final offer = hit.first.best;
-      final waitSec = (int.tryParse('${args['waitSec']}') ?? 22).clamp(1, 28);
-      return runWithJobWait(
-        kind: 'market_install',
-        label: '安装 ${offer.entry.name} v${offer.entry.version}',
-        waitSec: waitSec,
-        body: () async {
-          await MarketManager.install(offer);
-          return {
-            'id': id,
-            'name': offer.entry.name,
-            'version': offer.entry.version,
-            'type': offer.entry.type,
-            'localVersion': MarketManager.local[id]?.$2 ?? '',
-          };
-        },
-      );
     }),
   ),
   McpToolDef(

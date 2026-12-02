@@ -98,7 +98,6 @@ class KernelBottomBar extends StatelessWidget {
   /// MPV 语义由宿主不注入表达）。2026-10-08 由「弹切换面板」改为下拉
   /// 菜单直选（用户拍板：与倍速/画质/画面比例展开形态统一，电视/点播
   /// ×预览/全屏四场景一致）；不可用内核不灰置，点击由宿主兜底 toast
-  /// （面板时代的探测灰置信息仍在插件中心内核卡片保留）
   final ValueChanged<KernelId>? onKernelPick;
 
   /// TV 遥控：控制栏弹出时宿主显式落焦的首按钮（播放/暂停）焦点节点；

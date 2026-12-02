@@ -356,7 +356,7 @@ Future<String?> engineUnavailableReason(T4Site s) async {
       final rt = await PyRuntime.locate()
           .timeout(const Duration(seconds: 5), onTimeout: () => null);
       if (rt == null) {
-        return '未安装 Python 运行时插件（python-win），请到插件中心安装';
+        return '未安装 Python 运行时（python-win）';
       }
       return null;
     }

@@ -14,7 +14,6 @@ import 'package:ds_player/services/backup/backup_restore.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
-import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage.dart';
@@ -681,7 +680,6 @@ void main() {
       final d = Directory(serverRoot());
       if (d.existsSync()) d.deleteSync(recursive: true);
       await GStorage.setting.delete('servicesRepo');
-      await GStorage.setting.delete('marketList');
     });
 
     test('A6② server 树 roundtrip：kind/version/排除清单/还原落点/对账',
@@ -764,27 +762,6 @@ void main() {
           GStorage.setting.get('servicesRepo')?.toString() ?? '');
       expect(back, isNotNull);
       expect(back!.map((e) => (e as Map)['name']), ['A', 'B']);
-    });
-
-    test('A6① MarketManager.reloadFromBox：还原的 marketList 进内存',
-        () async {
-      GStorage.setting.put(
-          'marketList',
-          JsonUtils.encode([
-            {
-              'id': 'm1',
-              'url': 'https://x.example.com/market.json',
-              'name': '市场1',
-              'addedAt': DateTime.now().millisecondsSinceEpoch,
-            }
-          ]));
-      await MarketManager.reloadFromBox();
-      expect(MarketManager.sources.map((s) => s.id), contains('m1'),
-          reason: '一次性守卫复位后来源列表跟随 box');
-      await GStorage.setting.delete('marketList');
-      await MarketManager.reloadFromBox();
-      expect(MarketManager.sources.any((s) => s.id == 'm1'), isFalse,
-          reason: '清理后恢复干净态');
     });
 
     test('A3 webStore section：导出含 Web 源数据箱', () async {

@@ -3,7 +3,6 @@ import 'dart:async' show unawaited;
 import 'package:ds_player/common/widgets/app_sheet.dart' show sheetScrollBody;
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/spin_loading_view.dart';
-import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart'
     show BinaryPluginStatus, splitArgs;
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -24,7 +23,6 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 实验室·Linux 沙盒（PRoot）管理页：环境安装 / 快速命令 / 沙盒服务。
@@ -77,7 +75,6 @@ class _SandboxPageState extends State<SandboxPage> {
       'sandbox.session.stop': _stopSession,
       'sandbox.send': _sendCommand,
       'sandbox.demo.create': _createDemoService,
-      'sandbox.svc.list': _openServicesTab,
       'sandbox.runtimes.install': _installRuntimesFlow,
       'sandbox.mirrors.pick': _pickAptMirrorFlow,
       'sandbox.mirrors.repair': _pickAptMirrorFlow, // 旧 id 兼容（同一入口）
@@ -586,7 +583,7 @@ class _SandboxPageState extends State<SandboxPage> {
 
   /// 沙盒服务编辑流（列表项超链接入口，2026-10-17 用户拍板）：点服务名 →
   /// 弹出同款表单（预填当前值）→ 保存走 ServiceManager.update 原位更新，
-  /// 插件中心服务列表同步（同一存储）。原运行中的服务保存后自动重启让新
+  /// 服务列表同步（同一存储）。原运行中的服务保存后自动重启让新
   /// 参数立即生效（重启失败仅提示，配置已落库）。
   Future<void> _editServiceFlow(ServiceConfig c) async {
     final wasRunning =
@@ -597,12 +594,12 @@ class _SandboxPageState extends State<SandboxPage> {
       try {
         await ServiceManager.stop(c.id);
         await ServiceManager.start(c.id, userInitiated: true);
-        SmartDialog.showToast('已更新并重启（插件中心服务已同步）');
+        SmartDialog.showToast('已更新并重启（服务已同步）');
       } catch (e) {
         SmartDialog.showToast('已更新；重启失败：$e');
       }
     } else {
-      SmartDialog.showToast('已更新（插件中心服务已同步）');
+      SmartDialog.showToast('已更新（服务已同步）');
     }
     if (mounted) setState(() {});
   }
@@ -703,8 +700,8 @@ class _SandboxPageState extends State<SandboxPage> {
               Text(
                 isEdit
                     ? (parsedCmd == null
-                        ? '未能从现有配置解析出命令（可能为手工添加），请重新填写完整命令；保存后同步到插件中心服务列表'
-                        : '保存后同步到插件中心服务列表；服务运行中时会自动重启')
+                        ? '未能从现有配置解析出命令（可能为手工添加），请重新填写完整命令；保存后同步到服务列表'
+                        : '保存后同步到服务列表；服务运行中时会自动重启')
                     : '命令在沙盒内执行（先在快速命令里装好依赖），如 '
                         '「node /srv/app.js --port 5757」',
                 style: TextStyle(
@@ -816,7 +813,7 @@ class _SandboxPageState extends State<SandboxPage> {
                 const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
       ]);
 
-  /// proot 插件未装：引导去插件中心（实验室沙盒的运行时前提）
+  /// proot 运行时未装：仅提示（Stage 5e 起无插件中心安装入口）
   Widget _runtimeMissingCard(ColorScheme cs) => _card(
         cs,
         child: Column(
@@ -825,18 +822,8 @@ class _SandboxPageState extends State<SandboxPage> {
             _title(Icons.extension_off, '缺少沙盒运行时', cs),
             const SizedBox(height: 6),
             Text(
-              'Linux 沙盒依赖插件「Linux 沙盒运行时（PRoot）」，请先到插件中心安装',
+              'Linux 沙盒依赖「Linux 沙盒运行时（PRoot）」，当前未安装，沙盒功能不可用',
               style: TextStyle(fontSize: 11.5, color: cs.outline),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: 38,
-              child: FilledButton.tonalIcon(
-                onPressed: () => Get.toNamed(Routes.plugins),
-                icon: const Icon(Icons.download_outlined, size: 16),
-                label: const Text('去插件中心安装', style: TextStyle(fontSize: 12.5)),
-              ),
             ),
           ],
         ),
@@ -1193,7 +1180,7 @@ class _SandboxPageState extends State<SandboxPage> {
                     ),
                     const SizedBox(width: 6),
                     // 服务名超链接（2026-10-17 用户拍板）：点击弹编辑表单
-                    // （预填当前值，保存同步插件中心服务列表）；仅主题色
+                    // （预填当前值，保存同步服务列表）；仅主题色
                     // 不带下划线（用户定稿）
                     Expanded(
                       child: InkWell(
@@ -1211,7 +1198,6 @@ class _SandboxPageState extends State<SandboxPage> {
                         ),
                       ),
                     ),
-                    _goServicesChip(cs, c.id),
                   ],
                 ),
               ),
@@ -1228,38 +1214,8 @@ class _SandboxPageState extends State<SandboxPage> {
     UiActions.bindScope('sandbox.svc', {
       for (final c in services) ...{
         'sandbox.svc.${c.id}.edit': () => _editServiceFlow(c),
-        'sandbox.svc.${c.id}.view': () => _openServicesTab(focusServiceId: c.id),
       },
     });
-  }
-
-  /// 「查看服务」跳转 chip：直达插件中心·服务 tab 并锚点定位到该服务
-  ///（2026-10-17 用户拍板：每个入口跳过去都一样分不出对应关系）；
-  /// UiActions id `sandbox.svc.<id>.view` 供自动化/TV
-  Widget _goServicesChip(ColorScheme cs, String svcId) => InkWell(
-        onTap: () => _openServicesTab(focusServiceId: svcId),
-        borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('查看服务',
-                  style: TextStyle(fontSize: 10.5, color: cs.primary)),
-              const SizedBox(width: 2),
-              Icon(Icons.arrow_forward_ios, size: 9, color: cs.primary),
-            ],
-          ),
-        ),
-      );
-
-  /// 「查看服务」跳转（锚点版，2026-10-17）：直达插件中心·服务 tab 并把
-  /// 目标服务滚入屏幕（本来每个入口跳过去都一样，用户点不出对应关系）；
-  /// 无目标时保持旧形态 arguments=1（int 兼容保留）
-  void _openServicesTab({String? focusServiceId}) {
-    Get.toNamed(Routes.plugins,
-        arguments:
-            focusServiceId == null ? 1 : {'tab': 1, 'focus': focusServiceId});
   }
 
   Future<bool?> _confirm(String title, String content,

@@ -1,6 +1,7 @@
 # 插件市场架构（ABI）适配设计（含 32 位 qjs 补位包）
 
-> 状态：已实施 ｜ 最后更新：2026-10-14 ｜ 关联代码：lib/services/plugin_market/market_model.dart + lib/services/plugin_market/market_manager.dart + lib/services/plugin_center.dart + lib/services/plugin_center/plugin_descriptor.dart + packages/tvbox_native/lib/src/quickjs/quickjs_engine.dart ｜ 关联市场仓：hjdhnx/dsplayer-plugin（qjs-arm32 1.0.0 + abis 字段 + check_market 第 5 项）
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 
 ## §一 背景与硬约束
 

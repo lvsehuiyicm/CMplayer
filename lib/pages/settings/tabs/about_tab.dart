@@ -24,9 +24,6 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// 官方插件市场仓库（hjdhnx/dsplayer-plugin，唯一事实源——见 CLAUDE.md 约定）
-const kPluginRepoUrl = 'https://github.com/hjdhnx/dsplayer-plugin';
-
 /// DsPlayer 软件官方 TG 频道（2026-10-16 用户指定；外链系统打开——t.me
 /// 邀请链在内嵌 WebView 里「View in Telegram」是死链，tg:// 无处理器）
 const kTgChannelUrl = 'https://t.me/+lvjAXL4Qh0VjOTI1';
@@ -57,8 +54,6 @@ class _AboutTabState extends State<AboutTab> {
       },
       // 生成播放诊断报告（HARMONY-DIAG-DESIGN §4.4 社群反馈入口）
       'about.diag.export': _generateDiagReport,
-      // 插件仓库（官方市场）：浏览器打开，失败回落复制
-      'about.plugin.repo': _openPluginRepo,
       // TG 官方频道：系统外链打开（Telegram app / 浏览器），失败回落复制
       'about.tg.channel': _openTgChannel,
       // 恢复出厂设置（二次确认）
@@ -131,7 +126,7 @@ class _AboutTabState extends State<AboutTab> {
               SizedBox(height: 10),
               Text('以下内容全部保留，不会被删除：\n'
                   '· 接口配置地址、手动电视地址、弹幕/解析接口\n'
-                  '· 已装插件、插件市场、服务配置、AI 配置\n'
+                  '· 已装插件、服务配置、AI 配置\n'
                   '· Pro 授权\n'
                   '· 收藏、历史、书架、下载等个人数据',
                   style: TextStyle(fontSize: 13)),
@@ -218,8 +213,6 @@ class _AboutTabState extends State<AboutTab> {
           _desktopCard(),
           const SizedBox(height: 12),
         ],
-        _pluginRepoCard(),
-        const SizedBox(height: 12),
         _attributionCard(),
         const SizedBox(height: 12),
         _privacyCard(),
@@ -231,21 +224,6 @@ class _AboutTabState extends State<AboutTab> {
         _factoryResetCard(),
       ],
     );
-  }
-
-  /// 插件仓库：内嵌 WebView 打开（全平台同栈，2026-10-12 起 PC 不再外链
-  /// 浏览器），异常回落复制地址
-  Future<void> _openPluginRepo() async {
-    const url = kPluginRepoUrl;
-    try {
-      Get.toNamed(
-        Routes.actionWebview,
-        arguments: const WebviewPageArgs(url: url, title: '插件仓库'),
-      );
-    } catch (_) {
-      await Clipboard.setData(const ClipboardData(text: url));
-      SmartDialog.showToast('打开失败，已复制地址');
-    }
   }
 
   /// 桌面系统行为（Windows 托盘 UI，2026-10-16）：关闭窗口默认最小化到
@@ -281,21 +259,6 @@ class _AboutTabState extends State<AboutTab> {
     } catch (_) {}
     await Clipboard.setData(const ClipboardData(text: url));
     SmartDialog.showToast('打开失败，已复制频道地址（可在 Telegram 内粘贴加入）');
-  }
-
-  Widget _pluginRepoCard() {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: ListTile(
-        dense: true,
-        leading:
-            Icon(Icons.extension_outlined, size: 20, color: cs.primary),
-        title: const Text('插件仓库', style: TextStyle(fontSize: 13)),
-        subtitle: const Text('github.com/hjdhnx/dsplayer-plugin',
-            style: TextStyle(fontSize: 11)),
-        onTap: _openPluginRepo,
-      ),
-    );
   }
 
   /// 隐私政策入口（2026-10-20，众筹版合规）
@@ -468,7 +431,7 @@ class _AboutTabState extends State<AboutTab> {
     );
   }
 
-  /// 官方 TG 频道卡（2026-10-16）：插件仓库下方，软件官方交流/更新频道
+  /// 官方 TG 频道卡（2026-10-16）：软件官方交流/更新频道
   Widget _tgChannelCard() {
     final cs = Theme.of(context).colorScheme;
     return Card(

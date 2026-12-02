@@ -86,7 +86,7 @@ class _LiveSettingsSheetState extends State<_LiveSettingsSheet> {
     ),
     (
       label: '本机自建服务',
-      desc: '从插件市场装「EPG 节目单服务」（iptv-tool 裁剪版，需 php 运行时）：'
+      desc: '本机自建「EPG 节目单服务」（iptv-tool 裁剪版，需 php 运行时）：'
           '本地 SQLite 缓存 6 小时自刷新，不依赖外部站点',
       url: Pref.kEpgLocalService,
     ),

@@ -70,7 +70,6 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.history': () => Get.toNamed(Routes.history),
       'profile.stat.sources': _openSourceManage,
       'profile.grid.history': () => Get.toNamed(Routes.history),
-      'profile.grid.plugins': () => Get.toNamed(Routes.plugins),
       // py 源管理入口（Stage 5d 起回「我的」页菜单组，插件中心 py 卡片已删）
       'profile.menu.py': () => Get.toNamed(Routes.pySources),
       'profile.menu.cache': _clearCache,
@@ -952,7 +951,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     // 授权门（2026-10-20）：观看历史/离线下载属于影视功能，未授权时不渲染；
-    // 音乐库/插件中心/手机推送保留（非影视入口）
+    // 音乐库/手机推送保留（非影视入口）
     final media = ProCatalog.mediaVisible;
     return Row(
       children: [
@@ -960,12 +959,6 @@ class _ProfilePageState extends State<ProfilePage> {
           tile(Icons.history, '观看历史', () => Get.toNamed(Routes.history)),
           const SizedBox(width: 10),
         ],
-        tile(
-          Icons.extension_outlined,
-          '插件中心',
-          () => Get.toNamed(Routes.plugins),
-        ),
-        const SizedBox(width: 10),
         // 手机推送（docs/ui/TV-KEYBOARD-PUSH-DESIGN.md §5.4）：二维码引导页
         tile(Icons.send_outlined, '手机推送', () => Get.toNamed(Routes.push)),
       ],

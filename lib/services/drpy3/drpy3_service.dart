@@ -69,7 +69,7 @@ abstract final class Drpy3Service {
   static Future<Map<String, dynamic>?> pluginInfo() =>
       QjsPluginManager.instance.pluginInfo();
 
-  /// APK 安装通道是否就位（插件中心卡片）。
+  /// APK 安装通道是否就位。
   static Future<bool> isApkInstalled() async =>
       Platform.isAndroid && await pluginInfo() != null;
 
@@ -334,7 +334,7 @@ abstract final class Drpy3Service {
       case 'soOutdated':
         if (raw['outdated'] == true) {
           LogBus.instance.log(LogLevel.warn, 'drpy3',
-              'QJS 插件 so 过旧（低于 1.0.5，无栈基线刷新）：请在插件中心升级 QJS 插件，'
+              'QJS 引擎 so 过旧（低于 1.0.5，无栈基线刷新）：请更新应用，'
               '否则 dr3 源在线程迁移场景可能偶发假 stack overflow');
         }
         return;

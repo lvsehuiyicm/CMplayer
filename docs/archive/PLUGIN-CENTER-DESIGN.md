@@ -1,6 +1,7 @@
 # PLUGIN-CENTER-DESIGN — 插件中心（内部 files 目录安装 + 启停/导入/卸载）
 
-> 状态：已实施 ｜ 最后更新：2026-09-15 ｜ 关联版本：v0.3.7
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 > 背景：现插件机制 = 安装独立 APK + 跨包 dlopen `nativeLibraryDir`（docs/plugin/PLUGIN-DESIGN.md）。
 > 分发依赖 APK 安装、无启停/卸载管理。本设计把插件安装进应用私有 files 目录，
 > 利用 targetSdk=28 保留的 data 目录 dlopen/exec 能力（CLAUDE.md 已知坑区：

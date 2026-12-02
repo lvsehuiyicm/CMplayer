@@ -5,7 +5,6 @@ import 'package:ds_player/pages/workspace/widgets/console_panel.dart';
 import 'package:ds_player/pages/workspace/widgets/editor_host.dart';
 import 'package:ds_player/pages/workspace/widgets/file_tree.dart';
 import 'package:ds_player/pages/workspace/widgets/runtime_sheet.dart';
-import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/services/workspace/workspace_service.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -65,7 +64,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
       'editor.term.focus': ctr.termFocus.requestFocus,
       'editor.mode.out': () => ctr.termMode.value = false,
       'editor.mode.term': ctr.showTerminal,
-      'workspace.goto.plugins': () => Get.toNamed(Routes.plugins),
     });
     // 运行时档位 id：js 组 editor.runtime.auto|qjs|node；
     // py 组 editor.runtime.py.auto|cha|bin（双引擎 2026-10-04）

@@ -29,7 +29,6 @@ void main() {
     await GStorage.setting.put('parsers', []);
     await GStorage.setting.put('marketList', '[]');
     await GStorage.setting.put('servicesRepo', '[]');
-    await GStorage.setting.put('marketGithubProxy', 'https://p/');
     await GStorage.historyWord.put('searchHistory', ['三体']);
 
     final removed = await Pref.resetToFactory();

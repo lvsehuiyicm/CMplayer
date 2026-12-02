@@ -116,7 +116,7 @@ Future<void> showWebMenu(
 }
 
 /// 源信息弹窗（2026-10-13 用户拍板改版：底部 sheet → 居中 AlertDialog，
-/// 对齐插件中心-服务页「本地网关」弹窗形态——状态行 + 定宽标签复制行 +
+/// 「本地网关」弹窗形态——状态行 + 定宽标签复制行 +
 /// 关闭按钮）。addrRow 同款：定宽标签 + SelectableText + 复制钮。
 Future<void> showWebInfoSheet(BuildContext context, T4Site site) {
   return showDialog(

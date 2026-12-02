@@ -2,7 +2,6 @@ import 'dart:io' show File;
 
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/shared/route_backdrop.dart';
-import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/backup/backup_restore.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -471,16 +470,8 @@ class _RestorePreviewPageState extends State<RestorePreviewPage> {
           _servicesStoppedCard(),
         ],
         const SizedBox(height: 8),
-        _infoStrip(
-          'APK 类插件（py / mpv / qjs 等系统安装包）不随备份携带——恢复的是'
-          '安装记录与开关，如设备上缺失请到插件中心重新安装。',
-          action: TextButton(
-            onPressed: () => Get.toNamed(Routes.plugins),
-            child: const Text('去插件中心'),
-          ),
-        ),
         _infoStrip('部分外观设置重启后完全生效；服务若引用绝对路径，'
-            '请到插件中心 → 服务核对探活状态。'),
+            '请核对探活状态。'),
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
@@ -532,7 +523,7 @@ class _RestorePreviewPageState extends State<RestorePreviewPage> {
     try {
       await ServiceManager.autoStartAll();
       if (!mounted) return;
-      SmartDialog.showToast('已触发自启服务，可到插件中心 → 服务查看状态');
+      SmartDialog.showToast('已触发自启服务');
     } catch (e) {
       // 失败不阻塞结果页（服务卡有 lastError 失败态可看）
       if (!mounted) return;

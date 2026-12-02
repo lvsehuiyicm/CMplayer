@@ -207,7 +207,7 @@ APK 内 `assets/plugin.json` 的真实字段（原生 `PluginMetaReader` **只�
 - **源引擎与源类型**：`lib/models/t4/t4.dart`（sourceType）、`lib/services/site_service.dart`（导入判定）、`lib/services/qjs_plugin/`、`lib/services/drpy3/`、`lib/services/py_plugin/`。
 - **action 动作协议**：`lib/models/t4/action_config.dart`、`lib/services/t4/action_result.dart`、`lib/pages/action/action_entry.dart`。
 - **市场条目源登记处**（每条目怎么做的现成答案）：本仓 `plugins/README.md`（条目↔源位置对照表）与 `plugins/UPSTREAMS.md`（外部重打包类的上游与制作方法详解——Go 交叉编译、运行时打包的实例都在这）。
-- **机制设计文档**：`docs/plugin/`（BINARY-PLUGIN-DESIGN / SERVICES-DESIGN / PLUGIN-MARKET-DESIGN / PLUGIN-BUNDLE-DESIGN / QJS-PLUGIN-DESIGN / PY-PLUGIN-DESIGN / DR3-QJS-ULTRA-MIGRATION 等）。
+- **机制设计文档**：`docs/plugin/`（BINARY-PLUGIN-DESIGN / SERVICES-DESIGN / QJS-PLUGIN-DESIGN / PY-PLUGIN-DESIGN / DR3-QJS-ULTRA-MIGRATION 等；插件中心/市场文档已退役见 docs/archive/）。
 - **打包脚本范式**：`plugins/demo-sources/build_zip.py`、`plugins/python-runtime/build_zip.py`、`tools/pack_danmu_zip.py`、`tools/pack_runtime_zip.py`、`tools/pack_binary_zip.py`。
 
 第三方市场（如 `https://github.com/JMWpower/dsplayer-plugin`）只能作参考，schema 以官方仓库和上述代码为准。

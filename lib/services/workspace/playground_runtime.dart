@@ -89,12 +89,12 @@ abstract final class PlaygroundRuntime {
         if (pyBinOk) return (PlaygroundRuntimeId.pybin, null);
         return (
           PlaygroundRuntimeId.py,
-          '未安装 Python 引擎插件 / Python 运行时插件 → 去插件中心安装'
+          '未安装 Python 引擎 / Python 运行时'
         );
       case 'php':
         return (
           PlaygroundRuntimeId.php,
-          phpOk ? null : '未安装 PHP 运行时插件 → 去插件中心安装'
+          phpOk ? null : '未安装 PHP 运行时'
         );
       case 'js':
         if (qjsOk) return (PlaygroundRuntimeId.qjs, null);
@@ -275,7 +275,7 @@ abstract final class PlaygroundRuntime {
       // py.sh 同款 `ld-musl python3.12 "$@"`）
       final cmd = await _pythonCommand();
       if (cmd == null) {
-        const guide = '未安装运行时插件 → 去插件中心安装';
+        const guide = '未安装运行时';
         onLine(RunLogLevel.err, '✗ $guide');
         return PlaygroundRunResult(
             success: false, error: guide, elapsed: sw.elapsed);
@@ -286,7 +286,7 @@ abstract final class PlaygroundRuntime {
       exe = await _runtimeBinary(pluginId, binaryFallback);
     }
     if (exe == null) {
-      const guide = '未安装运行时插件 → 去插件中心安装';
+      const guide = '未安装运行时';
       onLine(RunLogLevel.err, '✗ $guide');
       return PlaygroundRunResult(
           success: false, error: guide, elapsed: sw.elapsed);

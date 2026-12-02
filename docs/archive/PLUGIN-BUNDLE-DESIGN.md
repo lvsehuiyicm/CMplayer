@@ -1,6 +1,7 @@
 # 插件整合包（安装器）设计
 
-> 状态：已实施 ｜ 最后更新：2026-09-20 ｜ 关联版本：v0.3.4
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 > 关联文档：`docs/plugin/PLUGIN-DESIGN.md`（插件体系总纲）、`docs/plugin/PY-PLUGIN-DESIGN.md`、`docs/plugin/QJS-PLUGIN-DESIGN.md`
 
 ## 一、背景与目标

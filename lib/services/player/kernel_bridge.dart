@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/services.dart'
     show MethodChannel, PlatformException;
 
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 
 /// 桥接事件（原生 KernelBridgeHost 'event' 回包的轻封装）。

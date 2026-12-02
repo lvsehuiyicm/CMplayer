@@ -7,7 +7,6 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/log/audit_log.dart';
-import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/box_backup.dart';
 import 'package:ds_player/utils/history_backup.dart';
@@ -273,13 +272,12 @@ abstract final class BackupRestore {
       // 驱动 MyApp rebuild 换 ThemeData（forceAppUpdate=ANR 实锤禁用；
       // Get.appUpdate 够不到 ThemeData 生成，theme_utils 头注释）
       if (selected.contains('settings')) {
-        // open 版无授权凭证需要重载/重封。servicesRepo/marketList 均在
+        // open 版无授权凭证需要重载/重封。servicesRepo 在
         // setting 箱（A1 根修）：一次性守卫会把还原的新配置挡在内存外，
         // 后续 save 用旧内存覆盖 box = 真丢——时序在写箱完成后、结果返回
         // 前，reload 后内存=box 关闭覆盖窗口
         ThemeUtils.bumpRevision();
         await ServiceManager.reloadFromBox();
-        await MarketManager.reloadFromBox();
       }
     } catch (e) {
       debugPrint('[backup] reload dispatch failed: $e');

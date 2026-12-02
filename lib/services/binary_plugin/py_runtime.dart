@@ -44,8 +44,8 @@ abstract final class PyRuntime {
   };
 
   /// 定位已安装的 Python 运行时；未安装返回 null（调用方提示）。
-  /// 主动 scan 而非读缓存：依赖管理等通道可能在插件页从未打开（缓存为
-  /// 空/陈旧）时调用，如 plugininstall 刚装完立查。
+  /// 主动 scan 而非读缓存：依赖管理等通道可能在运行时刚装完（缓存为
+  /// 空/陈旧）时调用。
   /// win32 包（python-win，PC-PLUGIN-DESIGN §4.4）：binaries.win32 =
   /// bin/python.exe 本体（无 loader 段），site-packages 布局 Lib/site-packages。
   static Future<PyRuntimeInfo?> locate() async {

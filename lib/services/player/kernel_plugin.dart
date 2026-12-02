@@ -8,8 +8,6 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart'
-    show DeviceAbis;
 import 'package:ds_player/utils/platform_utils.dart';
 
 /// MPV 内置 so 信息：libDir + 版本双概念（docs/plugin/PY-PLUGIN-DESIGN.md）
@@ -77,24 +75,6 @@ abstract final class KernelPluginManager {
   /// 清除插件信息缓存（插件管理页「重新检测」用：装/卸插件后重查通道）
   static void invalidateInfo() => _info = null;
 
-  /// 通用包安装探测（通道复用）：整合包安装器横幅消费
-  /// （bundle 已装且有未就位插件时引导，docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五）。
-  /// 返回 versionName，未装返回 null。
-  static Future<String?> queryPackageVersion(String pkg) async {
-    if (!Platform.isAndroid) return null;
-    try {
-      final res = await _channel.invokeMethod<Object>('isPackageInstalled', {
-        'package': pkg,
-      });
-      if (res is Map && res['installed'] == true) {
-        return res['versionName']?.toString();
-      }
-    } catch (e) {
-      if (kDebugMode) debugPrint('[plugin] isPackageInstalled failed: $e');
-    }
-    return null;
-  }
-
   /// 通用插件信息查询（fjs 等纯 so 提供者插件复用本通道；不会走 MPV 的
   /// files 目录优先逻辑）。[lib] 是存在性校验的 so 名，必须与目标插件实际
   /// 承载的 so 一致（原生侧缺省按 libmpv.so 校验）。
@@ -127,55 +107,6 @@ abstract final class KernelPluginManager {
   }) async {
     final info = await queryPluginInfoOf(pkg, lib: lib);
     return info?['libDir']?.toString();
-  }
-
-  /// 插件签名信任状态（2026-10-22 插件劫持防护的 UI 侧）。
-  ///
-  /// verdict 三态：
-  /// - `ok` → 官方签名或用户已授权，正常加载；
-  /// - `foreign` → 装了但签名未获信任 → **加载会被拒**，卡片要标警告并给
-  ///   「信任并启用」出口（`pluginTrustAccept`）；
-  /// - `absent` → 未安装。
-  ///
-  /// 非 Android / 通道异常返回 null（桌面无 APK 概念，不做此判定）。
-  static Future<({String verdict, List<String> certs, List<String> recorded})?>
-      pluginTrustState(String pkg) async {
-    if (!Platform.isAndroid) return null;
-    try {
-      final res = await _channel
-          .invokeMethod<Map>('pluginTrustState', {'package': pkg});
-      if (res == null) return null;
-      return (
-        verdict: res['verdict']?.toString() ?? 'absent',
-        certs: [
-          for (final c in (res['certs'] as List? ?? const [])) c.toString(),
-        ],
-        recorded: [
-          for (final c in (res['recorded'] as List? ?? const [])) c.toString(),
-        ],
-      );
-    } catch (e) {
-      if (kDebugMode) debugPrint('[plugin] pluginTrustState($pkg) failed: $e');
-      return null;
-    }
-  }
-
-  /// 信任当前**已安装**的插件版本（用户点「信任并启用」）。
-  ///
-  /// 为什么需要手动出口：装机时的自动记录（TOFU）只覆盖「经本应用安装」
-  /// 的包；文件管理器直装 / 商店更新 / 用户自编译 三种情况没有记录，加载
-  /// 会被拒。这里让用户显式授权一次（记录的是**当前包的证书**，之后若被
-  /// 换成别的签名仍会重新拦截）。
-  static Future<bool> pluginTrustAccept(String pkg) async {
-    if (!Platform.isAndroid) return false;
-    try {
-      return await _channel
-              .invokeMethod<bool>('pluginTrustAccept', {'package': pkg}) ??
-          false;
-    } catch (e) {
-      if (kDebugMode) debugPrint('[plugin] pluginTrustAccept($pkg) failed: $e');
-      return false;
-    }
   }
 
   /// FFmpeg 软解 so 内置加载（Stage 5c 起随主程序打包）：原生侧幂等
@@ -230,75 +161,6 @@ abstract final class KernelPluginManager {
       reason: 'MPV 内核不可用（安装包缺失 libmpv.so）',
       fromFiles: false,
     );
-  }
-
-  /// 一键转换收尾：跳系统卸载确认页移除插件 APK（app 无静默卸载权限，
-  /// 用户在系统页点一次确认）。[package] 缺省卸 MPV 插件（原生缺省），
-  /// 其他插件传各自包名。返回 null=已跳转，否则为错误提示。
-  static Future<String?> requestUninstallApk({String? package}) async {
-    if (!Platform.isAndroid) return '仅 Android 支持';
-    try {
-      await _channel.invokeMethod<Object>(
-        'uninstallPluginApk',
-        package == null ? null : {'package': package},
-      );
-      return null;
-    } catch (e) {
-      return '跳转卸载失败：$e';
-    }
-  }
-
-  /// 拉起目标包的主界面（约定类名 `<pkg>.MainActivity`，与各插件工程一致）。
-  /// 返回 null=已跳转，否则为错误提示。
-  static Future<String?> launchPackageMain(String pkg) async {
-    if (!Platform.isAndroid) return '仅 Android 支持';
-    try {
-      await _channel.invokeMethod<Object>('launchMainActivity', {
-        'package': pkg,
-      });
-      return null;
-    } catch (e) {
-      return '跳转失败：$e';
-    }
-  }
-
-  // ======== 市场安装 APK 直装通道（docs/plugin/PLUGIN-MARKET-DESIGN.md §6.2）========
-
-  /// 经 FileProvider 拉起系统安装器安装 [path]（cache 内 APK）。
-  /// 返回 null=已拉起，否则为错误提示。
-  static Future<String?> installApkFromCache(String path) async {
-    if (!Platform.isAndroid) return '仅 Android 支持 APK 安装';
-    try {
-      await _channel.invokeMethod<Object>('installApkFromCache', {
-        'path': path,
-      });
-      return null;
-    } catch (e) {
-      return '拉起安装器失败：$e';
-    }
-  }
-
-  /// 是否已授予「安装未知应用」权限
-  static Future<bool> canInstallUnknownApps() async {
-    if (!Platform.isAndroid) return true;
-    try {
-      return await _channel.invokeMethod<bool>('canInstallUnknownApps') == true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// 跳系统「安装未知应用」授权页（本 app 项）。
-  /// 返回是否成功跳转——TV 盒子普遍裁掉了该设置页（当贝 DBBOX5C 实测
-  /// No activities found），调用方须区分：失败时不可让用户干等授权。
-  static Future<bool> openUnknownAppSettings() async {
-    if (!Platform.isAndroid) return false;
-    try {
-      await _channel.invokeMethod<Object>('openUnknownAppSettings');
-      return true;
-    } catch (_) {
-      return false;
-    }
   }
 
   /// 内置 MPV so 信息（libDir + 版本双概念，缓存）。Stage 5b 起查主程序

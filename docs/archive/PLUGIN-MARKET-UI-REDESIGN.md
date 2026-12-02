@@ -1,6 +1,7 @@
 # 市场弹层 UI 重构（添加市场 / 管理市场）
 
-> 状态：已实施 ｜ 最后更新：2026-09-16 ｜ 关联文档：PLUGIN-MARKET-DESIGN.md §7.3 ｜ 关联代码：lib/pages/plugins/widgets/market_tab.dart
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 
 ## 一、现状问题
 

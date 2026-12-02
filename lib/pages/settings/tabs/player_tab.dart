@@ -1,5 +1,4 @@
 import 'package:ds_player/pages/common/focus/tv_slider.dart';
-import 'package:ds_player/build_config.dart';
 import 'package:ds_player/models/common/super_resolution_type.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
@@ -24,7 +23,7 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/plugin/player_kernel/exo_kernel.dart';
 import 'package:ds_player/utils/storage_key.dart';
 
-/// 播放器设置：内核选择（MPV 插件）+ 播放行为 + 渲染解码 + 弹幕 + 嗅探 + 网络
+/// 播放器设置：内核选择（内置）+ 播放行为 + 渲染解码 + 弹幕 + 嗅探 + 网络
 class PlayerTab extends StatefulWidget {
   const PlayerTab({super.key});
 
@@ -33,10 +32,7 @@ class PlayerTab extends StatefulWidget {
 }
 
 class _PlayerTabState extends State<PlayerTab> {
-  String? _pluginVersion;
-  bool? _pluginInstalled; // null = 查询中
-  bool _pluginFromFiles = false; // 插件中心 files 目录安装形态
-  bool? _ijkInstalled; // IJK 插件探测（null = 查询中）
+  bool? _pluginInstalled; // null = 查询中（仅桌面分支消费：MPV 段置灰）
   // 输入框 controller 收归 State 生命周期（附注隐患：原 build 期每次新建
   // TextEditingController 不 dispose——泄漏 + setState 后光标丢失）
   final _uaCtrl = TextEditingController(text: Pref.customUserAgent);
@@ -70,14 +66,9 @@ class _PlayerTabState extends State<PlayerTab> {
 
   Future<void> _probePlugin() async {
     final avail = await KernelPluginManager.mpvAvailability();
-    final info = await KernelPluginManager.mpvPluginInfo();
-    final ijk = await KernelBridgeManager.ijkAvailability();
     if (!mounted) return;
     setState(() {
       _pluginInstalled = avail.usable;
-      _pluginFromFiles = avail.fromFiles;
-      _pluginVersion = info?.effectivePluginVersion;
-      _ijkInstalled = ijk.usable;
     });
   }
 
@@ -106,35 +97,6 @@ class _PlayerTabState extends State<PlayerTab> {
                 onSelectionChanged: _onKernelChanged,
               ),
             ),
-            if (_pluginInstalled == false)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.download_outlined, size: 16),
-                  label: const Text('安装 MPV 内核插件'),
-                  onPressed: _showPluginInstallDialog,
-                ),
-              ),
-            if (_ijkInstalled == false)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.download_outlined, size: 16),
-                  label: const Text('安装 IJK 内核插件'),
-                  onPressed: () => _showPluginInstallDialog(ijk: true),
-                ),
-              ),
-            if (_pluginInstalled == true &&
-                Pref.playerKernel == KernelId.mpv &&
-                !KernelPluginManager.mpvLoaded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.link_outlined, size: 16),
-                  label: const Text('复制插件下载链接（更新插件）'),
-                  onPressed: _copyReleasesLink,
-                ),
-              ),
           ] else
             ListTile(
               dense: true,
@@ -502,21 +464,9 @@ class _PlayerTabState extends State<PlayerTab> {
     return '$prefer · 切换后下次播放生效$suffix';
   }
 
+  /// 内核副标题：Stage 5e 起 MPV/IJK 均内置，不再展示插件安装态。
   String _pluginSubtitle() {
-    switch (_pluginInstalled) {
-      case null:
-        return '当前：${Pref.playerKernel.label}，重进播放生效 · 插件检测中…';
-      case false:
-        return '未安装 · 仅 Exo 内核 · 当前：ExoPlayer';
-      case true:
-        final source = _pluginFromFiles ? '（插件中心）' : '';
-        final ver = (_pluginFromFiles ||
-                _pluginVersion == null ||
-                _pluginVersion!.isEmpty)
-            ? ''
-            : ' v$_pluginVersion';
-        return '已安装$source$ver · 当前：${Pref.playerKernel.label}';
-    }
+    return '当前：${Pref.playerKernel.label}，重进播放生效';
   }
 
   Future<void> _onKernelChanged(Set<KernelId> modes) async {
@@ -524,7 +474,6 @@ class _PlayerTabState extends State<PlayerTab> {
       final err = await KernelPluginManager.ensureMpvLoaded();
       if (err != null) {
         SmartDialog.showToast(err);
-        await _probePlugin();
         return;
       }
     }
@@ -532,7 +481,6 @@ class _PlayerTabState extends State<PlayerTab> {
       final err = await KernelBridgeManager.ensureBridgeLoaded();
       if (err != null) {
         SmartDialog.showToast(err);
-        await _probePlugin();
         return;
       }
     }
@@ -541,63 +489,6 @@ class _PlayerTabState extends State<PlayerTab> {
         target: '播放内核', after: {'kernel': modes.first.name});
     SmartDialog.showToast('已切换内核，重新进入播放生效');
     setState(() {});
-  }
-
-  Future<void> _showPluginInstallDialog({bool ijk = false}) async {
-    final name = ijk ? 'IJK' : 'MPV';
-    final fileHint = ijk
-        ? 'DsPlayer-IJK-kernel-plugin-*.apk'
-        : 'DsPlayer-MPV-kernel-plugin-*.apk';
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('安装 $name 内核插件'),
-        // 滚动兜底：横屏矮视口 + 系统大字号下 3 段文本逼近可用高度上限
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$name 内核由独立插件包提供（本体默认 Exo 内核）。'
-                '请到 Releases 页下载 $fileHint 安装，'
-                '安装后回到本页切换内核即可。',
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '校验：下载后对比 SHA-256（见 Releases 附件）',
-                style: TextStyle(fontSize: 11, color: _cs(context).outline),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                BuildConfig.releasesUrl,
-                style: TextStyle(fontSize: 11, color: _cs(context).primary),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: const Text('关闭'),
-          ),
-          FilledButton.icon(
-            icon: const Icon(Icons.copy, size: 14),
-            label: const Text('复制链接'),
-            onPressed: () {
-              _copyReleasesLink();
-              Get.back();
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _copyReleasesLink() async {
-    await Clipboard.setData(const ClipboardData(text: BuildConfig.releasesUrl));
-    SmartDialog.showToast('已复制 Releases 链接');
   }
 
   ColorScheme _cs(BuildContext context) => Theme.of(context).colorScheme;

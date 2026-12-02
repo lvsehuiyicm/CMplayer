@@ -820,8 +820,7 @@ abstract final class ServiceManager {
   /// app 共存（通道不存在静默跳过，§九.3）。
   /// **统计口径（用户拍板）**：插件 N / 服务 M = 运行中且声明端口
   ///（[ServiceConfig.resolvePort] 非空）的服务数与它们引用的插件数
-  ///（pluginRefs 并集去重）——「已装插件数」口径与插件中心展示对不上已
-  /// 弃用。gw/统计随服务状态变化快照刷新，网关起停本身不触发本函数
+  ///（pluginRefs 并集去重）——「已装插件数」口径已弃用。gw/统计随服务状态变化快照刷新，网关起停本身不触发本函数
   static void _syncForegroundService() {
     if (!Platform.isAndroid) return;
     final running = [

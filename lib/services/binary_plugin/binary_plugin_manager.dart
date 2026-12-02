@@ -16,7 +16,7 @@ import 'package:path_provider/path_provider.dart';
 /// 二进制插件运行时（docs/plugin/BINARY-PLUGIN-DESIGN.md §四）：单例静态管理器，
 /// 按插件名（= `plugins/<name>` 目录名）管理子进程生命周期。
 ///
-/// 目录布局（与 PluginCenter 同根 getApplicationSupportDirectory()/plugins）：
+/// 目录布局（getApplicationSupportDirectory()/plugins 下）：
 /// ```
 /// plugins/<name>/
 /// ├── plugin.json   包元数据（升级覆盖）
@@ -38,8 +38,8 @@ abstract final class BinaryPluginManager {
   static _BinaryPluginHandle _handleOf(String name) =>
       _handles.putIfAbsent(name, () => _BinaryPluginHandle(name));
 
-  /// 插件目录（与 PluginCenter.filesPluginDir 同根；不反向 import
-  /// PluginCenter 以免循环依赖——本目录规则两侧保持一致）
+  /// 插件目录（getApplicationSupportDirectory()/plugins/<name>；
+  /// 本目录规则与旧 files 导入路径保持一致）
   static Future<Directory> pluginDir(String name) async {
     final base = await getApplicationSupportDirectory();
     return Directory('${base.path}/plugins/$name');
@@ -78,7 +78,7 @@ abstract final class BinaryPluginManager {
     return out;
   }
 
-  // ============ 导入（PluginCenter.installFromFile 的 binary 路由消费）============
+  // ============ 导入（binary 包落盘入口）============
 
   /// 纯校验（无 IO，可离线单测）：包名合法 / 平台二进制存在 / 全条目名
   /// 无 `..` 穿越 / 魔数匹配。失败抛 FormatException。
@@ -171,7 +171,7 @@ abstract final class BinaryPluginManager {
     // 动态库目录）残留占体积且新 `bin/php` + 旧 `php/php` 双布局并存
     //（批次 #6：覆盖安装不共存）。binary（非 runtime）不受影响，其
     // 「config.json 不触碰」语义保持。可能锁 bin/ 的常驻子进程（py
-    // worker）由调用方装前停掉（plugin_center），此处无需兜底
+    // worker）由调用方装前停掉，此处无需兜底
     if (info.isRuntime && dir.existsSync()) {
       for (final e in dir.listSync()) {
         final name = e.uri.pathSegments.where((s) => s.isNotEmpty).last;

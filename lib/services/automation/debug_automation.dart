@@ -18,7 +18,6 @@ import 'package:ds_player/pages/action/action_entry.dart'
     show executeSpecialAction;
 import 'package:ds_player/pages/detail/binge_mode.dart' show BingeMode;
 import 'package:ds_player/pages/detail/detail_controller.dart';
-import 'package:ds_player/pages/plugins/widgets/py_deps_sheet.dart';
 import 'package:ds_player/services/infra/asset_pack.dart';
 import 'package:ds_player/services/automation/automation_core.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
@@ -26,12 +25,10 @@ import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
-import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_top_bar.dart';
 import 'package:ds_player/pages/child_lock/child_lock_controller.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/log/audit_log.dart';
-import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_exporter.dart';
 import 'package:ds_player/services/log/log_level.dart';
@@ -107,14 +104,12 @@ import 'package:get/get.dart';
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action fav                  # 收藏/取消收藏当前片
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action nav    --es arg settings # 路由跳转（settings/favorite/history）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action tap    --es arg player.next # 按语义 id 点击自绘控件
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action mktinstall --es arg <条目id> # 安装市场条目（官方 install 链）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action svc    --es arg "start|stop|restart|autostart <服务id> [on|off]" # 服务控制直驱
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action danmaku_base --es arg <baseURL> # 弹幕接口注入（空串重置官方）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action qjs    --es arg start|ping|crash|stat # :qjs 引擎进程隔离验证
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action list                  # logcat 列出当前全部可点 id
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action back
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action reload               # 重载点播列表
-/// adb shell am broadcast -a com.dsplayer.DEBUG --es action install --es arg <zip/apk绝对路径>  # 插件包导入（binary 验收）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action binplug --es arg "status|start|stop|restart|kill9 [插件名]"  # binary 插件服务控制（缺插件名取首个）
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action exit                 # 退出 app
 /// adb shell am broadcast -a com.dsplayer.DEBUG --es action perf --es arg start # 帧时间采样开（debug-only，T18）
@@ -866,7 +861,6 @@ abstract final class DebugAutomation {
         const table = <String, String>{
           'favorite': Routes.favorite,
           'history': Routes.history,
-          'plugins': Routes.plugins,
           'pysources': Routes.pySources,
           'customtabs': Routes.customTabs,
           'backup-center': Routes.backupCenter,
@@ -895,53 +889,6 @@ abstract final class DebugAutomation {
       // 按语义 id 点击自绘控件（UiActions 注册表）
       final err = UiActions.invoke(arg ?? '');
       _toast(err ?? '已触发 $arg');
-    },
-    'marketadd': (arg) async {
-      // 市场自测直驱：arg=索引 URL/本地路径 → addSource（含拉取验证与
-      // 失败回滚），UI 弹层留给人工验收
-      if (arg == null || arg.isEmpty) {
-        _toast('marketadd 需要 arg=索引地址');
-      } else {
-        await MarketManager.ensureLoaded();
-        final err = await MarketManager.addSource(arg);
-        _toast(err ?? '已添加市场 $arg');
-      }
-    },
-    'marketrefresh': (arg) async {
-      // 市场自测直驱：重拉全部启用市场 + 本地探测
-      await MarketManager.ensureLoaded();
-      final fails = await MarketManager.refreshAll();
-      await MarketManager.probeLocal();
-      _toast(fails == 0 ? '市场已刷新' : '$fails 个市场拉取失败');
-    },
-    'marketdel': (arg) async {
-      // 市场自测直驱：arg=来源 url 子串匹配删除
-      await MarketManager.ensureLoaded();
-      final s = MarketManager.sources
-          .firstWhereOrNull((x) => x.url.contains(arg ?? '§'));
-      if (s == null) {
-        _toast('未找到匹配市场');
-      } else {
-        MarketManager.removeSource(s.id);
-        _toast('已删除 ${s.url}');
-      }
-    },
-    'mktinstall': (arg) async {
-      // 市场自测直驱：arg=条目 id → 装最高版本条目（下载/md5/类型分发
-      // 全走 MarketManager.install 官方链），UI 弹层留给人工验收
-      await MarketManager.ensureLoaded();
-      final m = MarketManager.merged().firstWhereOrNull((x) => x.id == arg);
-      if (m == null) {
-        _toast('未找到市场条目: $arg（先 marketrefresh）');
-      } else {
-        try {
-          await MarketManager.install(m.best);
-          await MarketManager.probeLocal();
-          _toast('已安装 ${m.name} v${m.version}');
-        } catch (e) {
-          _toast('安装失败 $arg: $e');
-        }
-      }
     },
     'svc': (arg) async {
       // 服务自测直驱：arg="start|stop|restart <服务 id>" 或
@@ -1445,17 +1392,6 @@ abstract final class DebugAutomation {
       await PyWorkerClient.shutdown(); // PC py worker 常驻进程清算（§5.2）
       await SystemNavigator.pop();
     },
-    'install': (arg) async {
-      // 插件包导入自动化（arg=zip/apk 绝对路径；binary 导入链路验收用，
-      // 免手动 FilePicker）：导入后失效 binary 扫描缓存
-      try {
-        final r = await PluginCenter.installFromFile(arg!);
-        BinaryPluginManager.invalidateScan();
-        _toast('已安装 ${r.installed} 个组件（版本 ${r.version}）');
-      } catch (e) {
-        _toast('安装失败：$e');
-      }
-    },
     'binplug': (arg) async {
       // binary 插件自动化（arg=status|start|stop|restart|kill9 [插件名]，
       // 缺省 status；不指定插件名取首个扫描到的插件——多插件共存时须按名，
@@ -1647,37 +1583,6 @@ abstract final class DebugAutomation {
             'err=${ServiceManager.lastErrorOf(c.id)}');
         _toast('service ${c.name}: ${ServiceManager.statusOf(c.id).name}');
       }());
-    },
-    'plugininstall': (arg) async {
-      // 装本地插件包（zip/apk 绝对路径，走 PluginCenter 完整导入链路；
-      // 插件自动化验收通道——SAF 选文件无法全自动）
-      final p = (arg ?? '').trim();
-      if (p.isEmpty) {
-        _toast('plugininstall 需要包路径');
-        return;
-      }
-      try {
-        final r = await PluginCenter.installFromFile(p);
-        // installFromFile 不含扫描失效（market 链路的 invalidateAll 在上层），
-        // 此处补齐：binary 类包落盘后立即对 scan/依赖管理可见
-        BinaryPluginManager.invalidateScan();
-        debugPrint('[DSDEBUG] plugininstall: name=${r.name} '
-            'installed=${r.installed} version=${r.version}');
-        _toast('已安装 ${r.name} ${r.version}');
-      } catch (e) {
-        debugPrint('[DSDEBUG] plugininstall failed: $e');
-        _toast('安装失败：$e');
-      }
-    },
-    'pydepsui': (arg) async {
-      // 打开「依赖管理」弹层（UI 验收通道：卡片按钮坐标随滚动漂移，
-      // 广播打开绕开坐标依赖；弹层内交互仍真实 UI）
-      final ctx = Get.context;
-      if (ctx == null) {
-        _toast('pydepsui: 无 context');
-        return;
-      }
-      unawaited(showPyDepsSheet(ctx));
     },
     'pydeps': (arg) async {      // Python 运行时依赖管理通道（与「依赖管理」弹层同产品代码路径）：
       // arg=list | install:<spec> | uninstall:<包名>

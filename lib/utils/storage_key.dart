@@ -311,9 +311,6 @@ abstract final class SettingBoxKey {
   static const String showLiveTab = 'showLiveTab';
   /// 自定义底部导航标签页配置（JSON 数组，docs/ui/CUSTOM-NAV-TAB-DESIGN.md §2.1）
   static const String customTabs = 'customTabs';
-  /// 插件中心插件卡置顶集合（JSON 字符串数组：descriptor marketId /
-  /// binary 实体名 / 桌面槽位 `runtime:<id>`，2026-10-13）
-  static const String pinnedPlugins = 'pinnedPlugins';
   /// 用户导入的源文件夹列表（JSON 字符串数组：绝对路径有序表；
   /// 文件夹导入时持久化，本地源同步除内置目录外一并扫描，
   /// 直接读原文件夹不复制）
@@ -402,7 +399,7 @@ abstract final class SettingBoxKey {
 
   /// 插件/服务的「运行日志」弹层自动滚动（默认开）：新日志到达时自动贴到
   /// 最新位置；用户上滑查看历史时自动暂停，回到底部自动恢复。全局一份，
-  /// 插件中心「插件」「服务」两处的日志弹层共用（2026-10-19）
+  /// 各处日志弹层共用（2026-10-19）
   static const String logSheetAutoScroll = 'logSheetAutoScroll';
 
   /// 童锁（默认开）：冷启动需点亮七段 LED 拼出随机数字，验证通过才进软件；
@@ -511,12 +508,8 @@ abstract final class SettingBoxKey {
   static const String drpy3StoreSnapshots = 'drpy3StoreSnapshots';
   /// 电视页最后频道记忆
   static const String liveLastChannel = 'liveLastChannel';
-  /// 插件市场 GitHub 代理前缀
-  static const String marketGithubProxy = 'marketGithubProxy';
   /// 插件市场来源列表
   static const String marketList = 'marketList';
-  /// 市场显示全部架构条目（默认关 = 只显示适配当前平台的）
-  static const String showAllPlatformPlugins = 'showAllPlatformPlugins';
   /// 服务配置（drpys/T4-PHP/node 等）
   static const String servicesRepo = 'servicesRepo';
   /// MCP 遥控开关与令牌

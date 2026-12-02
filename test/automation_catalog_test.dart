@@ -49,7 +49,7 @@ void main() {
       'danmu', 'fav', 'controls', 'channel', 'source', 'back', 'exit',
       'dump', 'tap', 'nav', 'logpull', 'svc',
       // B1/M1：产品能力全量补入后的关键面抽检
-      'search', 'vodopen', 'install', 'mktinstall', 'sourcecheck', 'sandbox',
+      'search', 'vodopen', 'sourcecheck', 'sandbox',
       'services', 'pystate', 'pydeps', 'qjs', 'webeval', 'childlock', 'fixad',
       'local_scan', 'binplug', 'srcaction',
       // 服务端托管 Pro 页面（WebView DOM，唯一自动化入口）

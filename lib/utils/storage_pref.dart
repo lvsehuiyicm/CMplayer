@@ -819,20 +819,6 @@ abstract final class Pref {
       SettingBoxKey.customTabs,
       JsonUtils.encode(v.map((e) => e.toJson()).toList()));
 
-  /// 插件中心置顶插件 key 集合（descriptor marketId / binary 实体名 /
-  /// 桌面槽位 `runtime:<id>`；置顶卡排在插件 tab 列表最前，长按卡切换）
-  static List<String> get pinnedPlugins {
-    final raw = _setting.get(SettingBoxKey.pinnedPlugins);
-    if (raw is String && raw.isNotEmpty) {
-      final list = JsonUtils.parseStrict(raw);
-      if (list is List) return list.cast<String>().toList();
-    }
-    return [];
-  }
-
-  static set pinnedPlugins(List<String> v) => _setting.put(
-      SettingBoxKey.pinnedPlugins, v.isEmpty ? '' : jsonEncode(v));
-
   /// 用户导入的源文件夹列表（绝对路径有序表；文件夹导入时持久化，
   /// 本地源同步时除内置目录外一并扫描；文件夹被删/移走时扫描跳过）
   static List<String> get importedSourceFolders {
@@ -1519,7 +1505,7 @@ abstract final class Pref {
   static set logAuditUnlocked(bool v) =>
       _setting.put(SettingBoxKey.logAuditUnlocked, v);
 
-  /// 运行日志弹层自动滚动（插件中心「插件」「服务」日志共用；默认开）
+  /// 运行日志弹层自动滚动（各处日志共用；默认开）
   static bool get logSheetAutoScroll =>
       _setting.get(SettingBoxKey.logSheetAutoScroll, defaultValue: true);
 
@@ -1586,24 +1572,6 @@ abstract final class Pref {
   static set logBuffer(int v) =>
       _setting.put(SettingBoxKey.logBuffer, v.clamp(0, 3));
 
-  /// 市场功能 GitHub 加速代理前缀（docs/plugin/PLUGIN-MARKET-DESIGN.md §十二）：
-  /// '' = 直连；非空 = 代理前缀（以 / 结尾，拼接原始 GitHub URL）。
-  /// 默认取实测最快的内置代理（与 MarketManager.githubProxies 首项一致）
-  static String get marketGithubProxy =>
-      _setting.get(SettingBoxKey.marketGithubProxy, defaultValue: kDefaultGithubProxy);
-
-  static set marketGithubProxy(String v) =>
-      _setting.put(SettingBoxKey.marketGithubProxy, v);
-
-  /// 市场显示「全部架构」条目（MARKET-PLATFORM-ADAPT-DESIGN §4.1）：
-  /// 默认关 = 只显示适配当前平台（或已安装，豁免）的条目；开 = 显示全部
-  /// （浏览 ≠ 可装，不适配条目仍置灰禁装）。
-  static bool get showAllPlatformPlugins =>
-      _setting.get(SettingBoxKey.showAllPlatformPlugins, defaultValue: false);
-
-  static set showAllPlatformPlugins(bool v) =>
-      _setting.put(SettingBoxKey.showAllPlatformPlugins, v);
-
   // ===== 首页内容源模式（2026-10-20）=====
 
   /// 首页内容源模式：`follow`（跟随点播源，**默认**）/
@@ -1663,7 +1631,6 @@ abstract final class Pref {
     SettingBoxKey.customTabs,
     // 插件与服务内容
     SettingBoxKey.marketList, // 插件市场来源
-    SettingBoxKey.marketGithubProxy, // 市场 GitHub 代理前缀
     SettingBoxKey.servicesRepo, // 服务配置（drpys/T4-PHP/node 等）
     // 与源配套的凭据及一次性标记
     SettingBoxKey.webviewAuthMap, // WebView Basic Auth 凭证
@@ -1748,7 +1715,3 @@ abstract final class Pref {
     return doomed.length;
   }
 }
-
-/// 市场功能 GitHub 加速代理默认前缀（实测最快；与
-/// MarketManager.githubProxies 首项保持一致，勿单改其一）
-const String kDefaultGithubProxy = 'https://gh-proxy.com/';

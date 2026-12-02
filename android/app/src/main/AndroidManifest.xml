@@ -1,11 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- 内核插件可见性（Android 11+ 包可见性；targetSdk 28 下不过滤，
-         此声明为未来提升 targetSdk 的保险 + 插件整合包横幅检测用） -->
-    <queries>
-        <!-- 插件整合包安装器（docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五） -->
-        <package android:name="com.dsplayer.plugin.bundle" />
-    </queries>
     <!-- ============================================================
          调试指令总线权限（2026-10-21 外部实测报告 F-01/F-02 修复）
          ============================================================

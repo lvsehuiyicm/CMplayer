@@ -119,8 +119,6 @@
 | [docs/plugin/pc-plugin-prototype.html](plugin/pc-plugin-prototype.html) | PC 端插件中心原型（html，桌面窗口 Rail 形态，插件/服务/市场三 Tab + 平台徽标 + 系统运行时探测态） | 设计稿 |
 | [docs/plugin/PLAYGROUND-DESIGN.md](plugin/PLAYGROUND-DESIGN.md) | 编程调试界面：workspace 工作区（js/php/py + hello 示例）+ 编辑器（二期 re_editor 高亮已实施）/终端控制台 + 四运行时通道（qjs evalScript 现成 / php·node one-shot / py AIDL 新增 execCode） | 部分实施（仅 node 通道实跑待验） |
 | [docs/plugin/playground-prototype.html](plugin/playground-prototype.html) | 编程调试界面原型（html，配套 PLAYGROUND-DESIGN.md） | 设计稿 |
-| [docs/plugin/PLUGIN-BUNDLE-DESIGN.md](plugin/PLUGIN-BUNDLE-DESIGN.md) | 插件整合包（安装器壳）设计 | 已实施（真机一键导入验收通过） |
-| [docs/plugin/PLUGIN-CENTER-DESIGN.md](plugin/PLUGIN-CENTER-DESIGN.md) | 插件中心：zip/apk 导入 files 免安装 + 一键转换 | 已实施 |
 | [docs/plugin/PLUGIN-DESIGN.md](plugin/PLUGIN-DESIGN.md) | 内核插件机制（检测 / 跨包 dlopen / 回退；§八 import 型统一生命周期） | 已实施 |
 | [docs/plugin/PLUGIN-DISTRIBUTION.md](plugin/PLUGIN-DISTRIBUTION.md) | 插件分发与版本管理 | 已实施 |
 | [docs/plugin/PY-FS-GUARD-DESIGN.md](plugin/PY-FS-GUARD-DESIGN.md) | py 源文件系统守卫（零存储权限铁律 + fs_guard 白名单 + 逃逸面封堵） | 部分实施（真机验收待做） |
@@ -134,16 +132,7 @@
 | [docs/plugin/service-demo-prototype.html](plugin/service-demo-prototype.html) | 服务 Demo 引导原型（html） | 设计稿 |
 | [docs/plugin/SERVICE-PATH-INSERT-DESIGN.md](plugin/SERVICE-PATH-INSERT-DESIGN.md) | 服务表单路径插入：SAF 选文件/目录一键回填启动参数（tree/document URI 解码 + __sdcard__ 归一） | 已实施（真机验收通过） |
 | [docs/plugin/service-path-insert-prototype.html](plugin/service-path-insert-prototype.html) | 服务表单路径插入原型（html） | 设计稿 |
-| [docs/plugin/PLUGIN-CENTER-UI-REDESIGN.md](plugin/PLUGIN-CENTER-UI-REDESIGN.md) | 插件中心 UI 重构（AppBar 紧凑化 + 摘要条对齐与主题色适配） | 已实施 |
-| [docs/plugin/plugin-center-redesign-prototype.html](plugin/plugin-center-redesign-prototype.html) | 插件中心 UI 重构原型（html） | 设计稿 |
-| [docs/plugin/PLUGIN-MARKET-DESIGN.md](plugin/PLUGIN-MARKET-DESIGN.md) | 插件市场：插件中心第三 Tab——市场索引 JSON（在线/本地）在线安装插件（import 静默 / apk 系统安装）+ 多市场归并择优 + 官方市场预置（hjdhnx/dsplayer-plugin 已建仓） | 已实施（真机验收通过） |
 | [docs/plugin/PC-NATIVE-PLUGIN-SPLIT-DESIGN.md](plugin/PC-NATIVE-PLUGIN-SPLIT-DESIGN.md) | PC 原生库插件拆包 + MDK 缺省内核：qjs-win/mpv-win 市场插件化（native-lib 消费模式）+ fvp(MDK) 内置为 Windows 缺省内核，本体 46→约33MB。§〇=实施结论（四处偏差：libmpv: 直载替 SetDllDirectoryW、/DELAYLOAD 延迟加载、空壳保留 pluginClass+CMake、win 包不进 PluginDescriptors.all） | 已实施 |
-| [docs/plugin/MARKET-ABI-ADAPT-DESIGN.md](plugin/MARKET-ABI-ADAPT-DESIGN.md) | 市场架构（ABI）适配：abis 字段（缺省=arm64-v8a/显式[]=不限）+ 判定基准=宿主进程 ABI + 三层拦截（列表隐藏/置灰/install 守卫）+ import 按宿主 ABI 提取与包内终判 + 32 位 qjs 补位包 qjs-arm32（CI v7a so + NaN-boxing 值编组兼容） | 已实施 |
-| [docs/plugin/MARKET-PLATFORM-ADAPT-DESIGN.md](plugin/MARKET-PLATFORM-ADAPT-DESIGN.md) | 市场多架构适配+仓库规范化：平台判定对称化（Android 拦 win 条目省流量）+ 默认过滤与「全部架构」开关 + 官方仓 platforms 全量显式/禁多合一（mediaProxy 拆包）/README↔market.json↔packages 对账闸门 + RELEASE.md Windows 节重写 | 已实施 |
-| [docs/plugin/PLUGIN-MARKET-UI-REDESIGN.md](plugin/PLUGIN-MARKET-UI-REDESIGN.md) | 市场弹层 UI 重构：管理市场行卡重构（开关右上/⋮收纳删除）/添加一步式/边距规范 | 已实施 |
-| [docs/plugin/market-prototype.html](plugin/market-prototype.html) | 插件市场原型（html） | 设计稿 |
-| [docs/plugin/market-ui-redesign-prototype.html](plugin/market-ui-redesign-prototype.html) | 市场弹层 UI 重构原型：管理市场/添加市场（html，配套 PLUGIN-MARKET-UI-REDESIGN.md） | 设计稿 |
-| [docs/plugin/plugin-center-unify-prototype.html](plugin/plugin-center-unify-prototype.html) | 插件中心统一 UI 原型：顶部动作分 tab 归属 + 添加入口 FAB 化（html） | 已实施 |
 | [docs/plugin/binary-plugin-prototype.html](plugin/binary-plugin-prototype.html) | 二进制插件原型（html） | 设计稿 |
 
 ### agent/ · App 内置 Coding Agent
@@ -171,6 +160,17 @@
 | [docs/archive/DRPY3-PLUGIN-DESIGN.md](archive/DRPY3-PLUGIN-DESIGN.md) | drpy3 规则集成设计（fjs 引擎时代；被 DR3-QJS-ULTRA-MIGRATION 取代，2026-09-27 退役） | 背景资料 |
 | [REFACTOR-REPORT.md](archive/REFACTOR-REPORT.md) | 一次性无人值守安全重构报告（历史快照） | 背景资料 |
 | [NIGHTLY-REPORT.md](archive/NIGHTLY-REPORT.md) | 夜间批次实施历史验收报告 | 背景资料 |
+| [docs/archive/PLUGIN-BUNDLE-DESIGN.md](archive/PLUGIN-BUNDLE-DESIGN.md) | 插件整合包（安装器壳）设计（Stage 5e 随插件中心删除） | 背景资料 |
+| [docs/archive/PLUGIN-CENTER-DESIGN.md](archive/PLUGIN-CENTER-DESIGN.md) | 插件中心：zip/apk 导入 files 免安装 + 一键转换（Stage 5e 删除） | 背景资料 |
+| [docs/archive/PLUGIN-CENTER-UI-REDESIGN.md](archive/PLUGIN-CENTER-UI-REDESIGN.md) | 插件中心 UI 重构（AppBar 紧凑化 + 摘要条对齐与主题色适配）（Stage 5e 删除） | 背景资料 |
+| [docs/archive/plugin-center-redesign-prototype.html](archive/plugin-center-redesign-prototype.html) | 插件中心 UI 重构原型（html）（Stage 5e 删除） | 背景资料 |
+| [docs/archive/plugin-center-unify-prototype.html](archive/plugin-center-unify-prototype.html) | 插件中心统一 UI 原型（html）（Stage 5e 删除） | 背景资料 |
+| [docs/archive/PLUGIN-MARKET-DESIGN.md](archive/PLUGIN-MARKET-DESIGN.md) | 插件市场：市场索引 JSON 在线安装插件 + 多市场归并择优（Stage 5e 删除） | 背景资料 |
+| [docs/archive/PLUGIN-MARKET-UI-REDESIGN.md](archive/PLUGIN-MARKET-UI-REDESIGN.md) | 市场弹层 UI 重构（Stage 5e 删除） | 背景资料 |
+| [docs/archive/market-prototype.html](archive/market-prototype.html) | 插件市场原型（html）（Stage 5e 删除） | 背景资料 |
+| [docs/archive/market-ui-redesign-prototype.html](archive/market-ui-redesign-prototype.html) | 市场弹层 UI 重构原型（html）（Stage 5e 删除） | 背景资料 |
+| [docs/archive/MARKET-ABI-ADAPT-DESIGN.md](archive/MARKET-ABI-ADAPT-DESIGN.md) | 市场架构（ABI）适配：abis 字段 + 宿主进程 ABI 判定（Stage 5e 删除） | 背景资料 |
+| [docs/archive/MARKET-PLATFORM-ADAPT-DESIGN.md](archive/MARKET-PLATFORM-ADAPT-DESIGN.md) | 市场多架构适配 + 仓库规范化（Stage 5e 删除） | 背景资料 |
 
 ### music/ · 音乐播放器及其形态演进
 

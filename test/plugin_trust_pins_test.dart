@@ -81,17 +81,6 @@ void main() {
         reason: '缺手动信任出口 → 文件管理器直装的三方插件无从恢复');
   });
 
-  test('装机路径在拉起系统安装器之前记录信任', () {
-    final act = readRaw(
-        'android/app/src/main/kotlin/com/dsplayer/ds_player/MainActivity.kt');
-    // installApkFromCache 是所有 APK 安装（市场 + 导入）的唯一出口
-    final idx = act.indexOf('"installApkFromCache"');
-    expect(idx, greaterThanOrEqualTo(0));
-    final tail = act.substring(idx, idx + 3000);
-    expect(tail.contains('PluginTrust.recordFromApk'), isTrue,
-        reason: 'installApkFromCache 未记录信任 → 三方插件装完加载被拒');
-  });
-
   test('通用包探测（isPackageInstalled）不带签名门（IDM+ 等外部 App 也用）', () {
     final act = readRaw(
         'android/app/src/main/kotlin/com/dsplayer/ds_player/MainActivity.kt');
@@ -110,15 +99,6 @@ void main() {
         reason: 'isPackageInstalled 是通用存在性探测，加签名门会误伤外部 App 探测');
   });
 
-  test('插件中心有「信任并启用」UI 出口', () {
-    final raw = readRaw('lib/pages/plugins/plugins_page.dart');
-    expect(raw.contains('_untrustedCard'), isTrue,
-        reason: '缺「签名未信任」卡 → 三方插件装了用不了且无从恢复');
-    expect(raw.contains('pluginTrustAccept'), isTrue);
-    expect(raw.contains('apkUntrusted'), isTrue,
-        reason: '插件卡必须能区分「未安装」与「装了但签名不可信」');
-  });
-
   // ---- 二进制插件（用户明确要求「必须保证可用」）----
   //
   // 二进制插件是 zip 导入 → 解压到 app 私有目录 plugins/<name>/bin/ →
@@ -126,26 +106,11 @@ void main() {
   // 因此本轮的插件劫持防护对它们零影响——这条守卫锁住「不要给这条链加签名门」，
   // 否则整个三方二进制插件生态立即失效。
 
+  // Stage 5e 起 PluginCenter 已删，binary 包导入入口随之移除；本守卫只锁
+  // BinaryPluginManager 本身不掺入 APK 签名判定（运行时落盘/启动链）。
   test('二进制插件安装链不带任何签名门（zip 导入 → 私有目录 → 子进程）', () {
-    final pc = readRaw('lib/services/plugin_center.dart');
-    // runtimeBinary 分支必须直达 BinaryPluginManager.installFromEntries
-    final idx = pc.indexOf('if (meta.runtimeBinary)');
-    expect(idx, greaterThanOrEqualTo(0), reason: 'binary 路由判定消失');
-    final block = pc.substring(idx, idx + 1200);
-    expect(block.contains('BinaryPluginManager.installFromEntries'), isTrue);
-    expect(block.contains('PluginTrust'), isFalse,
-        reason: 'binary 插件无 APK 可验签——加门等于废掉整个二进制插件生态');
-
     final bm = readRaw('lib/services/binary_plugin/binary_plugin_manager.dart');
     expect(bm.contains('PluginTrust'), isFalse,
         reason: 'bin 目录落盘/启动链不得掺入 APK 签名判定');
-  });
-
-  test('so 载体组件包（files 导入）同样不被签名门挡住', () {
-    final pc = readRaw('lib/services/plugin_center.dart');
-    // soPack 分支：so 直接写到 plugins/<dir>/，不经 APK
-    expect(pc.contains('soEntries.forEach'), isTrue);
-    expect(pc.contains("File('\${dir.path}/\$name').writeAsBytesSync(data)"), isTrue,
-        reason: 'so 载体导入落盘结构变了，守卫需同步评审');
   });
 }

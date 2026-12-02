@@ -78,7 +78,7 @@ abstract final class PyWorkerClient {
   static Future<String?> _doStart() async {
     final rt = await locateFn();
     if (rt == null) {
-      return '未安装 Python 运行时插件（python-win），请到插件中心安装';
+      return '未安装 Python 运行时（python-win）';
     }
     final workerScript = '${rt.dir.path}/bin/py_worker_server.py';
     if (!File(workerScript).existsSync()) {

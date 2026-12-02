@@ -107,7 +107,7 @@ object PluginTrust {
             }
     }
 
-    /** 信任当前**已安装**的版本（用户在插件中心点了「信任并启用」）。 */
+    /** 信任当前**已安装**的版本（手动信任出口；Stage 5e 起 UI 入口已随插件中心删除，方法保留）。 */
     fun recordInstalled(ctx: Context, pkg: String): Boolean {
         val certs = installedCerts(ctx, pkg)
         if (certs.isEmpty()) return false
@@ -117,13 +117,11 @@ object PluginTrust {
     /**
      * 在**拉起系统安装器之前**从 APK 文件读取 (包名, 证书) 并记录。
      *
-     * 这是三方插件的零摩擦入口：所有经过本应用的 APK 安装最终都走
-     * `MainActivity.installApkFromCache`，在这里读 APK 归档信息即可拿到
+     * 三方插件的零摩擦入口（供安装入口调用）：在这里读 APK 归档信息即可拿到
      * **用户即将安装的那个文件**的证书——与安装后的实际签名必然一致
      * （Android 安装器强制签名与更新一致性）。
      *
-     * 返回记录的包名；解析失败返回 null（此时不记录，装完后加载会被拒，
-     * 用户可在插件中心点「信任」）。
+     * 返回记录的包名；解析失败返回 null（此时不记录，装完后加载会被拒）。
      */
     fun recordFromApk(ctx: Context, path: String): String? {
         val info = archiveInfo(ctx, path) ?: return null

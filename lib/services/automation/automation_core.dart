@@ -48,11 +48,11 @@ abstract final class AutomationCore {
   /// 动作、或实际动作漏登记，任一方向都红灯；每行 `- name` 只写一个动作）。
   static const String actionCatalog = '''
 壳子自动化动作清单（action [arg]）——导航与页面：
-- tab <0首页/1点播/2电视/3搜索/4插件/5我的>   切 tab（非数字=label 包含唯一匹配自定义 tab）
+- tab <0首页/1点播/2电视/3搜索/4我的>   切 tab（非数字=label 包含唯一匹配自定义 tab）
 - tabcfg <tab> [on|off]          底栏常驻开关：home/vod/live/search，省略开关=翻转
 - homesource [follow|custom|status]  首页内容源模式
 - factoryreset yes               恢复出厂：UI 偏好重置、用户配置保留（须显式 yes）
-- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/plugins/pysources/customtabs/backup-center/source-check/site-trash/workspace/sandbox/shell-t4/folder/child-lock/push
+- nav <页面>                     路由跳转：settings[:0-4]/favorite/history/pysources/customtabs/backup-center/source-check/site-trash/workspace/sandbox/shell-t4/folder/child-lock/push
 - play [序号]                    进点播列表第 n 项详情并自动播放（默认 0）
 - search <关键词>                切搜索 tab 并直接发起搜索
 - vodopen <siteKey,vodId>        直开任意源任意影片详情（逗号分隔，与收藏/历史入口同构）
@@ -89,14 +89,8 @@ abstract final class AutomationCore {
 电视（电视页已加载时）：
 - channel <名称或序号>           切台（按名包含/纯数字序号）
 - source <序号>                  当前频道切源（1 起）
-插件与市场：
-- install <zip/apk 绝对路径>     插件包导入（binary 导入链路，免 FilePicker）
-- plugininstall <zip/apk 路径>   装本地插件包（PluginCenter 完整导入链）
+插件：
 - binplug status|start|stop|restart   binary 插件服务控制（首个扫描插件）
-- mktinstall <条目id>            安装市场条目（官方 install 链）
-- marketadd <索引URL/路径>       添加市场来源（含拉取验证与失败回滚）
-- marketdel <id>                 删除市场来源
-- marketrefresh                  重拉全部启用市场 + 本地探测
 py/qjs 引擎：
 - py <名称片段>                  切 py 源（缺省取第一个 py 源）
 - pyseed                         以 app 身份在本地源目录种测试源
@@ -105,7 +99,6 @@ py/qjs 引擎：
 - pykeepalive 0|1                py 抗杀保活开关
 - pystate                        py 引擎状态转储（回执含结构化 data）
 - pydeps list|install:<spec>|uninstall:<包名>   py 依赖管理
-- pydepsui                       打开「依赖管理」弹层
 - qjs start|ping|crash|stat      :qjs 引擎进程隔离验证
 - qjsipc on|off                  QJS 进程隔离灰度开关（空=查询）
 服务：

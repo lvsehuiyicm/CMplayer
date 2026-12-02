@@ -1,6 +1,7 @@
 # 插件市场多架构适配 + 仓库规范化 + 发版流程 PC 化设计
 
-> 状态：已实施 ｜ 最后更新：2026-10-14（架构维落地：开关语义补 ABI 维 + install 架构守卫） ｜ 关联代码：lib/services/plugin_market/market_model.dart + lib/services/plugin_market/market_manager.dart + lib/pages/plugins/widgets/market_tab.dart + docs/RELEASE.md + 市场仓 hjdhnx/dsplayer-plugin
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 
 ## §一 背景与实锤
 

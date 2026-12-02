@@ -1,6 +1,7 @@
 # 插件中心 UI 重构：AppBar 紧凑化 + 服务页摘要条对齐与主题色适配
 
-> 状态：已实施 ｜ 最后更新：2026-09-17 ｜ 关联代码：lib/pages/plugins/plugins_page.dart、lib/pages/plugins/widgets/services_tab.dart
+> 状态：背景资料 ｜ 最后更新：2026-12-02
+> ⚠️ **本文已退役（2026-12-02，Stage 5e）**：插件中心/市场已随单包化删除，机制不再存在——现行单包内置 py/QJS/MPV/IJK/FFmpeg，无插件安装入口。
 > 原型：`docs/plugin/plugin-center-redesign-prototype.html`（与 services-prototype.html 同一设计语言，动态主题四档）
 
 ## 一、问题清单（现状实锤）
