@@ -38,7 +38,7 @@ abstract final class BinaryPluginManager {
   static _BinaryPluginHandle _handleOf(String name) =>
       _handles.putIfAbsent(name, () => _BinaryPluginHandle(name));
 
-  /// 插件目录（getApplicationSupportDirectory()/plugins/<name>；
+  /// 插件目录（getApplicationSupportDirectory()/plugins/`<name>`；
   /// 本目录规则与旧 files 导入路径保持一致）
   static Future<Directory> pluginDir(String name) async {
     final base = await getApplicationSupportDirectory();

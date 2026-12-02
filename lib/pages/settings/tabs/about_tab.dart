@@ -5,7 +5,6 @@ import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/common/attributions.dart';
 import 'package:ds_player/common/constants.dart';
-import 'package:ds_player/pages/web/webview_page.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/log/log_bus.dart';
