@@ -1,10 +1,11 @@
 name: Build APKs
 
 # Builds the main app (arm64, release, signed with the debug keystore from
-# secret ANDROID_DEBUG_KEYSTORE_B64) and all five plugin APKs (py, ijk, mpv,
-# qjs, ffmpeg), and uploads all six as artifacts. Triggered by
-# workflow_dispatch (manual, or by the apply-staged workflow after it pushes
-# a change set).
+# secret ANDROID_DEBUG_KEYSTORE_B64) and the three remaining plugin APKs
+# (py, ijk, ffmpeg), and uploads all four as artifacts. QJS and MPV are
+# built into the main app since Stage 5b (their so files ship inside the
+# main APK). Triggered by workflow_dispatch (manual, or by the apply-staged
+# workflow after it pushes a change set).
 #
 # Pinned toolchain (do not upgrade): Flutter 3.47.2, JDK 24, AGP 9.1.0,
 # Gradle 9.3.1. Main app targetSdk is 28 (intentional, plugin exec/dlopen).
@@ -128,13 +129,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Build plugin APKs (ijk, mpv, qjs, ffmpeg)
+      - name: Build plugin APKs (ijk, ffmpeg)
         run: |
-          # The five convention plugins (dsplayer.plugin-convention) build
-          # with their own gradlew; no Python/Chaquopy needed. Signing comes
-          # from the convention (debug keystore injected above, USERPROFILE
-          # falls back to user.home on Linux). gradlew ships without +x.
-          for p in ijk mpv qjs ffmpeg; do
+          # The two remaining convention plugins (dsplayer.plugin-convention)
+          # build with their own gradlew; no Python/Chaquopy needed. Signing
+          # comes from the convention (debug keystore injected above,
+          # USERPROFILE falls back to user.home on Linux). gradlew ships
+          # without +x. (QJS/MPV are built into the main app since Stage 5b.)
+          for p in ijk ffmpeg; do
             echo "--- plugin_$p ---"
             cd "ext/plugin_$p"
             chmod +x gradlew
@@ -142,7 +144,7 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           done
 
-      - name: Fingerprint check (6 APKs must carry the same cert)
+      - name: Fingerprint check (4 APKs must carry the same cert)
         run: |
           set -euo pipefail
           # keytool -printcert -jarfile only reads v1 (JAR) signatures, but
@@ -165,7 +167,7 @@ jobs:
             test "$fp" = "$EXPECTED_FP_NORM" || { echo "$label fingerprint mismatch"; exit 1; }
           }
           check_apk "main" "build/app/outputs/flutter-apk/app-release.apk"
-          for p in python ijk mpv qjs ffmpeg; do
+          for p in python ijk ffmpeg; do
             check_apk "plugin_$p" "ext/plugin_$p/app/build/outputs/apk/release/app-release.apk"
           done
 
@@ -185,8 +187,6 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "dist/zhulong-${VER}-arm64.apk"
           cp ext/plugin_python/app/build/outputs/apk/release/app-release.apk "dist/zhulong-python-plugin-${VER}.apk"
           cp ext/plugin_ijk/app/build/outputs/apk/release/app-release.apk "dist/zhulong-ijk-plugin-${VER}.apk"
-          cp ext/plugin_mpv/app/build/outputs/apk/release/app-release.apk "dist/zhulong-mpv-plugin-${VER}.apk"
-          cp ext/plugin_qjs/app/build/outputs/apk/release/app-release.apk "dist/zhulong-qjs-plugin-${VER}.apk"
           cp ext/plugin_ffmpeg/app/build/outputs/apk/release/app-release.apk "dist/zhulong-ffmpeg-plugin-${VER}.apk"
           ls -la dist/
 
