@@ -95,13 +95,13 @@ void main() {
       includeFiles: true,
     );
     expect(zip, isNotNull);
-    expect(p.basename(zip!.path).startsWith('dsplayer_backup_'), isTrue);
+    expect(p.basename(zip!.path).startsWith('cmplayer_backup_'), isTrue);
 
     // manifest 逐字段
     final manifest = BackupService.readManifest(zip);
     expect(manifest, isNotNull);
     expect(manifest!['schema'], 1);
-    expect(manifest['app'], 'DsPlayer');
+    expect(manifest['app'], 'CMplayer');
     expect(manifest['platform'], isNotEmpty);
     final sections = manifest['sections'] as Map;
     expect((sections['favorites'] as Map)['box'], 'favorite');
@@ -152,16 +152,19 @@ void main() {
     expect(root.path.startsWith('/storage/emulated/0'), isFalse);
   });
 
-  test('滚动清理：只删 dsplayer_backup_*.zip 保 5 份，pre_restore 与用户文件不碰',
+  test('滚动清理：只删 cmplayer_backup_*.zip（旧前缀 dsplayer_backup_* 也认）保 5 份，pre_restore 与用户文件不碰',
       () async {
     // 独立目录：避免与导出用例产生的真实快照互相耦合（名字序受真实时钟影响）
-    final root = await Directory.systemTemp.createTemp('dsplayer_prune_test');
+    final root = await Directory.systemTemp.createTemp('cmplayer_prune_test');
     addTearDown(() => root.delete(recursive: true));
     for (var i = 1; i <= 7; i++) {
       File(p.join(root.path,
-              'dsplayer_backup_20260101_00000$i.zip'))
+              'cmplayer_backup_20260101_00000$i.zip'))
           .writeAsStringSync('x');
     }
+    // 旧前缀文件也认：时间最新，滚动清理后应保留
+    File(p.join(root.path, 'dsplayer_backup_20260101_000008.zip'))
+        .writeAsStringSync('x');
     File(p.join(root.path, 'pre_restore_backup_20251231_235959.zip'))
         .writeAsStringSync('x');
     File(p.join(root.path, '我的备份.zip')).writeAsStringSync('x');
@@ -169,14 +172,20 @@ void main() {
     await BackupService.pruneSnapshots(root);
     final names =
         root.listSync().whereType<File>().map((f) => p.basename(f.path)).toList();
-    final rolling =
-        names.where((n) => n.startsWith('dsplayer_backup_')).toList();
+    final rolling = names
+        .where((n) =>
+            n.startsWith('cmplayer_backup_') ||
+            n.startsWith('dsplayer_backup_'))
+        .toList();
     expect(rolling, hasLength(5));
-    expect(rolling, isNot(contains('dsplayer_backup_20260101_000001.zip')),
+    expect(rolling, isNot(contains('cmplayer_backup_20260101_000001.zip')),
         reason: '删最旧');
-    expect(rolling, isNot(contains('dsplayer_backup_20260101_000002.zip')));
-    expect(rolling, contains('dsplayer_backup_20260101_000007.zip'),
+    expect(rolling, isNot(contains('cmplayer_backup_20260101_000002.zip')));
+    expect(rolling, isNot(contains('cmplayer_backup_20260101_000003.zip')));
+    expect(rolling, contains('cmplayer_backup_20260101_000007.zip'),
         reason: '最新保留');
+    expect(rolling, contains('dsplayer_backup_20260101_000008.zip'),
+        reason: '旧前缀也认，时间最新所以保留');
     expect(names, contains('pre_restore_backup_20251231_235959.zip'));
     expect(names, contains('我的备份.zip'));
   });
@@ -218,7 +227,7 @@ void main() {
     expect(mine2!.withFiles, isFalse);
 
     // 坏 zip / 缺 manifest
-    final bad = File(p.join(zip!.parent.path, 'dsplayer_backup_20990101_000000.zip'))
+    final bad = File(p.join(zip!.parent.path, 'cmplayer_backup_20990101_000000.zip'))
       ..writeAsBytesSync(const [1, 2, 3, 4, 5]);
     expect(BackupService.readManifest(bad), isNull);
     await GStorage.video.clear();
@@ -229,7 +238,7 @@ void main() {
     // 中央目录窗口扫描与整表回落两条分支都须命中）。长名撑大中央目录
     // （1000 条 × ~300B > 256KB 头段窗口，强制走整表重读分支）
     final long = 'd' * 240;
-    final path = p.join(temp.path, 'dsplayer_backup_20990102_000000.zip');
+    final path = p.join(temp.path, 'cmplayer_backup_20990102_000000.zip');
     final encoder = ZipFileEncoder()..create(path);
     for (var i = 0; i < 1000; i++) {
       final data = utf8.encode('x$i');
@@ -238,7 +247,7 @@ void main() {
     }
     final manifest = utf8.encode(JsonUtils.encode({
       'schema': 1,
-      'app': 'DsPlayer',
+      'app': 'CMplayer',
       'sections': {
         'player': {'box': 'video', 'entries': {}}
       },
@@ -519,7 +528,7 @@ void main() {
       final unknownZip = File('${temp.path}/unknown.zip');
       final m = utf8.encode(JsonUtils.encode({
         'schema': 1,
-        'app': 'DsPlayer',
+        'app': 'CMplayer',
         'appVersion': 'test',
         'platform': 'unknown-os',
         'createdAt': DateTime.now().toIso8601String(),

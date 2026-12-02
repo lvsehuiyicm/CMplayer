@@ -149,7 +149,7 @@ class _BackupCenterPageState extends State<BackupCenterPage> {
             XFile(s.file.path,
                 mimeType: 'application/zip', name: p.basename(s.file.path)),
           ],
-          title: 'DsPlayer 备份',
+          title: 'CMplayer 备份',
         ),
       );
     } catch (e) {

@@ -13,7 +13,7 @@ import 'package:ds_player/plugin/player_kernel/widgets/kernel_progress_bar.dart'
     show KernelTimeLabel;
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
-import 'package:get/get.dart' show Obx;
+import 'package:get/get.dart' show Obx, RxInt;
 import 'package:material_ui/material_ui.dart';
 
 /// 统一底栏（P5 视觉规格按 docs/player/control-bar-mockup.html 渲染值，
@@ -52,6 +52,8 @@ class KernelBottomBar extends StatelessWidget {
     this.onShowEpisodes,
     this.onRecordIntroSkip,
     this.onRecordOutroSkip,
+    this.headSkipRx,
+    this.tailSkipRx,
     this.qualities,
     this.qualityIndex,
     this.onQualityChanged,
@@ -80,6 +82,11 @@ class KernelBottomBar extends StatelessWidget {
   /// 全屏「片头」「片尾」按钮回调（null = 不显示对应按钮；仅全屏渲染，见 _introSkipBtn/_outroSkipBtn）
   final VoidCallback? onRecordIntroSkip;
   final VoidCallback? onRecordOutroSkip;
+
+  /// 全屏「片头」「片尾」按钮标签的实时值（Obx 订阅）：有值显示「片头 X秒」/
+  /// 「片尾 X秒」，0 或 null 只显示「片头」/「片尾」
+  final RxInt? headSkipRx;
+  final RxInt? tailSkipRx;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
   final ValueChanged<int>? onQualityChanged;
@@ -177,8 +184,8 @@ class KernelBottomBar extends StatelessWidget {
           ]
         : <Widget>[
             if (caps.superResolution) _superResolutionMenu(context),
-            if (showRecordIntroSkip) _introSkipBtn(),
-            if (showRecordOutroSkip) _outroSkipBtn(),
+            if (showRecordIntroSkip) Obx(() => _introSkipBtn()),
+            if (showRecordOutroSkip) Obx(() => _outroSkipBtn()),
             if (showEpisodes) _episodeBtn(),
             if (showQuality) _qualityMenu(context),
             if (showRepeat) _repeatBtn(),
@@ -221,24 +228,30 @@ class KernelBottomBar extends StatelessWidget {
 
   /// 全屏「片头」钮（2026-12-03 用户定）：仅全屏点播场景渲染，
   /// 与「选集」同款式（图标+11px 标签）；点一下把当前位置记成本片的
-  /// 片头跳过时间，设置里跟着变
+  /// 片头跳过时间，设置里跟着变；记了时间后标签显示「片头 X秒」，
+  /// 没记时间只显示「片头」
   Widget _introSkipBtn() => _BarBtn(
         tooltip: '片头',
         onTap: onRecordIntroSkip,
         child: _iconLabel(
           const Icon(Icons.fast_forward, size: 18, color: Colors.white),
-          '片头',
+          headSkipRx != null && headSkipRx!.value > 0
+              ? '片头 ${headSkipRx!.value}秒'
+              : '片头',
         ),
       );
 
   /// 全屏「片尾」钮（2026-12-03 用户定）：同上；点一下把当前位置记成本片的
-  /// 片尾跳过时间，设置里跟着变
+  /// 片尾跳过时间，设置里跟着变；记了时间后标签显示「片尾 X秒」，
+  /// 没记时间只显示「片尾」
   Widget _outroSkipBtn() => _BarBtn(
         tooltip: '片尾',
         onTap: onRecordOutroSkip,
         child: _iconLabel(
           const Icon(Icons.skip_next, size: 18, color: Colors.white),
-          '片尾',
+          tailSkipRx != null && tailSkipRx!.value > 0
+              ? '片尾 ${tailSkipRx!.value}秒'
+              : '片尾',
         ),
       );
 

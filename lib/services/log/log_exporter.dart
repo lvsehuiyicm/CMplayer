@@ -85,7 +85,7 @@ abstract final class LogExporter {
   static Future<void> showExportSheet(
     BuildContext context, {
     String? content,
-    String filePrefix = 'dsplayer_log',
+    String filePrefix = 'cmplayer_log',
   }) async {
     final text = content ?? buildContent();
     await showLogSheet(
@@ -129,7 +129,7 @@ abstract final class LogExporter {
 
   /// 保存为 .txt（宿主导出面板直接消费；Android 侧经系统分享交付文件）
   static Future<void> saveTxt(String content,
-      {String filePrefix = 'dsplayer_log'}) async {
+      {String filePrefix = 'cmplayer_log'}) async {
     await _saveFile(content, filePrefix);
   }
 
@@ -143,7 +143,7 @@ abstract final class LogExporter {
   ///
   /// 返回落盘路径（失败返回 null，不抛——取证失败不该影响主流程）。
   static Future<String?> saveToSdcard(
-      {String filePrefix = 'dsplayer_log'}) async {
+      {String filePrefix = 'cmplayer_log'}) async {
     try {
       final content = buildContent();
       final dir = Directory('/storage/emulated/0/cmplayer/logs');
@@ -178,7 +178,7 @@ abstract final class LogExporter {
 
   /// 系统分享文本（宿主导出面板直接消费）
   static Future<void> share(String content,
-      {String filePrefix = 'dsplayer_log'}) async {
+      {String filePrefix = 'cmplayer_log'}) async {
     await _share(content, filePrefix);
   }
 

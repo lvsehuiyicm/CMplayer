@@ -1782,7 +1782,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
   Future<void> _exportSites() async {
     final content = site.exportSites();
     final location = await FilePicker.saveFile(
-      fileName: 'dsplayer_sites.json',
+      fileName: 'cmplayer_sites.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: utf8.encode(content),

@@ -108,8 +108,8 @@ Future<void> saveCoverToGallery(String rawUrl) async {
     final res = await SaverGallery.saveImage(
       bytes,
       fileName:
-          'dsplayer_cover_${DateTime.now().millisecondsSinceEpoch}.${_extOf(url)}',
-      albumPath: 'DsPlayer',
+          'cmplayer_cover_${DateTime.now().millisecondsSinceEpoch}.${_extOf(url)}',
+      albumPath: 'CMplayer',
       skipIfExists: false,
     );
     SmartDialog.showToast(res.isSuccess ? '已保存到相册' : '保存失败');

@@ -290,7 +290,7 @@ class _DataTabState extends State<DataTab> {
     String content,
   ) async {
     final location = await FilePicker.saveFile(
-      fileName: 'dsplayer_$name.json',
+      fileName: 'cmplayer_$name.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: utf8.encode(content),

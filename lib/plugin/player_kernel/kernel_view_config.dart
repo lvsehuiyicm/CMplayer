@@ -8,7 +8,7 @@ import 'package:ds_player/services/subtitle/external_sub_controller.dart';
 import 'package:flutter/widgets.dart'
     show BuildContext, IconData, ValueChanged, Widget;
 import 'package:flutter/foundation.dart' show VoidCallback;
-import 'package:get/get.dart' show Rx;
+import 'package:get/get.dart' show Rx, RxInt;
 
 /// 内核播放视图配置（AUDIT §D4/H6/M7）：buildKernelView 原逐级手抄的
 /// 25 参 / 两视图 27 字段扇出收拢单一参数对象——加控制项只改本类与
@@ -32,6 +32,8 @@ class KernelViewConfig {
     this.onEditSkip,
     this.onRecordIntroSkip,
     this.onRecordOutroSkip,
+    this.headSkipRx,
+    this.tailSkipRx,
     this.onSpeedChanged,
     this.onEnterPip,
     this.danmuWidget,
@@ -108,6 +110,12 @@ class KernelViewConfig {
   /// null = 不显示对应按钮
   final VoidCallback? onRecordIntroSkip;
   final VoidCallback? onRecordOutroSkip;
+
+  /// 全屏「片头」「片尾」按钮标签的实时值（宿主 DetailController.headSkipRx /
+  /// tailSkipRx）：底栏 Obx 订阅，有值显示「片头 X秒」/「片尾 X秒」，0 只显示
+  /// 「片头」/「片尾」；null = 不显示时间（与回调 null 时不显示按钮一致）
+  final RxInt? headSkipRx;
+  final RxInt? tailSkipRx;
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;

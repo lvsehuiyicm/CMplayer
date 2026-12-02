@@ -353,15 +353,23 @@ class DetailController extends GetxController {
   static const int _mergeMaxPages = 20;
   static const int _mergeMaxEpisodes = 500;
 
-  // 跳过片头/片尾（秒）：片记忆 > 全局默认 > 0
-  int _headSkip = 0;
-  int _tailSkip = 0;
+  // 跳过片头/片尾（秒）：片记忆 > 全局默认 > 0。
+  // RxInt：全屏「片头」「片尾」按钮标签要跟着值变（有值显示秒数），
+  // 底栏 Obx 直接读 Rx；int getter 留给进度条/设置面板等读快照的调用方
+  final _headSkip = 0.obs;
+  final _tailSkip = 0.obs;
 
   /// 跳过片头（秒），播放视图进度条区段用
-  int get headSkip => _headSkip;
+  int get headSkip => _headSkip.value;
 
   /// 跳过片尾（秒），播放视图进度条区段用
-  int get tailSkip => _tailSkip;
+  int get tailSkip => _tailSkip.value;
+
+  /// 跳过片头 Rx（全屏按钮标签用，底栏 Obx 订阅）
+  RxInt get headSkipRx => _headSkip;
+
+  /// 跳过片尾 Rx（全屏按钮标签用，底栏 Obx 订阅）
+  RxInt get tailSkipRx => _tailSkip;
 
   void init(T4Site site, T4Vod input) {
     this.site = site;
@@ -551,8 +559,8 @@ class DetailController extends GetxController {
 
   /// 片记忆 > 全局默认 > 0
   void _loadSkipMemory(Map<String, dynamic>? history) {
-    _headSkip = history?['headSkip'] as int? ?? Pref.skipHeadSeconds;
-    _tailSkip = history?['tailSkip'] as int? ?? Pref.skipTailSeconds;
+    _headSkip.value = history?['headSkip'] as int? ?? Pref.skipHeadSeconds;
+    _tailSkip.value = history?['tailSkip'] as int? ?? Pref.skipTailSeconds;
   }
 
   /// 合并列表全量拉取（docs/t4/MERGE-LIST-DESIGN.md §二）：ac=list 循环翻页
@@ -702,8 +710,8 @@ class DetailController extends GetxController {
     _manualParserId = null;
 
     // 跳过片头：历史进度未越过片头（< headSkip+5）才生效，取大者防回看被跳
-    if (_headSkip > 0 && !keepPosition && seekSeconds < _headSkip + 5) {
-      seekSeconds = math.max(seekSeconds, _headSkip);
+    if (_headSkip.value > 0 && !keepPosition && seekSeconds < _headSkip.value + 5) {
+      seekSeconds = math.max(seekSeconds, _headSkip.value);
     }
 
     // 提前创建内核（2026-09-12 播放器机制优化）：视频源点选集即挂载播放
@@ -2229,9 +2237,9 @@ class DetailController extends GetxController {
       _record(seconds);
     }
     // 跳过片尾：到达 duration - tailSkip 自动续播（防重入同款标志）
-    if (_tailSkip > 0 && !_autoNextCounting && _shouldAutoNext) {
+    if (_tailSkip.value > 0 && !_autoNextCounting && _shouldAutoNext) {
       final duration = player?.duration.value ?? 0;
-      if (duration > 60 && seconds >= duration - _tailSkip) {
+      if (duration > 60 && seconds >= duration - _tailSkip.value) {
         _autoNextCounting = true;
         _record();
         _onEpisodeEnd();
@@ -2257,8 +2265,8 @@ class DetailController extends GetxController {
       episodeIndex: episodeIndex.value,
       positionSeconds: seconds ?? plPlayer?.position.value ?? 0,
       durationSeconds: plPlayer?.duration.value,
-      headSkip: _headSkip,
-      tailSkip: _tailSkip,
+      headSkip: _headSkip.value,
+      tailSkip: _tailSkip.value,
       mergeVodId: _currentMergeVodId,
       mergeTid: _mergeMode ? _mergeTid : null,
       mergeCategoryName: _mergeMode ? _mergeCategoryName : null,
@@ -2372,31 +2380,31 @@ class DetailController extends GetxController {
   /// 写当前片记忆并立即生效（片头即时 seek，片尾等下次到点）。
   Future<void> editSkipPrompt() async {
     final (head, tail) = await showSkipPromptDialog(
-      _headSkip,
-      _tailSkip,
+      _headSkip.value,
+      _tailSkip.value,
       // 点选行在点下那一刻才读当前播放时间，保证记的是点下那一刻的时间
       positionSeconds: () => player?.position.value ?? 0,
       durationSeconds: () => player?.duration.value ?? 0,
     );
     if (head == null || tail == null) return;
-    final oldTail = _tailSkip;
-    _headSkip = head;
-    _tailSkip = tail;
+    final oldTail = _tailSkip.value;
+    _headSkip.value = head;
+    _tailSkip.value = tail;
     _record(); // 立即写回历史记录（含 headSkip/tailSkip 字段）
     SmartDialog.showToast('已保存本片跳过设置');
     // 片头立即生效：当前仍在片头内则 seek 过去
-    if (_headSkip > 0 && (player?.position.value ?? 0) < _headSkip + 5) {
-      await player?.seekTo(Duration(seconds: _headSkip));
+    if (_headSkip.value > 0 && (player?.position.value ?? 0) < _headSkip.value + 5) {
+      await player?.seekTo(Duration(seconds: _headSkip.value));
     }
-    if (_tailSkip > oldTail) {
-      SmartDialog.showToast('片尾将在结束前 $_tailSkip 秒自动跳过');
+    if (_tailSkip.value > oldTail) {
+      SmartDialog.showToast('片尾将在结束前 ${_tailSkip.value} 秒自动跳过');
     }
   }
 
   /// 全屏「片头」按钮：点一下把当前位置记成本片的片头跳过时间（2026-12-03 用户定，
   /// 片头、片尾两个按钮分开记，不按位置猜；记完设置里跟着变——同一份本片记忆，
   /// 不另起存储）：
-  /// position <= 180 秒 → _headSkip = position，_record() 写回本片历史；
+  /// position <= 180 秒 → _headSkip.value = position，_record() 写回本片历史；
   /// position > 180 秒 → 不记，toast 提示。
   /// 180 秒是上限：跳过设置对话框的滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
   void recordIntroSkip() {
@@ -2404,7 +2412,7 @@ class DetailController extends GetxController {
     final duration = player?.duration.value ?? 0;
     if (duration <= 0) return;
     if (position <= 180) {
-      _headSkip = position;
+      _headSkip.value = position;
       _record();
       SmartDialog.showToast('片头已记为 $position 秒');
       return;
@@ -2413,16 +2421,16 @@ class DetailController extends GetxController {
   }
 
   /// 全屏「片尾」按钮：点一下把当前位置记成本片的片尾跳过时间（同上）：
-  /// duration - position <= 180 秒 → _tailSkip = duration - position，_record()；
+  /// duration - position <= 180 秒 → _tailSkip.value = duration - position，_record()；
   /// 超过 180 秒 → 不记，toast 提示。
   void recordOutroSkip() {
     final position = player?.position.value ?? 0;
     final duration = player?.duration.value ?? 0;
     if (duration <= 0) return;
     if (duration - position <= 180) {
-      _tailSkip = duration - position;
+      _tailSkip.value = duration - position;
       _record();
-      SmartDialog.showToast('片尾已记为 $_tailSkip 秒');
+      SmartDialog.showToast('片尾已记为 ${_tailSkip.value} 秒');
       return;
     }
     SmartDialog.showToast('当前不在片尾范围内');

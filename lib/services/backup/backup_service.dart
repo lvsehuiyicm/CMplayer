@@ -21,7 +21,7 @@ import 'package:path/path.dart' as p;
 /// services}/<名>/`（import 类插件与服务本体，按需携带）；排除 *.log/*.tmp/
 /// __pycache__//cache/，node_modules 保留。落位 /sdcard/cmplayer/backup/
 ///（存储权限缺失回落 `<appSupport>/backup/`），滚动保留最近 5 份（只删
-/// dsplayer_backup_*.zip；恢复前快照 pre_restore_ 前缀不参与滚动）。
+/// cmplayer_backup_*.zip（旧前缀 dsplayer_backup_*.zip 也认）；恢复前快照 pre_restore_ 前缀不参与滚动）。
 /// 写法与 L1 同款：tmp + rename 原子。
 abstract final class BackupService {
   static const schema = 1;
@@ -30,7 +30,11 @@ abstract final class BackupService {
   /// 带本体单份体积上限：自动快照超限降级仅数据（手动「立即备份」恒按勾选）
   static const maxWithFilesBytes = 200 * 1024 * 1024;
 
-  static const _zipPrefix = 'dsplayer_backup_';
+  static const _zipPrefix = 'cmplayer_backup_';
+
+  /// 旧前缀（2026-12-03 改名：新备份用 cmplayer_backup_；恢复列表与滚动清理
+  /// 同时认旧前缀，旧备份照样能恢复、照样滚动清理）
+  static const _legacyZipPrefix = 'dsplayer_backup_';
   static const _preRestorePrefix = 'pre_restore_backup_';
 
   // ===== section 表（id 即 manifest key，顺序即展示/恢复依赖序）=====
@@ -131,7 +135,7 @@ abstract final class BackupService {
 
       final manifest = {
         'schema': schema,
-        'app': 'DsPlayer',
+        'app': 'CMplayer',
         'appVersion': Constants.appVersion,
         'platform': Platform.operatingSystem,
         'createdAt': now.toIso8601String(),
@@ -254,6 +258,7 @@ abstract final class BackupService {
           .whereType<File>()
           .where((f) =>
               p.basename(f.path).startsWith(_zipPrefix) ||
+              p.basename(f.path).startsWith(_legacyZipPrefix) ||
               p.basename(f.path).startsWith(_preRestorePrefix))
           .toList()
         ..sort((a, b) =>
@@ -413,15 +418,17 @@ abstract final class BackupService {
     }
   }
 
-  /// 滚动清理：只删本目录 dsplayer_backup_*.zip 的最旧份（保 keepCount 份），
-  /// pre_restore 快照与用户自放文件不碰
+  /// 滚动清理：只删本目录 cmplayer_backup_*.zip（及旧前缀 dsplayer_backup_*.zip）
+  /// 的最旧份（保 keepCount 份），pre_restore 快照与用户自放文件不碰
   static Future<void> pruneSnapshots(Directory? root) async {
     try {
       final dir = root ?? await backupRoot();
       final files = dir
           .listSync()
           .whereType<File>()
-          .where((f) => p.basename(f.path).startsWith(_zipPrefix))
+          .where((f) =>
+              p.basename(f.path).startsWith(_zipPrefix) ||
+              p.basename(f.path).startsWith(_legacyZipPrefix))
           .toList()
         ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
       for (final f in files.skip(keepCount)) {

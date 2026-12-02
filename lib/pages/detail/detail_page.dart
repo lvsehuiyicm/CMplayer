@@ -316,6 +316,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             onEditSkip: c.editSkipPrompt,
             onRecordIntroSkip: c.recordIntroSkip,
             onRecordOutroSkip: c.recordOutroSkip,
+            headSkipRx: c.headSkipRx,
+            tailSkipRx: c.tailSkipRx,
             onSpeedChanged: c.persistSpeed,
             onEnterPip: c.enterPip,
             // 弹幕门控（mockup 渲染规则）：无弹幕数据传 null——顶栏弹幕三钮
