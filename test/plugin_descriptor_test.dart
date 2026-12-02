@@ -1,6 +1,14 @@
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// 本地测试身份：arm64-only 默认矩阵（与已删的 py 插件身份同构）——
+/// Stage 5d 起 py 引擎内置，不再有 PythonPluginDescriptor，ABI 门控
+/// 测试改用此本地身份。
+const _arm64Only = PluginIdentity(
+  package: 'com.zhulong.plugin.test',
+  displayName: '测试插件',
+);
+
 void main() {
   group('DeviceAbis.abiFromVersion', () {
     test('Android 各进程 ABI 映射', () {
@@ -34,30 +42,22 @@ void main() {
     test('arm64 进程：arm64-only 插件均支持', () {
       DeviceAbis.versionSource =
           () => '3.47.2 (stable) on "android_arm64"';
-      expect(
-          DeviceAbis.supported(PythonPluginDescriptor.id.supportedAbis),
-          isTrue);
+      expect(DeviceAbis.supported(_arm64Only.supportedAbis), isTrue);
     });
 
     test('arm32 进程：arm64-only 插件不支持（MPV 回退 Exo 的前提同理）', () {
       DeviceAbis.versionSource = () => '3.47.2 (stable) on "android_arm"';
-      expect(
-          DeviceAbis.supported(PythonPluginDescriptor.id.supportedAbis),
-          isFalse);
+      expect(DeviceAbis.supported(_arm64Only.supportedAbis), isFalse);
     });
 
     test('x86_64 进程：arm64-only 插件不支持', () {
       DeviceAbis.versionSource = () => '3.47.2 (stable) on "android_x64"';
-      expect(
-          DeviceAbis.supported(PythonPluginDescriptor.id.supportedAbis),
-          isFalse);
+      expect(DeviceAbis.supported(_arm64Only.supportedAbis), isFalse);
     });
 
     test('进程 ABI 未知（桌面）放行', () {
       DeviceAbis.versionSource = () => '3.47.2 (stable) on "windows_x64"';
-      expect(
-          DeviceAbis.supported(PythonPluginDescriptor.id.supportedAbis),
-          isTrue);
+      expect(DeviceAbis.supported(_arm64Only.supportedAbis), isTrue);
     });
   });
 
@@ -77,14 +77,21 @@ void main() {
       }
     });
 
-    test('ABI 矩阵基线：剩余插件均为 arm64-only，binary 不限', () {
-      expect(PythonPluginDescriptor.id.supportedAbis, {'arm64-v8a'});
+    test('ABI 矩阵基线：剩余插件均为 arm64-only 或不限，binary 不限', () {
+      for (final d in PluginDescriptors.all) {
+        expect(
+          d.supportedAbis.isEmpty || d.supportedAbis == {'arm64-v8a'},
+          isTrue,
+          reason: '${d.displayName} 的 ABI 矩阵不在基线内',
+        );
+      }
+      expect(_arm64Only.supportedAbis, {'arm64-v8a'});
       expect(bundlePluginIdentity.supportedAbis, isEmpty);
     });
 
     test('files 目录与 so 载体一致性：无 files 通道的插件无 so 目录语义', () {
-      expect(PythonPluginDescriptor.id.filesDir, isNull,
-          reason: 'py 引擎 installMode=apk，无 files 导入通道');
+      expect(_arm64Only.filesDir, isNull,
+          reason: 'arm64-only 默认身份无 files 导入通道');
     });
   });
 }

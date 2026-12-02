@@ -7,7 +7,6 @@ import 'package:ds_player/services/drpy3/drpy3_service.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
-import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/json_utils.dart';
@@ -340,7 +339,8 @@ bool isEngineBucket(T4Site s) => s.isPy || s.isQjs || s.isDrpy3;
 /// 引擎可用性前置（D3）：不可用返回用户可读原因（→ not_supported 秒回
 /// 不烧超时），可用返回 null。qjs 系（qjs/dr3/dr2）同闸
 /// `Drpy3Service.availability()`（Stage 5b 起内置，引擎装载态唯一前提）；
-/// py = 开关 + 插件安装态（不触发 bindService——检测是诊断动作，不拉起插件）
+/// py = 内置引擎恒可用（Stage 5d 起主程序自带，不触发 bindService——
+/// 检测是诊断动作，不拉起引擎）
 Future<String?> engineUnavailableReason(T4Site s) async {
   // platform channel 无内建超时：插件进程异常时 queryPyPlugin/
   // queryNativeLibDir 挂住会让整轮 run 永不收尾（静态 _checking 卡死，
@@ -352,7 +352,6 @@ Future<String?> engineUnavailableReason(T4Site s) async {
     if (!Platform.isAndroid && !Platform.isWindows) {
       return 'Python 引擎（客户端）仅 Android/Windows';
     }
-    if (!Pref.pyPluginEnabled) return 'Python 引擎插件已停用（插件中心可开启）';
     if (Platform.isWindows) {
       final rt = await PyRuntime.locate()
           .timeout(const Duration(seconds: 5), onTimeout: () => null);
@@ -361,9 +360,7 @@ Future<String?> engineUnavailableReason(T4Site s) async {
       }
       return null;
     }
-    final installed = await PyPluginManager.isInstalled()
-        .timeout(const Duration(seconds: 5), onTimeout: () => true);
-    if (!installed) return '未安装 Python 引擎插件';
+    // Android：引擎内置进主程序（Stage 5d），恒可用
     return null;
   }
   if (s.isQjs || s.isDrpy3) {

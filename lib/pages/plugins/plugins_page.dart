@@ -26,14 +26,11 @@ import 'package:ds_player/services/binary_plugin/system_runtime_probe.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/gateway/mcp_server.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
-import 'package:ds_player/services/diag/device_env.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/services/plugin_market/market_manager.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
-import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
-import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -90,12 +87,6 @@ class _PluginsPageState extends State<PluginsPage>
 
   bool _loading = true;
   bool _importing = false;
-  bool _pyStorageGranted = true;
-
-  /// 小米系机型（澎湃OS/MIUI 对独立插件进程管控最激进）：py 卡片动态提示
-  /// 开「抗杀保活」（_query 时经 DeviceEnv 判定，manufacturer=XIAOMI 全覆盖
-  /// 小米/Redmi/POCO）
-  bool _isXiaomi = false;
   String? _bundleVersion;
 
   /// binary 插件状态事件订阅（卡片 hints 实时刷新）
@@ -254,8 +245,6 @@ class _PluginsPageState extends State<PluginsPage>
 
   PluginStatus _st(PluginDescriptor d) => _statuses[d] ?? const PluginStatus();
 
-  // —— 各插件状态便捷读取（值全部来自统一 probe）——
-  bool get _pyInstalled => _st(PluginDescriptors.py).apkInstalled;
   @override
   void initState() {
     super.initState();
@@ -427,12 +416,6 @@ class _PluginsPageState extends State<PluginsPage>
     for (final d in PluginDescriptors.all) {
       statuses[d] = await d.probe();
     }
-    final pyStorage =
-        Platform.isAndroid && await PyPluginManager.hasStoragePermission();
-    final env = Platform.isAndroid ? await DeviceEnv.fetch() : null;
-    final isXiaomi = (env?['manufacturer'] ?? '').toUpperCase().contains(
-      'XIAOMI',
-    );
     final bundleVersion = Platform.isAndroid
         ? await KernelPluginManager.queryPackageVersion(
             bundlePluginIdentity.package,
@@ -444,8 +427,6 @@ class _PluginsPageState extends State<PluginsPage>
       _statuses
         ..clear()
         ..addAll(statuses);
-      _pyStorageGranted = pyStorage;
-      _isXiaomi = isXiaomi;
       _bundleVersion = bundleVersion;
     });
   }
@@ -648,10 +629,6 @@ class _PluginsPageState extends State<PluginsPage>
       'plugins.saf': _openSafFolder,
       'plugins.import': _askImport,
       'plugins.rescan': () => _askRescan(context),
-      'plugins.py.perm': _ensurePyStorage,
-      'plugins.py.allfiles': _openPyAllFilesAccess,
-      'plugins.py.write': _togglePyWriteGrant,
-      'plugins.py.uninstall': () => _uninstallPyApk(context),
       'plugins.bundle': _openBundleInstaller,
       'plugins.bundle.binary': _importBinaryFromBundle,
       'plugins.services': () => _tabController.animateTo(1),
@@ -847,38 +824,6 @@ class _PluginsPageState extends State<PluginsPage>
     SmartDialog.showToast(
       await StoragePermission.has() ? '文件夹授权成功' : '已授权但目录仍不可写，请选择 dsplayer 目录',
     );
-  }
-
-  /// py 卡片「卸载」：跳系统卸载确认页移除插件 APK
-  Future<void> _uninstallPyApk(BuildContext context) async {
-    if (!_pyInstalled) {
-      SmartDialog.showToast('Python 引擎插件未安装');
-      return;
-    }
-    final ok = await confirmAction(
-      context,
-      content:
-          '将跳转系统设置手动卸载 Python 引擎插件 APK'
-          '（卸载后 py 源不可用，sdcard 本地源文件保留），确定继续？',
-      confirmText: '卸载',
-    );
-    if (!ok) return;
-    final err = await PyPluginManager.requestUninstallApk();
-    if (err != null) {
-      SmartDialog.showToast(err);
-    } else {
-      KernelPluginManager.invalidateInfo();
-    }
-  }
-
-  /// py 卡片「授权文件访问」：完整授权流程（系统页三级兜底 + 幽灵态
-  /// 自动落 SAF 文件夹授权），失败原因如实提示（此前误把失败当成功
-  /// 提示「请在系统页开启后返回」，用户只看到误导文案无任何页面弹出）
-  Future<void> _ensurePyStorage() async {
-    final err = await StoragePermission.ensureCompatible();
-    if (err != null) {
-      SmartDialog.showToast(err);
-    }
   }
 
   /// 存储权限授权管理（app 级基础能力入口）：已授权 toast 确认；
@@ -1549,7 +1494,6 @@ class _PluginsPageState extends State<PluginsPage>
     if (_st(d).apkUntrusted && !_st(d).apkInstalled) {
       return _untrustedCard(context, cs, d);
     }
-    if (identical(d, PluginDescriptors.py)) return _pyCard(context, cs);
     if (identical(d, PluginDescriptors.binary)) {
       return _binaryCards(context, cs);
     }
@@ -2117,68 +2061,7 @@ class _PluginsPageState extends State<PluginsPage>
   }
 
   /// QJS 爬虫引擎卡片（统一模板）
-  /// py 源「写入守卫」开关（批次 #4 语义反转后：插件默认 audit——写删只记
-  /// 日志放行，源可用性优先；开关=是否彻底关闭守卫）。开 = fs_guard off
-  /// （全放行不记日志）；关 = audit（默认）。无授权引导：零存储权限铁律
-  /// 下守卫是唯一写删约束面，sdcard 公共区由 OS uid 级阻断恒不可写。
-  Future<void> _togglePyWriteGrant() async {
-    final v = !Pref.pyWriteGrant;
-    Pref.pyWriteGrant = v;
-    setState(() {});
-    await PyPluginManager.applyFsGuardMode();
-    SmartDialog.showToast(
-      v ? 'py 守卫已全关（off）：写删不再记录日志' : 'py 守卫已恢复审计（audit）：写删记录日志但放行',
-    );
-  }
-
-  /// 拉起插件「所有文件访问」授权页（文件浏览器式本地源需要插件进程持
-  /// 读权限，py 1.1.3+ 才声明 MANAGE_EXTERNAL_STORAGE——旧版插件系统页
-  /// 开关呈灰色不可点，先提示走市场更新）
-  Future<void> _openPyAllFilesAccess() async {
-    final parts = (PyPluginManager.pluginVersion ?? '')
-        .split('.')
-        .map((e) => int.tryParse(e) ?? 0)
-        .toList();
-    final ok =
-        parts.length >= 3 &&
-        (parts[0] > 1 ||
-            (parts[0] == 1 && parts[1] > 1) ||
-            (parts[0] == 1 && parts[1] == 1 && parts[2] >= 3));
-    if (!ok) {
-      SmartDialog.showToast('需先在市场更新 py 插件到 1.1.3 以上');
-      return;
-    }
-    await PyPluginManager.openPluginAllFilesAccess();
-    SmartDialog.showToast('请为「DsPlayer Python 引擎」开启所有文件访问');
-  }
-
-  /// py 插件「抗杀保活」开关：开 = 绑定去 BIND_NOT_FOREGROUND 换 BIND_IMPORTANT
-  /// （进程重要性≥宿主前台，激进 ROM 不冻杀）；关 = 后台压权默认档。
-  /// 切换后立即重绑生效；低端机若感觉滑动掉帧应关回（py 重活由插件侧
-  /// Binder 线程 background 优先级让路 UI，但进程调度类仍进前台组）。
-  Future<void> _togglePyKeepAlive() async {
-    final v = !Pref.pyKeepAlive;
-    Pref.pyKeepAlive = v;
-    setState(() {});
-    await PyPluginManager.applyKeepAlive();
-    SmartDialog.showToast(
-      v ? '抗杀保活已开启：py 进程优先级随宿主，激进 ROM 不再冻杀' : '抗杀保活已关闭：py 进程回后台压权（UI 优先）',
-    );
-  }
-
-  /// py 引擎运行态（卡片状态行，_query/init/resume 时刷新）：绑定态 + 会话内
-  /// 被清理次数。未绑定是常态（懒绑定，首次使用 py 源才拉起），文案避免吓用户。
-  String _pyEngineState() {
-    if (PyPluginManager.isBound) {
-      return PyPluginManager.notBoundStrikes > 0
-          ? ' · 引擎运行中（本会话被系统清理 ${PyPluginManager.notBoundStrikes} 次）'
-          : ' · 引擎运行中';
-    }
-    return ' · 引擎未运行（首次使用 py 源时自动拉起）';
-  }
-
-  /// Python 爬虫引擎卡片（统一模板）
-  /// 引擎源并发配置（2026-10-14 用户需求）：py/qjs 插件卡操作列共用。
+  /// 引擎源并发配置（2026-10-14 用户需求）：qjs 插件卡操作列。
   /// 滑块 0-32（0 视为 1 串行），默认 8——确定落盘，作用于聚合搜索并发、
   /// 源检测引擎桶并发（qjs 另含引擎池容量）
   Future<void> _showEngineConcurrency(BuildContext context,
@@ -2236,85 +2119,4 @@ class _PluginsPageState extends State<PluginsPage>
     SmartDialog.showToast(
         '$title：${v <= 0 ? '串行' : '$v 路'}（下次搜索/检测生效）');
   }
-
-  Widget _pyCard(BuildContext context, ColorScheme cs) {
-    return PluginCard(
-      icon: Icons.terminal,
-      title: 'Python 爬虫引擎插件',
-      enabled: Pref.pyPluginEnabled,
-      onToggle: (v) {
-        Pref.pyPluginEnabled = v;
-        setState(() {});
-        SmartDialog.showToast(v ? '已启用，重新进入 py 源生效' : '已停用，py 源入口将不可用');
-      },
-      statusLine:
-          '来源：已安装应用 · 插件版本 '
-          '${PyPluginManager.pluginVersion ?? '1.0.0'}'
-          ' · Python ${PyPluginManager.componentVersion ?? ''}'
-          '${_pyEngineState()}',
-      hints: [
-        if (!_pyStorageGranted)
-          const PluginCardHint('未授权文件访问（本地源需要）', error: true),
-        if (_isXiaomi && _pyInstalled && !Pref.pyKeepAlive)
-          const PluginCardHint(
-            '澎湃OS/MIUI 严格管控独立插件进程，建议开启下方「抗杀保活」',
-            highlight: true,
-          ),
-        ..._marketHints(
-          'py',
-          localVersion: PyPluginManager.pluginVersion ?? '',
-        ),
-      ],
-      description:
-          '提供本地 Python 爬虫源执行引擎：接口配置 type=3 的 .py 源'
-          '自动进入点播源列表（首次使用自动缓存），并支持 sdcard 本地 .py 源文件。',
-      specialActions: [
-        // 左侧为插件专属按钮（授权/管理），卸载固定右下角
-        PluginCardAction(
-          '引擎并发：${Pref.pyEngineConcurrencyRaw <= 0 ? '串行' : Pref.pyEngineConcurrencyRaw}',
-          Icons.speed,
-          () => _showEngineConcurrency(context, isPy: true),
-        ),
-        if (!_pyStorageGranted)
-          PluginCardAction('授权文件访问', Icons.folder_open, _ensurePyStorage),
-        if (_pyInstalled)
-          PluginCardAction('自启动设置', Icons.settings_applications, () async {
-            await PyPluginManager.openAppDetailsSettings();
-            SmartDialog.showToast('请在系统页开启「自启动」');
-          }),
-        if (_pyInstalled)
-          PluginCardAction(
-            Pref.pyWriteGrant ? 'py 写入守卫：关闭' : 'py 写入守卫：审计',
-            Pref.pyWriteGrant ? Icons.lock_open : Icons.receipt_long,
-            _togglePyWriteGrant,
-            warn: Pref.pyWriteGrant,
-          ),
-        if (_pyInstalled)
-          PluginCardAction(
-            Pref.pyKeepAlive ? '抗杀保活：开' : '抗杀保活：关',
-            Pref.pyKeepAlive ? Icons.shield : Icons.shield_moon,
-            _togglePyKeepAlive,
-            warn: Pref.pyKeepAlive,
-          ),
-        if (_pyInstalled)
-          PluginCardAction(
-            '所有文件权限',
-            Icons.folder_special,
-            _openPyAllFilesAccess,
-          ),
-        PluginCardAction(
-          'py 源管理',
-          Icons.manage_search,
-          () => Get.toNamed(Routes.pySources),
-        ),
-      ],
-      uninstall: PluginCardAction(
-        '卸载',
-        Icons.delete_outline,
-        () => _uninstallPyApk(context),
-        danger: true,
-      ),
-    );
-  }
-
 }

@@ -19,23 +19,25 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.dsplayer.plugin.python.PySpiderService
 import com.zhulong.plugin.python.IPySpiderService
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Python 爬虫插件桥（docs/plugin/PY-PLUGIN-DESIGN.md §6.1）：MethodChannel
- * 'com.dsplayer/py_plugin' → bindService(隐式 action+setPackage) → AIDL。
+ * Python 爬虫引擎桥（docs/plugin/PY-PLUGIN-DESIGN.md §6.1）：MethodChannel
+ * 'com.dsplayer/py_plugin' → 同进程显式 Intent bindService(:py) → AIDL。
  *
- * 本体 build 零 Python 依赖，Chaquopy 只存在于插件工程；AIDL 同步调用是同步
- * Binder 事务（源 init 可达 30s），一律切后台线程执行、结果回主线程。
+ * Stage 5d 起 py 引擎内置进主程序（:py 独立进程）：不再有独立插件 APK，
+ * 不再跨包绑定、不再需要 WakeActivity 唤醒、不再做 PluginTrust 签名校验
+ * （同 app 同进程，exported=false，无跨应用调用方）。
+ * AIDL 同步调用是同步 Binder 事务（源 init 可达 30s），一律切后台线程执行、
+ * 结果回主线程。
  */
 object PyPluginBridge {
     private const val TAG = "PyPluginBridge"
     private const val CHANNEL = "com.dsplayer/py_plugin"
-    private const val PLUGIN_PKG = "com.zhulong.plugin.python"
-    private const val ACTION = "com.zhulong.plugin.python.BIND_PY_SPIDER"
     const val REQ_STORAGE = 0x7001
     // 通用文件/目录选择（openTreePicker/openDocumentPicker 及其整套厂商兼容
     // 逻辑）已于 2026-10-03 归位到 PathPickerBridge（独立通道
@@ -59,9 +61,9 @@ object PyPluginBridge {
     private var bound = false
 
     // 抗杀保活开关（Pref.pyKeepAlive，Dart 侧 bind 时随参传入）：开启=去掉
-    // BIND_NOT_FOREGROUND 换 BIND_IMPORTANT，插件进程重要性≥宿主前台，激进
+    // BIND_NOT_FOREGROUND 换 BIND_IMPORTANT，:py 进程重要性≥宿主前台，激进
     // ROM（荣耀/华为冻结、MIUI 清理）不再中途冻杀；关闭=维持 2026-09-10 压权
-    // 语义。py 重活让路 UI 靠 Binder 线程 THREAD_PRIORITY_BACKGROUND（插件
+    // 语义。py 重活让路 UI 靠 Binder 线程 THREAD_PRIORITY_BACKGROUND（服务端
     // call 入口），两档下都生效——本开关只抬进程身份，不抬执行线程。
     @Volatile
     private var bindKeepAlive = false
@@ -91,7 +93,7 @@ object PyPluginBridge {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            // 插件进程被杀：清引用，下次调用报 NOT_BOUND 由 Dart 侧重绑
+            // :py 进程被杀：清引用，下次调用报 NOT_BOUND 由 Dart 侧重绑
             service = null
         }
     }
@@ -111,12 +113,12 @@ object PyPluginBridge {
                     bind(act, result)
                 }
                 "openAppDetailsSettings" -> {
-                    // 跳插件应用详情页（含 MIUI/HyperOS 的「自启动」开关）：
+                    // 跳本应用详情页（含 MIUI/HyperOS 的「自启动」开关）：
                     // 厂商私有自启动页组件随版本漂移，应用详情页是全机型稳定入口
                     try {
                         act.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                .setData(Uri.parse("package:$PLUGIN_PKG"))
+                                .setData(Uri.parse("package:${act.packageName}"))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
@@ -124,37 +126,18 @@ object PyPluginBridge {
                         result.error("OPEN_FAILED", e.message, null)
                     }
                 }
-                "wake" -> {
-                    // MIUI 自启动拦截绕行：前台拉起插件无界面 WakeActivity，
-                    // 其同进程 startService 让服务就位（§6.10；无 FGS 后
-                    // 不能用 startForegroundService——5s startForeground 契约会崩）
-                    // 签名校验（2026-10-22 外部报告 §1）：wake 会启动对方
-                    // Activity（可在其进程里跑任意代码），同样必须先验签。
-                    if (!PluginTrust.isTrusted(act, PLUGIN_PKG)) {
-                        result.error("UNTRUSTED_PLUGIN", "插件签名不可信", null)
-                    } else try {
-                        act.startActivity(
-                            Intent(Intent.ACTION_MAIN)
-                                .setClassName(PLUGIN_PKG, "com.dsplayer.plugin.python.WakeActivity")
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("WAKE_FAILED", e.message, null)
-                    }
-                }
                 "unbind" -> {
                     unbind(act)
                     result.success(true)
                 }
                 "openPluginAllFilesAccess" -> {
-                    // 文件浏览器式本地源需要插件进程持读权限（py 1.1.3+ 声明
-                    // MANAGE_EXTERNAL_STORAGE；旧版插件未声明时系统页开关呈
-                    // 灰色不可点，由 Dart 侧版本门控拦截）
+                    // 文件浏览器式本地源需要 :py 进程持读权限（本应用声明
+                    // MANAGE_EXTERNAL_STORAGE；系统页开关呈灰色不可点时，
+                    // 由 Dart 侧版本门控拦截）
                     val i = Intent(
                         android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
                     )
-                    i.data = android.net.Uri.parse("package:$PLUGIN_PKG")
+                    i.data = android.net.Uri.parse("package:${act.packageName}")
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { act.startActivity(i) }
                         .onFailure { result.error("LAUNCH_FAILED", it.message, null) }
@@ -176,7 +159,7 @@ object PyPluginBridge {
                     asyncCall(result) { requireService().unloadSource(key) }
                 }
                 "setFsGuardMode" -> {
-                    // 写入开关（插件中心 py 卡片，批次 #4）：off=全放行（开关开）/
+                    // 写入开关（批次 #4）：off=全放行（开关开）/
                     // audit=写删只记日志（默认）/ hard=拦截（严格诊断）
                     val mode = call.argument<String>("mode") ?: "audit"
                     asyncCall(result) { requireService().setFsGuardMode(mode) }
@@ -195,7 +178,7 @@ object PyPluginBridge {
                 }
                 "hostImportance" -> {
                     // 宿主进程重要性（pystate 诊断，2026-09-28）：BIND_IMPORTANT 下
-                    // 插件重要性跟随宿主，宿主值即插件档位；getRunningAppProcesses
+                    // :py 进程重要性跟随宿主，宿主值即 :py 档位；getRunningAppProcesses
                     // 自 API 21 起只返回本应用进程，无需任何权限
                     try {
                         val am = act.getSystemService(Context.ACTIVITY_SERVICE)
@@ -219,18 +202,6 @@ object PyPluginBridge {
                         pendingFailed = null
                     }
                     result.success(true)
-                }
-                "uninstallPluginApk" -> {
-                    // 跳系统卸载确认页（同 MPV 插件范式，包名参数化）
-                    try {
-                        val i = Intent(Intent.ACTION_DELETE)
-                        i.data = android.net.Uri.parse("package:$PLUGIN_PKG")
-                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        act.startActivity(i)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("UNINSTALL_FAILED", e.message, null)
-                    }
                 }
                 else -> result.notImplemented()
             }
@@ -398,29 +369,23 @@ object PyPluginBridge {
     private var pendingPermissionReply: MethodChannel.Result? = null
 
     private fun queryPlugin(): Map<String, Any?> {
+        // Stage 5d 起 py 引擎内置（:py 进程，同 app）：恒已安装。
+        // versionName 取本应用版本；pluginVersion/componentVersion 沿用
+        // 原插件 plugin.json 的引擎版本标识（引擎代码原样搬入，版本语义不变；
+        // 诊断页 pystate 展示用）。
         return try {
-            // 签名校验（2026-10-22 外部报告 §1）：py 插件进程负责在设备上
-            // 执行源脚本（本地源即任意 Python 代码）。冒充包会被 bindService
-            // 拉起、拿到 WRITE/全部文件权限并执行源——等于把代码执行能力交给
-            // 攻击者。不可信一律按「未安装」上报（Dart 侧已有回落文案）。
-            if (!PluginTrust.isTrusted(activity!!, PLUGIN_PKG)) {
-                return mapOf("installed" to false, "versionName" to null)
-            }
             @Suppress("DEPRECATION")
-            val info = activity!!.packageManager.getPackageInfo(PLUGIN_PKG, 0)
-            // 附带跨包元数据：插件版本 / Python 版本（docs/plugin/PY-PLUGIN-DESIGN.md 版本双概念）
-            val meta = PluginMetaReader.read(activity!!, PLUGIN_PKG)
+            val info = activity!!.packageManager.getPackageInfo(
+                activity!!.packageName, 0)
             mapOf(
                 "installed" to true,
                 "versionName" to (info.versionName ?: ""),
-                "pluginVersion" to meta["pluginVersion"],
-                "component" to meta["component"],
-                "componentVersion" to meta["componentVersion"],
+                "pluginVersion" to "1.2.2",
+                "component" to "python",
+                "componentVersion" to "3.12.12",
             )
-        } catch (e: PackageManager.NameNotFoundException) {
-            mapOf("installed" to false, "versionName" to null)
         } catch (e: Exception) {
-            mapOf("installed" to false, "versionName" to null)
+            mapOf("installed" to true, "versionName" to null)
         }
     }
 
@@ -540,25 +505,11 @@ object PyPluginBridge {
             result.success(true)
             return
         }
-        // 签名校验（2026-10-22 外部报告 §1）：bindService 会拉起对方进程并把
-        // Binder 交到我们手里。冒充包在这里一旦绑上，源脚本执行面就等于
-        // 交给了攻击者——必须在 bind 之前截断，不能只在 queryPyPlugin 拦
-        // （那条路只是「显示」，Dart 侧也可能直接 bind）。
-        if (!PluginTrust.isTrusted(act, PLUGIN_PKG)) {
-            Log.w(TAG, "插件签名不可信，拒绝绑定：$PLUGIN_PKG")
-            result.error(
-                "UNTRUSTED_PLUGIN",
-                "Python 插件签名与本项目不一致，已拒绝加载（请安装官方插件包）",
-                null,
-            )
-            return
-        }
         if (bindReply != null) {
             // 上一轮绑定的残留（Dart 侧单飞，正常不会并发；走到这里必然是
-            // 上次 Dart 超时已放弃、onServiceConnected 因 MIUI 异步拦截等
+            // 上次 Dart 超时已放弃、onServiceConnected 因系统异步拦截等
             // 永不回调的死绑定）。不清掉的话后续所有 bind 都挂在这个已死
-            // 的 connection 上永远超时（2026-09-10 实锤：服务进程已被
-            // WakeActivity 拉活却仍报绑定超时）。stale reply 不能再回复
+            // 的 connection 上永远超时。stale reply 不能再回复
             //（Dart 已超时消费，二次回复触发 Reply already submitted 崩溃），
             // 直接丢弃。服务此刻可能已就位，重绑立即成功。
             Log.w(TAG, "stale bind pending, rebinding")
@@ -566,13 +517,15 @@ object PyPluginBridge {
             bound = false
             bindReply = null
         }
-        val intent = Intent(ACTION).setPackage(PLUGIN_PKG)
+        // Stage 5d 起同进程显式绑定（:py 服务与主程序同 app，无跨包）：
+        // 不再做 PluginTrust 签名校验，不再走 WakeActivity 唤醒。
+        val intent = Intent(act, PySpiderService::class.java)
         val ok = try {
             // 绑定身份二选一（bindKeepAlive，Pref.pyKeepAlive）：
-            //  默认 BIND_NOT_FOREGROUND——绑定提升不把插件进程抬出后台调度类
+            //  默认 BIND_NOT_FOREGROUND——绑定提升不把 :py 进程抬出后台调度类
             // （py 爬虫 CPU 密集，平权抢核卡本体 UI，2026-09-10 实锤勿回退）；
             //  抗杀保活 BIND_IMPORTANT——进程重要性≥宿主前台，激进 ROM 不冻杀
-            //（代价：进程调度类进前台组；执行线程仍被插件侧压 background，
+            //（代价：进程调度类进前台组；执行线程仍被服务端压 background，
             // 但真机回归 UI 流畅度后方可默认化）
             val flags = Context.BIND_AUTO_CREATE or
                 if (bindKeepAlive) Context.BIND_IMPORTANT else Context.BIND_NOT_FOREGROUND
@@ -582,7 +535,7 @@ object PyPluginBridge {
             false
         }
         if (!ok) {
-            result.error("BIND_FAILED", "无法绑定 Python 引擎服务（插件未安装或被禁用）", null)
+            result.error("BIND_FAILED", "无法绑定 Python 引擎服务", null)
             return
         }
         bindReply = result
@@ -602,13 +555,12 @@ object PyPluginBridge {
 
     /**
      * 退出清算（主应用 onDestroy isFinishing 时调用）：解绑 + stopService，
-     * 确保本体退出后插件进程同步消灭。WakeActivity 绕行用裸 startService
-     * 拉起插件服务，started 状态必须显式 stop——只解绑的话插件进程会带着
-     * Python 运行时常驻后台（2026-09-12）。
+     * 确保本体退出后 :py 进程同步消灭（只解绑的话 started 状态会让服务
+     * 残留——本服务虽无 startService 拉起路径，显式 stop 仍是兜底）。
      */
     fun shutdown(act: Activity) {
         unbind(act)
-        runCatching { act.stopService(Intent(ACTION).setPackage(PLUGIN_PKG)) }
+        runCatching { act.stopService(Intent(act, PySpiderService::class.java)) }
     }
 
     private fun requireService(): IPySpiderService =
@@ -621,7 +573,7 @@ object PyPluginBridge {
                 block()
             } catch (e: Exception) {
                 main.post {
-                    // DeadObjectException（插件进程被杀瞬间的 binder 残响）与
+                    // DeadObjectException（:py 进程被杀瞬间的 binder 残响）与
                     // NOT_BOUND 同映射：Dart 侧统一走重绑退避自愈，不当作调用失败
                     if (e.message == "NOT_BOUND" || e is DeadObjectException) {
                         result.error("NOT_BOUND", "Python 引擎未绑定", null)
@@ -639,9 +591,7 @@ object PyPluginBridge {
      * call 两阶段（大响应兜底，docs/plugin/PY-PLUGIN-DESIGN.md §五）：
      * 先走普通 call()；回包为 null（回包超 Binder 1MB 事务上限时服务端写
      * 回包失败，客户端拿到空 parcel）或抛异常（TransactionTooLarge 等）时，
-     * 换 callBigFile 通道把完整响应经写方向 PFD 落宿主临时文件。旧插件没有
-     * callBigFile（AIDL 未知事务码 → null/异常）同样会走到这里，最终以
-     * "插件版本过旧" 报错——新通道无需版本门控，自适应降级。
+     * 换 callBigFile 通道把完整响应经写方向 PFD 落宿主临时文件。
      */
     private fun callSmart(key: String, method: String, env: String, args: String): String {
         val s = requireService()
@@ -675,7 +625,7 @@ object PyPluginBridge {
                 runCatching { pfd.close() }
             }
             if (resp.isNullOrEmpty()) {
-                throw IllegalStateException("插件版本过旧，不支持大响应（请升级 Python 引擎插件）")
+                throw IllegalStateException("Python 引擎无响应，不支持大响应")
             }
             val json = org.json.JSONObject(resp)
             if (json.optBoolean("file") != true || json.optBoolean("success") != true) {
@@ -700,8 +650,7 @@ object PyPluginBridge {
     /**
      * 编程调试通道（docs/plugin/PLAYGROUND-DESIGN.md §十二.6 D）：执行任意
      * Python 代码。调试的 stdout 理论无界——恒走 fd 通道，不经普通 Binder
-     * 回包；临时文件生命周期完全复用 [callViaFile] 范式。旧插件没有
-     * execCode（AIDL 未知事务码 → null/异常）→ resp 空 → 报「版本过旧」。
+     * 回包；临时文件生命周期完全复用 [callViaFile] 范式。
      */
     private fun execCodeViaFile(fileName: String, code: String, workDir: String): String {
         val s = requireService()
@@ -724,12 +673,12 @@ object PyPluginBridge {
             }
             if (resp.isNullOrEmpty()) {
                 throw IllegalStateException(
-                    "插件版本过旧，不支持编程调试（请升级 Python 引擎插件 ≥1.1.4）"
+                    "Python 引擎无响应，不支持编程调试"
                 )
             }
             val json = org.json.JSONObject(resp)
             if (json.optBoolean("file") != true || json.optBoolean("success") != true) {
-                // 插件侧错误 envelope 原样透传（success/error 语义由 Dart 解析）
+                // 服务端错误 envelope 原样透传（success/error 语义由 Dart 解析）
                 return resp
             }
             handed = true

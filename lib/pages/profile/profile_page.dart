@@ -71,8 +71,7 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.sources': _openSourceManage,
       'profile.grid.history': () => Get.toNamed(Routes.history),
       'profile.grid.plugins': () => Get.toNamed(Routes.plugins),
-      // Py 源管理已迁入实验室（2026-10-20 用户需求），「我的」页不再
-      // 展示这一行；以下 id 保留为兼容入口（外部自动化/旧脚本仍可用）
+      // py 源管理入口（Stage 5d 起回「我的」页菜单组，插件中心 py 卡片已删）
       'profile.menu.py': () => Get.toNamed(Routes.pySources),
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
@@ -994,6 +993,14 @@ class _ProfilePageState extends State<ProfilePage> {
           // 「系统可选开启的常驻底栏 tab」，开关就在外观页；没开就当作
           // 用户不需要这个功能，不在别处留后门入口。
           _cacheRow(context),
+          Container(height: 1, color: cs.outlineVariant),
+          _menuRow(
+            context,
+            icon: Icons.manage_search,
+            title: '源管理',
+            subtitle: '导入与管理 Python / JS 爬虫源',
+            onTap: () => Get.toNamed(Routes.pySources),
+          ),
           Container(height: 1, color: cs.outlineVariant),
           _menuRow(
             context,

@@ -385,7 +385,6 @@ abstract final class PyWorkerClient {
   }
 
   static String? _defaultGate() {
-    if (!Pref.pyPluginEnabled) return 'Python 引擎已在插件页停用';
     if (!Pref.binaryPluginEnabled(pluginName)) {
       return 'Python 运行时（python-win）插件已停用';
     }

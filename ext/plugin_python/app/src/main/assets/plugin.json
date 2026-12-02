@@ -1,8 +1,0 @@
-{
-  "name": "烛龙 Python 引擎",
-  "kind": "python-engine",
-  "pluginVersion": "1.2.2",
-  "component": "python",
-  "componentVersion": "3.12.12",
-  "installMode": "apk"
-}

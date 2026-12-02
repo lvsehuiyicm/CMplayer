@@ -9,19 +9,17 @@ import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart';
 
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
-import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
-/// Python 爬虫插件管理（docs/plugin/PY-PLUGIN-DESIGN.md §6.1/§6.5/§6.6）。
+/// Python 爬虫引擎管理（docs/plugin/PY-PLUGIN-DESIGN.md §6.1/§6.5/§6.6）。
 ///
-/// 插件 APK（com.zhulong.plugin.python）经 Binder/AIDL 提供 Python 源执行引擎；
-/// 本桥负责：包探测/存储权限/懒绑定（单飞）/loadSource/call 转发。
+/// 引擎内置进主程序（Stage 5d 起 :py 独立进程），经 Binder/AIDL 提供
+/// Python 源执行引擎；本桥负责：存储权限/懒绑定（单飞）/loadSource/call 转发。
 /// AIDL 同步调用由 Kotlin 侧切后台线程，Dart 侧仅 await MethodChannel。
 abstract final class PyPluginManager {
-  static const pluginPackage = PythonPluginDescriptor.pkg;
   static const MethodChannel _channel = MethodChannel('com.dsplayer/py_plugin');
 
   static String? _version;
@@ -69,8 +67,7 @@ abstract final class PyPluginManager {
   static void clearBusy() => _engineBusyUntil.clear();
 
   // 会话内「引擎被系统清理」计数（NOT_BOUND 进入重绑路径即 +1，自愈成功不清零
-  // ——激进程 ROM（澎湃OS/MIUI/荣耀冻结）一次杀进程计一次，供插件页 py 卡片
-  // 状态行展示与智能引导判断）
+  // ——激进程 ROM（澎湃OS/MIUI/荣耀冻结）一次杀进程计一次，供智能引导判断）
   static int _notBoundStrikes = 0;
   static int get notBoundStrikes => _notBoundStrikes;
 
@@ -115,18 +112,6 @@ abstract final class PyPluginManager {
     } catch (e) {
       debugPrint('[py_plugin] query failed: $e');
       return false;
-    }
-  }
-
-  /// 跳系统卸载确认页移除插件 APK（用户点一次系统确认）
-  static Future<String?> requestUninstallApk() async {
-    if (!PlatformUtils.isAndroid) return '仅 Android 支持';
-    try {
-      await _channel.invokeMethod<Object>(
-          'uninstallPluginApk', {'package': pluginPackage});
-      return null;
-    } catch (e) {
-      return '跳转卸载失败：$e';
     }
   }
 
@@ -187,31 +172,17 @@ abstract final class PyPluginManager {
   /// 懒绑定/懒启动（单飞）：首次使用 py 源才 bindService（Android）/启动
   /// 常驻 HTTP worker（Windows，PC-PY-EXEC-DESIGN §5.3-2）。
   /// 成功返回 null，失败返回用户可读原因。
+  /// Stage 5d 起同进程绑定（:py 服务）：失败不再走 WakeActivity 绕行，
+  /// 一次绑定即定论（同进程无 stopped-state/自启动拦截）。
   static Future<String?> ensureBound() async {
-    // 开关检查必须在 _bound 之前：停用后已绑定的连接也要拒绝后续调用
-    if (!Pref.pyPluginEnabled) return 'Python 引擎已在插件页停用';
     if (PlatformUtils.isWindows) {
-      // PC：开关检查已过（python-win 插件卡开关在 PyWorkerClient 门内），
-      // 启动/收养常驻 worker；_bound 由 worker 状态映射
+      // PC：启动/收养常驻 worker；_bound 由 worker 状态映射
       final err = await PyWorkerClient.ensureStarted();
       _bound = err == null;
       return err;
     }
     if (_bound) return null;
-    return _binding ??= _doBind().whenComplete(() => _binding = null);
-  }
-
-  static Future<String?> _doBind() async {
-    final first = await _bindAttempt();
-    if (first == null) return null;
-    // 绕行（§6.10）：bindService false（新装/清数据后 stopped state）或 MIUI
-    // 自启动异步拦截（等待超时）→ 前台 startActivity 拉起插件 WakeActivity
-    // （同进程 startForegroundService 让服务就位），进程活了重试一次
-    try {
-      await _channel.invokeMethod('wake');
-    } catch (_) {}
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    return _bindAttempt();
+    return _binding ??= _bindAttempt().whenComplete(() => _binding = null);
   }
 
   static Future<String?> _bindAttempt() async {
@@ -221,12 +192,12 @@ abstract final class PyPluginManager {
       await _channel.invokeMethod<bool>('bind', {'keepAlive': Pref.pyKeepAlive})
           .timeout(const Duration(seconds: 10));
       _bound = true;
-      // 绑定即同步写入权限开关（插件进程重启后 onCreate 恒回落 hard，
-      // 宿主开关状态必须在每次绑定时重推；失败静默——插件旧版本无此方法）
+      // 绑定即同步写入权限开关（:py 进程重启后 onCreate 恒回落 hard，
+      // 宿主开关状态必须在每次绑定时重推；失败静默——旧版本无此方法）
       applyFsGuardMode();
       return null;
     } on TimeoutException {
-      return '引擎绑定超时：MIUI/HyperOS 请在安全中心给「DsPlayer Python 引擎」开启自启动';
+      return 'Python 引擎绑定超时，请重试';
     } on PlatformException catch (e) {
       return 'Python 引擎绑定失败：${e.message ?? e.code}';
     } catch (e) {
@@ -336,12 +307,11 @@ abstract final class PyPluginManager {
 
   // ============ 编程调试通道（docs/plugin/PLAYGROUND-DESIGN.md §十二.6）============
 
-  /// 执行任意 Python 代码片段（插件 engine>=1.1.4；旧插件插件侧无此事务，
-  /// 回包空 → 报「版本过旧」）。结果 envelope 全量走 fd 大响应通道，
+  /// 执行任意 Python 代码片段。结果 envelope 全量走 fd 大响应通道，
   /// stdout/stderr 完整文本返回（拆行上屏由调用方承担）。
   ///
-  /// 超时保护：整体 60s，onTimeout 时 unbind → 延迟 rebind（插件
-  /// onDestroy killProcess 已有，重启插件进程是当前唯一可靠的 py 中断
+  /// 超时保护：整体 60s，onTimeout 时 unbind → 延迟 rebind（:py
+  /// onDestroy killProcess 已有，重启 :py 进程是当前唯一可靠的 py 中断
   /// 手段；代价是期间其它 py 源调用短暂不可用）→ 抛 TimeoutException。
   static Future<PyExecResult> execCode({
     required String fileName,
@@ -357,7 +327,7 @@ abstract final class PyPluginManager {
         // 主动重绑加速恢复；失败静默（下次 py 调用 ensureBound 自动再试）
         unawaited(ensureBound().catchError((_) => null));
       }));
-      throw TimeoutException('执行超时（60s），已重启 Python 插件进程');
+      throw TimeoutException('执行超时（60s），已重启 Python 引擎进程');
     }
 
     final raw = await _callRaw('execCode', {
@@ -366,8 +336,7 @@ abstract final class PyPluginManager {
       'workDir': workDir,
     }).timeout(const Duration(seconds: 60), onTimeout: onTimeout);    final envelope = await _parseJson(raw);
     if (envelope == null) {
-      throw PyPluginException(
-          '插件无响应：版本过旧，不支持编程调试（请升级 Python 引擎插件 ≥1.1.4）');
+      throw PyPluginException('Python 引擎无响应，请重试');
     }
     // 大响应二通道（Kotlin execCode 恒走 fd）：envelope 只带路径——读文件
     // 内容即真正的 envelope，读完即删
@@ -401,7 +370,7 @@ abstract final class PyPluginManager {
   }
 
   /// 主动中断在途 execCode（编程调试「停止」用）：unbind → 延迟 rebind
-  /// 重启插件进程（死循环唯一可靠中断手段，与超时路径同款）。在途调用的
+  /// 重启 :py 进程（死循环唯一可靠中断手段，与超时路径同款）。在途调用的
   /// future 由其 60s 超时兜底返回，UI 侧不必等它。
   static void stopExec() {
     _bound = false;
@@ -429,10 +398,9 @@ abstract final class PyPluginManager {
       return await _channel.invokeMethod<String>(method, args) ?? '';
     } on PlatformException catch (e) {
       if (e.code != 'NOT_BOUND') rethrow;
-      // 插件进程被杀（含 DeadObjectException，Kotlin 侧同映射为 NOT_BOUND）：
+      // :py 进程被杀（含 DeadObjectException，Kotlin 侧同映射为 NOT_BOUND）：
       // BIND_AUTO_CREATE 下系统会自动重启服务并重连，这里退避三次覆盖
-      // 「进程已重启未连上/重启被 ROM 拦」的窗口；ensureBound 内部自带
-      // wake 绕行（§6.10），三次全挂才把失败交给调用方
+      // 「进程已重启未连上/重启被 ROM 拦」的窗口；三次全挂才把失败交给调用方
       _bound = false;
       _notBoundStrikes++;
       var lastErr = '';
@@ -454,7 +422,7 @@ abstract final class PyPluginManager {
       // 智能引导：会话内多次被清理且未开抗杀保活 → 提醒一次
       if (_notBoundStrikes >= 3 && !Pref.pyKeepAlive && !_keepAliveHintShown) {
         _keepAliveHintShown = true;
-        SmartDialog.showToast('Python 引擎已被系统多次清理，建议在插件页 Python 卡片开启「抗杀保活」');
+        SmartDialog.showToast('Python 引擎已被系统多次清理，建议开启抗杀保活');
       }
       throw PyPluginException(lastErr.isEmpty ? 'Python 引擎重绑失败' : lastErr);
     }

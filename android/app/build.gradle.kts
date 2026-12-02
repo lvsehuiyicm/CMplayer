@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // Stage 5d 起 py 引擎内置：Chaquopy 随主程序构建（原 ext/plugin_python 工程，
+    // 版本钉 17.0.0；插件 marker 在 Maven Central，见其 settings 注释）
+    id("com.chaquo.python") version "17.0.0"
 }
 
 // FongMi fork 的 media3-datasource pom 挂了 SMB 播放栈（com.hierynomus:smbj →
@@ -139,6 +142,42 @@ android {
     // 依赖它生成 Stub（docs/plugin/PY-PLUGIN-DESIGN.md §6.1）
     buildFeatures {
         aidl = true
+    }
+}
+
+// Stage 5d 起 py 引擎内置（原 ext/plugin_python/app/build.gradle.kts 的
+// chaquopy 块原样搬入）：Python 3.12 + pip 9 个包；jsonpath 用
+// android/app/wheels/ 下的本地预构建 wheel（--find-links 指 ${projectDir}/wheels，
+// projectDir 在此即 android/app）。buildPython 取 CHAQUOPY_PYTHON 环境变量，
+// 未设则用系统 python3.12（CI 见 build.yml 说明）。
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        // Python 3.12（17.0.0 硬性要求主次版本一致；CI 用 3.12.16）
+        buildPython(System.getenv("CHAQUOPY_PYTHON") ?: "python3.12")
+        pip {
+            // 国内镜像加速纯 Python 包（清华源实测包下载 403，换阿里源）；
+            // lxml/pycryptodome 的 Android wheel 只在 chaquo 官方仓库
+            // （docs/plugin/PY-PLUGIN-DESIGN.md §3.1 镜像边界）
+            options("--index-url", "https://mirrors.aliyun.com/pypi/simple/")
+            options("--extra-index-url", "https://chaquo.com/pypi-13.1/")
+            // jsonpath 在 PyPI 从未发过 wheel 且 chaquo 仓库无构建（404 实测），
+            // 17.0.0 强制 --only-binary 下唯一出路：构建机预构建 universal wheel
+            // 放 wheels/ 本地消费（jsonpath-0.82.2-py3-none-any.whl，纯 py 永久可用）
+            options("--find-links", "${projectDir}/wheels")
+            install("requests")
+            install("lxml")
+            install("pycryptodome")
+            install("pyquery")
+            // bs4 纯 Python，PyPI/阿里源有 universal wheel，无需进 wheels/ 预构建
+            install("beautifulsoup4")
+            install("jsonpath")
+            install("json5")
+            install("jinja2")
+            install("cachetools")
+        }
+        // 源脚本以真实文件形态 import base.*（§四 _load_module_from_file）
+        extractPackages("base")
     }
 }
 

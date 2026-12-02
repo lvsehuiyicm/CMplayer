@@ -1,27 +1,6 @@
 {
   "name": "烛龙插件市场",
-  "desc": "烛龙官方插件：Python 爬虫引擎。（IJK 播放内核与 FFmpeg 软解自 Stage 5c 起内置进主程序，不再走插件市场；MPV 内核与 QJS 爬虫引擎自 Stage 5b 起内置。）",
-  "updatedAt": "2026-12-01",
-  "plugins": [
-    {
-      "id": "py",
-      "name": "烛龙 Python 引擎",
-      "author": "烛龙",
-      "desc": "本地 Python 爬虫源执行引擎（Chaquopy）：type=3 的 .py 源自动进入点播源列表。运行时组件必须以 APK 形态安装，安装时跳转系统安装器并需「安装未知应用」授权。",
-      "version": "1.2.2",
-      "type": "apk",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-python-plugin-1.0.2.apk",
-      "md5": "d26571b8b27c5c317aeb28bb744ed765",
-      "tags": [
-        "引擎"
-      ],
-      "category": "env",
-      "platforms": [
-        "android"
-      ],
-      "abis": [
-        "arm64-v8a"
-      ]
-    }
-  ]
+  "desc": "烛龙官方插件市场：全部引擎已内置进主程序（Python 引擎自 Stage 5d 起内置），市场暂无可下载插件，文件本身随 Stage 5e 拿掉插件中心时删除。",
+  "updatedAt": "2026-12-02",
+  "plugins": []
 }

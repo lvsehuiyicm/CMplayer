@@ -15,9 +15,15 @@ import java.security.MessageDigest
 /**
  * Python 爬虫引擎服务（docs/plugin/PY-PLUGIN-DESIGN.md §3.3/§五）。
  *
- * 懒启动：仅本体 bindService 时创建（WakeActivity 绕行也只 startService 就位，
- * 无前台服务）。onCreate 同步完成 Python.start + 引擎模块加载（一次性 1~2s，
+ * Stage 5d 起内置进主程序（:py 独立进程，同 app 同签名）：
+ * 不再是独立插件 APK，不再有跨应用 IPC 边界——`exported=false`，
+ * 旧的 TRUSTED_CERTS / TRUSTED_PACKAGES 双向校验已随内置删除
+ * （同进程 bind 时调用方 uid 就是自身，无需校验）。
+ *
+ * 懒启动：仅本体 bindService 时创建（同进程显式 Intent）。
+ * onCreate 同步完成 Python.start + 引擎模块加载（一次性 1~2s，
  * bind 流程内阻塞无 ANR 风险），onServiceConnected 返回后调用方即可用。
+ * onDestroy 的 killProcess 只杀 :py 进程，不碰主进程。
  *
  * 调度压权（2026-09-10，实锤 FGS 抬权卡 UI）：曾用前台服务保活，副作用是
  * py 爬虫（lxml/pyquery CPU 密集）与本体 UI/Raster 线程平权抢核，滑动列表
@@ -30,35 +36,6 @@ class PySpiderService : Service() {
 
     companion object {
         const val TAG = "PySpiderService"
-
-        /**
-         * 允许 bind 本服务的调用方证书（shaded by 2026-10-22 外部报告 §1.7）。
-         *
-         * 插件由本机 debug keystore 签名（见 build-conventions 的
-         * `signingConfigs.release`），本体 release 用发布 keystore——两个指纹
-         * 都要在集内：release 用户靠第一条，debug 开发与插件市场自建包靠第二条。
-         *
-         * ⚠️ 与本体侧 `PluginTrust.PINNED` 是**同一对值**，任一侧改动都要同步
-         * （`DsPlayer/test/plugin_trust_pins_test.dart` 有守卫）。
-         */
-        private val TRUSTED_CERTS = setOf(
-            // 烛龙只用一把 keystore（debug.keystore，CN=烛龙）签全部包，release 与 debug 同指纹
-            "b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d",
-        )
-
-        /**
-         * 允许 bind 本服务的调用方包名（2026-10-22，自编译兼容）。
-         *
-         * 包名在单台设备上唯一：真本体装着时第三方占不到这些名字，所以按
-         * 包名放行等价于「放行真本体」，同时不要求自编译用户改插件。
-         *
-         * 列表务必**前缀精确**（`com.zhulong.tv` 与其 `.debug` 变体），
-         * 不要用 startsWith 判断——否则 `com.zhulong.tv.evil` 之类会被误放行。
-         */
-        private val TRUSTED_PACKAGES = setOf(
-            "com.zhulong.tv",
-            "com.zhulong.tv.debug",
-        )
     }
 
     // 运行时缓存目录：filesDir/sources/<sha256>.py（可丢可重建，§二 存储模型③）
@@ -124,93 +101,15 @@ class PySpiderService : Service() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        // 绑定者全部解除即自停（stopSelf 连 WakeActivity startService 拉起的
-        // started 状态一起清掉）——本体异常死亡时插件侧的自兜底
+        // 绑定者全部解除即自停——本体异常死亡时服务端的自兜底
         stopSelf()
         return super.onUnbind(intent)
     }
 
-    /**
-     * 绑定方准入（2026-10-22 外部 2.1.9 报告 §1.7「双向校验」）。
-     *
-     * service 是 `exported="true"` + 隐式 action（本体 bindService 需要），
-     * 这意味着**设备上任何应用**都能 bind 它，然后调 `execCode` / `loadSource`
-     * 在本插件进程里跑任意 Python——而本进程持有 READ_EXTERNAL_STORAGE /
-     * MANAGE_EXTERNAL_STORAGE / INTERNET。等于把「任意代码执行 + 全盘读」
-     * 免费送给任何已安装应用。
-     *
-     * 不能靠 `android:permission` + signature 级自定义权限：插件与本体
-     * 虽同用一把 keystore，但仍保留白名单 + 证书双判定（与本体侧一致）。
-     *
-     * 判定两条，命中任一即放行：
-     * 1. **包名在白名单**（`com.zhulong.tv.*`）。包名在单台设备上唯一，
-     *    真本体装着的时候第三方**占不到**这个名字——这条同时覆盖了
-     *    「用户自己用别的 keystore 编译本体」的场景（自编译版本无需改插件）。
-     * 2. **证书命中 [TRUSTED_CERTS]**：兜住包名白名单之外的官方构建（例如
-     *    未来换 appId、企业定制包）。
-     *
-     * `Binder.getCallingUid()` 在 onBind 期间有效（onBind 由客户端的 bind
-     * 事务触发），正好可以在交出 binder 之前完成判定。
-     */
-    private fun callerTrusted(): Boolean {
-        val uid = try {
-            android.os.Binder.getCallingUid()
-        } catch (_: Throwable) {
-            return false
-        }
-        // 自身进程（WakeActivity startService 后本体 bind 到同一 uid 的情况）
-        if (uid == Process.myUid()) return true
-        val pkgs = try {
-            packageManager.getPackagesForUid(uid)
-        } catch (_: Throwable) {
-            null
-        } ?: return false
-        // ① 包名白名单（真本体独占该包名，冒充者必须先让用户卸掉真本体）
-        if (pkgs.any { it in TRUSTED_PACKAGES }) {
-            Log.i(TAG, "允许可信包名调用方：${pkgs.joinToString()}")
-            return true
-        }
-        // ② 证书白名单（官方 release / 本机 debug 构建）
-        for (pkg in pkgs) {
-            val certs = try {
-                certsOf(pkg)
-            } catch (_: Throwable) {
-                null
-            } ?: continue
-            if (certs.any { it in TRUSTED_CERTS }) return true
-        }
-        Log.w(TAG, "拒绝不可信调用方 uid=$uid pkgs=${pkgs.joinToString()}")
-        return false
-    }
-
-    private fun certsOf(pkg: String): Set<String>? {
-        val info = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            packageManager.getPackageInfo(
-                pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(
-                pkg, android.content.pm.PackageManager.GET_SIGNATURES,
-            )
-        }
-        val signers = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            info.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            info.signatures
-        } ?: return null
-        if (signers.isEmpty()) return null
-        return signers.mapTo(mutableSetOf()) {
-            MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
-                .joinToString("") { b -> "%02x".format(b) }
-        }
-    }
-
     override fun onBind(intent: Intent?): IBinder? {
-        // 准入失败返回 null = 绑定失败（调用方拿到 null binder 后自行超时/报错）。
-        // 不抛异常：抛异常在部分 ROM 上会被系统转成 ANR 级日志噪音。
-        return if (callerTrusted()) binder else null
+        // 内置后同 app 同进程绑定（exported=false），无跨应用调用方，
+        // 不再做信任检查，直接交出 binder。
+        return binder
     }
 
     private val binder = object : IPySpiderService.Stub() {

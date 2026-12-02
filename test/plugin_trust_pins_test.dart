@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 插件签名信任集一致性守卫（2026-10-22 外部 2.1.9 报告 §1「插件劫持」）。
 ///
-/// 插件信任集在两处**必须逐字一致**：
-/// - 本体 `PluginTrust.kt` 的 `PINNED`（决定「是否允许加载插件」）
-/// - py 插件 `PySpiderService.kt` 的 `TRUSTED_CERTS`（决定「谁可以 bind 它」）
+/// 插件信任集在本体 `PluginTrust.kt` 的 `PINNED`（决定「是否允许加载插件」）。
+///
+/// Stage 5d 起 py 引擎内置进主程序（:py 进程，同 app）：py 插件的
+/// `PySpiderService.kt`（含 `TRUSTED_CERTS` 双向校验与包名白名单）已随
+/// `ext/plugin_python/` 整个删掉，不再参与本守卫；PyPluginBridge 的
+/// 同进程绑定也不再走 PluginTrust（无跨包边界）。
 ///
 /// （open 版 asset_pack 已降级为明文读取、不再参与加密盐同源校验，故不再
 /// 纳入本条三方一致断言。）
@@ -40,25 +43,15 @@ void main() {
         reason: 'PluginTrust 缺 debug 证书（开发机与市场插件包是这个签名）');
   });
 
-  test('py 插件服务端的 TRUSTED_CERTS 与本体一致（双向校验的另一半）', () {
-    final svc = read(
-        'ext/plugin_python/app/src/main/kotlin/com/dsplayer/plugin/python/PySpiderService.kt');
-    expect(svc.contains(releaseCert), isTrue,
-        reason: 'release 本体将无法 bind py 插件服务（双向校验缺 release 证书）');
-    expect(svc.contains(debugCert), isTrue,
-        reason: 'debug 本体将无法 bind py 插件服务');
-  });
-
   test('所有插件加载路径都过 PluginTrust（防新增旁路）', () {
     // 加载/绑定类入口必须先在方法体内调 isTrusted。列表按「能执行外部代码
     // 或能决定外部 so 路径」的口径维护；新增同类入口时把文件加进来。
+    // Stage 5d 起 PyPluginBridge 不再列入：py 引擎同进程绑定，无跨包边界。
     const guarded = {
       'android/app/src/main/kotlin/com/dsplayer/ds_player/kernel_bridge/FfmpegDecoderLoader.kt':
           'System.load',
       'android/app/src/main/kotlin/com/dsplayer/ds_player/kernel_bridge/KernelBridgeHost.kt':
           'PathClassLoader',
-      'android/app/src/main/kotlin/com/dsplayer/ds_player/PyPluginBridge.kt':
-          'bindService',
       'android/app/src/main/kotlin/com/dsplayer/ds_player/MainActivity.kt':
           'queryNativeLibDir',
     };
@@ -124,18 +117,6 @@ void main() {
     expect(raw.contains('pluginTrustAccept'), isTrue);
     expect(raw.contains('apkUntrusted'), isTrue,
         reason: '插件卡必须能区分「未安装」与「装了但签名不可信」');
-  });
-
-  test('py 插件服务端双向校验：包名白名单覆盖官方包名（含自编译）', () {
-    final svc = readRaw(
-        'ext/plugin_python/app/src/main/kotlin/com/dsplayer/plugin/python/PySpiderService.kt');
-    for (final p in [
-      'com.zhulong.tv',
-      'com.zhulong.tv.debug',
-    ]) {
-      expect(svc.contains('"$p"'), isTrue,
-          reason: '缺包名 $p → 该构建无法 bind py 引擎');
-    }
   });
 
   // ---- 二进制插件（用户明确要求「必须保证可用」）----

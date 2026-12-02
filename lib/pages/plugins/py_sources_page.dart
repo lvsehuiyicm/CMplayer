@@ -286,7 +286,8 @@ class _PySourcesPageState extends State<PySourcesPage>
   /// 直接读原文件夹，不复制文件——文件夹路径持久化进导入列表，
   /// 以后同步时一并扫描，文件夹内新增/删除/修改自动跟进。
   /// py 递归 2 层、js 只扫顶层（与各路扫描一致）；同名撞 key 时
-  /// 后扫的覆盖（导入列表越靠后优先级越高），撞输的计入失败。
+  /// 后扫的覆盖（导入列表越靠后优先级越高），已存在的重复源单独计数，
+  /// 不再记进失败（Stage 5d，计划 §8.2）。
   Future<void> _importFolder() async {
     try {
       // 没权限先走授权流程（系统页 / SAF 文件夹授权），别直接进选择器：
@@ -354,10 +355,10 @@ class _PySourcesPageState extends State<PySourcesPage>
       await SiteController.to.syncPyLocalSources(force: true);
       await SiteController.to.syncQjsLocalSources();
       SmartDialog.dismiss(status: SmartStatus.loading);
-      // 报数：新增 / 失败（撞 key 被覆盖、回收站、解析失败）/ 跳过
+      // 报数：新增 / 失败（解析失败、被丢弃）/ 已存在（同名重复源）/ 跳过
       final afterSites = SiteController.to.sites;
       final afterKeys = afterSites.map((s) => s.key).toSet();
-      var newPy = 0, newJs = 0;
+      var newPy = 0, newJs = 0, existed = 0;
       String? firstNewKey;
       final failed = <String>[];
       for (final s in pyScanned) {
@@ -371,10 +372,9 @@ class _PySourcesPageState extends State<PySourcesPage>
           firstNewKey ??= key;
           continue;
         }
-        // 已存在：撞 key 且解析路径不是本文件 = 被别处同名文件覆盖
-        if (PySourceStore.localSourcePath(key) != s.path) {
-          failed.add(s.stem);
-        }
+        // 已存在：导入前就已注册的同名源（无论来自本文件还是别处同名
+        // 文件）——重复导入不算失败，单独计数
+        existed++;
       }
       for (final s in jsScanned) {
         final stem = s.key.substring(QjsSourceStore.localKeyPrefix.length);
@@ -387,10 +387,7 @@ class _PySourcesPageState extends State<PySourcesPage>
           firstNewKey ??= s.key;
           continue;
         }
-        final existing = afterSites.firstWhereOrNull((e) => e.key == s.key);
-        if (existing != null && existing.api != s.api) {
-          failed.add(stem);
-        }
+        existed++;
       }
       // 导入成功后当前源为空时自动选第一个新导入的源：全新安装时首页
       // 跟随 current，导入不设 current 的话首页仍提示配置接口
@@ -401,11 +398,12 @@ class _PySourcesPageState extends State<PySourcesPage>
       }
       // 文件夹里一个文件都没有时别报“已导入 0 个”——那是空文件夹，
       // 不是导入失败（读不到的情况前面已拦截，不会走到这里）
-      if (newPy == 0 && newJs == 0 && failed.isEmpty && skipped == 0) {
+      if (newPy == 0 && newJs == 0 && failed.isEmpty && existed == 0 && skipped == 0) {
         SmartDialog.showToast('文件夹为空，未导入任何源');
       } else {
         SmartDialog.showToast(
-          '已导入 $newPy 个 py、$newJs 个 js，失败 ${failed.length} 个，跳过 $skipped 个'
+          '已导入 $newPy 个 py、$newJs 个 js，失败 ${failed.length} 个'
+          '${existed == 0 ? '' : '，已存在 $existed 个'}，跳过 $skipped 个'
           '${failed.isEmpty ? '' : '（${failed.take(2).join('、')}…）'}',
         );
       }

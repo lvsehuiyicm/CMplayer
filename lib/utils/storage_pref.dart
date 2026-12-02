@@ -1177,12 +1177,6 @@ abstract final class Pref {
   static set childLockEnabled(bool v) =>
       _setting.put(SettingBoxKey.childLockEnabled, v);
 
-  /// Python 爬虫插件启用开关（停用后 py 源入口置灰、引擎不绑定），默认开
-  static bool get pyPluginEnabled =>
-      _setting.get(SettingBoxKey.pyPluginEnabled, defaultValue: true);
-
-  static set pyPluginEnabled(bool v) => _setting.put(SettingBoxKey.pyPluginEnabled, v);
-
   /// py 源写入权限开关（docs/plugin/PY-FS-GUARD-DESIGN.md §三）：默认关=
   /// fs_guard hard 拦截越界写删；开=off 全放行（恢复无守卫的原始代码能力，
   /// 仍受 OS 零存储权限约束——sdcard 公共区任何状态下都写不了）

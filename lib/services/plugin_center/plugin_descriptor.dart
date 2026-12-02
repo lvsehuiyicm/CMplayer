@@ -1,9 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
-import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/plugin_center.dart';
-import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 
 /// 插件身份常量（编译期 const）：包名 / so 名 / files 目录 / 展示名 /
 /// ABI 支持矩阵的**单一事实源**（原散落 10+ 处的裸字符串收敛于此，
@@ -154,45 +152,6 @@ abstract class PluginDescriptor {
   bool get installableByBundle => true;
 }
 
-class PythonPluginDescriptor extends PluginDescriptor {
-  const PythonPluginDescriptor();
-
-  static const pkg = 'com.zhulong.plugin.python';
-
-  // 运行时组件必须以 APK 形态安装（installMode=apk），无 files 导入通道
-  static const id = PluginIdentity(
-    package: pkg,
-    displayName: 'Python 爬虫引擎',
-    marketId: 'py',
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final installed = await PyPluginManager.isInstalled();
-    return PluginStatus(
-      apkInstalled: installed,
-      apkMeta: installed
-          ? {
-              'versionName': PyPluginManager.version ?? '',
-              'pluginVersion': PyPluginManager.pluginVersion ?? '',
-              'componentVersion': PyPluginManager.componentVersion ?? '',
-            }
-          : null,
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: !installed &&
-          (await KernelPluginManager.pluginTrustState(pkg))?.verdict ==
-              'foreign',
-    );
-  }
-
-  // PyPluginManager.isInstalled 每次实查通道，无缓存
-  @override void invalidate() {}
-
-  @override Future<String?> requestUninstallApk() =>
-      PyPluginManager.requestUninstallApk();
-}
-
 /// 二进制服务插件（docs/plugin/BINARY-PLUGIN-DESIGN.md）：可执行 ELF/PE 以
 /// zip 导入固化到 files，宿主 Process.start 子进程拉起（mediaProxy 首适配）。
 /// 身份是「类别」而非单包——具体插件数由 BinaryPluginManager.scan() 运行时
@@ -240,9 +199,8 @@ const bundlePluginIdentity = PluginIdentity(
 
 /// 插件注册表：插件中心遍历渲染的**唯一**数据源（新增插件 = 在此 +1 行）。
 abstract final class PluginDescriptors {
-  static const py = PythonPluginDescriptor();
   static const binary = BinaryPluginDescriptor();
 
-  /// 卡片展示顺序即此顺序（binary 卡位于 py 之后，对齐原型）
-  static const List<PluginDescriptor> all = [py, binary];
+  /// 卡片展示顺序即此顺序（Stage 5d 起 py 引擎已内置，不再进注册表）
+  static const List<PluginDescriptor> all = [binary];
 }

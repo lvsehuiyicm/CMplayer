@@ -488,8 +488,6 @@ abstract final class SettingBoxKey {
   static const String danmakuManualMap = 'danmakuManualMap';
   /// 点播自动连播下一集
   static const String autoPlayNextVod = 'autoPlayNextVod';
-  /// py 插件总开关
-  static const String pyPluginEnabled = 'pyPluginEnabled';
   /// py 写存储授权
   static const String pyWriteGrant = 'pyWriteGrant';
   /// py 插件保活

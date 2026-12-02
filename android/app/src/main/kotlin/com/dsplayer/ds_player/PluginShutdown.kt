@@ -7,8 +7,8 @@ import java.io.File
  * 插件/服务进程统一清算（单点入口，MainActivity.onDestroy 调用）。
  *
  * 清算面按「进程形态」划分，不按插件点名——新增插件自动被覆盖：
- * 1. bind 会话类（py 引擎，唯一有跨包 bind 的形态）：PyPluginBridge.shutdown
- *    解绑 + stopService → 插件端 onUnbind stopSelf → onDestroy killProcess 自灭
+ * 1. bind 会话类（py 引擎，Stage 5d 起内置 :py 进程）：PyPluginBridge.shutdown
+ *    解绑 + stopService → 服务端 onUnbind stopSelf → onDestroy killProcess 自灭
  * 2. 服务子进程类（node24/php/mediaProxy 及未来一切 ServiceManager 拉起的
  *    服务，含市场 type=server 条目）：files/services 下以 .pid 结尾的文件
  *    目录全扫（不点名服务类型），cmdline 含本宿主包名才杀——宿主 spawn
@@ -23,8 +23,7 @@ import java.io.File
 object PluginShutdown {
 
     fun shutdownAll(act: Activity) {
-        // 1. bind 会话类（py）：解绑 + stopService（started 状态必须显式清，
-        //    WakeActivity 绕行是裸 startService 拉起的）
+        // 1. bind 会话类（py）：解绑 + stopService（started 状态必须显式清）
         PyPluginBridge.shutdown(act)
 
         // 2. 服务子进程全量清杀：pid 目录扫描 + cmdline 含本宿主包名校验
