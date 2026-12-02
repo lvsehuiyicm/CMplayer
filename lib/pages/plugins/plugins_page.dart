@@ -26,7 +26,6 @@ import 'package:ds_player/services/binary_plugin/system_runtime_probe.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/gateway/mcp_server.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
-import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/diag/device_env.dart';
 import 'package:ds_player/services/plugin_center.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
@@ -38,9 +37,7 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
-import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
-import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart'
@@ -1560,20 +1557,6 @@ class _PluginsPageState extends State<PluginsPage>
       '_cardOf: ${d.package} 未登记卡片分支——新增内置插件必须在此同步'
       '（并跑 plugin_descriptor_coverage_test 验证三件套）',
     );
-  }
-
-  /// APK 形态插件卸载（跳系统卸载页后回来自动重查）：fjs/py 同款语义收敛
-  Future<void> _uninstallByApk(
-    BuildContext context,
-    String pkg,
-    String name,
-  ) async {
-    final err = await KernelPluginManager.requestUninstallApk(package: pkg);
-    if (err != null) {
-      SmartDialog.showToast(err);
-      return;
-    }
-    SmartDialog.showToast('已在系统页卸载 $name 后回到 app 自动刷新');
   }
 
   /// 签名未信任卡（2026-10-22 插件劫持防护的 UI 出口）。
