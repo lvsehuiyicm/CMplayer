@@ -3,8 +3,10 @@ name: Publish test release
 # Creates a GitHub Release for an intermediate Stage 5 test build, without
 # needing a Codespace or a browser file upload.
 # Downloads the zhulong-apks artifact of the given build run, publishes the
-# 6 APKs (main app + 5 plugins, NO agent plugin) as release assets, then
+# 4 APKs (main app + python/ijk/ffmpeg plugins) as release assets, then
 # re-downloads every published asset and checks its sha256.
+# (Since Stage 5b, mpv/qjs are built into the main app and no longer ship
+# as separate plugin APKs.)
 #
 # The tag MUST NOT start with "v": the old upstream release.yml triggers on
 # push tags 'v*' and builds the upstream DsPlayer-* products. Test tags look
@@ -72,10 +74,8 @@ jobs:
           for name in \
             "zhulong-${VERSION}-arm64.apk" \
             "zhulong-python-plugin-${VERSION}.apk" \
-            "zhulong-mpv-plugin-${VERSION}.apk" \
             "zhulong-ffmpeg-plugin-${VERSION}.apk" \
-            "zhulong-ijk-plugin-${VERSION}.apk" \
-            "zhulong-qjs-plugin-${VERSION}.apk"; do
+            "zhulong-ijk-plugin-${VERSION}.apk"; do
             f=$(find /tmp/apk -name "$name" | head -n 1)
             if [ -z "$f" ]; then
               echo "::error::missing expected APK in artifact: $name"
@@ -118,10 +118,8 @@ jobs:
             --notes-file /tmp/release/body.md \
             /tmp/release/zhulong-${VERSION}-arm64.apk \
             /tmp/release/zhulong-python-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-mpv-plugin-${VERSION}.apk \
             /tmp/release/zhulong-ffmpeg-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-ijk-plugin-${VERSION}.apk \
-            /tmp/release/zhulong-qjs-plugin-${VERSION}.apk
+            /tmp/release/zhulong-ijk-plugin-${VERSION}.apk
           echo "release $TAG created"
 
       - name: Verify release + re-download published assets
@@ -137,4 +135,4 @@ jobs:
           gh release download "$TAG" -D /tmp/recheck --repo lvsehuiyicm/OpenDsPlayer
           ls -la /tmp/recheck/
           cd /tmp/recheck && sha256sum -c /tmp/release/sha256.txt
-          echo "PUBLISH VERIFIED: all 6 published assets sha256 match the built APKs"
+          echo "PUBLISH VERIFIED: all 4 published assets sha256 match the built APKs"
