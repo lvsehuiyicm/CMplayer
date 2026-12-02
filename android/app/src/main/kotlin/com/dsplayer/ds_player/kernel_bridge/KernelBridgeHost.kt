@@ -3,25 +3,22 @@ package com.dsplayer.ds_player.kernel_bridge
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import com.dsplayer.ds_player.PluginTrust
-import dalvik.system.PathClassLoader
+import com.dsplayer.plugin.ijk.IjkKernelBridge
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
-import java.io.File
 
 /**
- * 桥接式内核插件宿主（docs/player/BRIDGE-KERNEL-DESIGN.md）。
+ * 桥接式内核宿主（docs/player/BRIDGE-KERNEL-DESIGN.md）。
  *
- * 与 so-dlopen 型内核插件（MPV/QJS/FJS 走 DynamicLibrary）不同：IJK 等
- * 播放器 API 在 Java 层，这里用 PathClassLoader(插件 sourceDir, 插件
- * nativeLibraryDir, 本体 classloader) 加载插件 APK 内的桥类——parent 指向
- * 本体 classloader，桥类实现的 IKernelBridge 直接可转型；librarySearchPath
- * 让 JVM 能解析插件 dex 里对 so 的绑定。
+ * 与 so-dlopen 型内核插件（MPV/QJS/FJS 走 DynamicLibrary）不同：IJK
+ * 播放器 API 在 Java 层。Stage 5c 起 IJK 内置：桥实现类 IjkKernelBridge
+ * 随主程序打包，"load" 直接实例化（不再走插件 APK 的 PathClassLoader
+ * 加载，也无签名校验/包探测——桥就是主程序自己的代码）。
  *
- * 桥 = 插件粒度单例（同进程一个桥，桥内自管播放器实例与懒重建）；
+ * 桥 = 进程内单例（同进程一个桥，桥内自管播放器实例与懒重建）；
  * SurfaceProducer 每次内核会话建一个，releaseTexture 时释放。
  */
 object KernelBridgeHost {
@@ -54,40 +51,22 @@ object KernelBridgeHost {
     private fun handle(activity: Activity, call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "load" -> {
-                val pkg = call.argument<String>("package") ?: ""
-                val lib = call.argument<String>("lib") ?: "libijkplayer.so"
-                val className = call.argument<String>("className") ?: ""
-                // 签名校验（2026-10-22 外部报告 §1）：PathClassLoader 会执行
-                // 插件 dex 里任意代码并解析其 so 绑定，同包名冒充包等于在本进程
-                // 里跑攻击者的代码。不可信一律拒绝（fail closed）。
-                if (!PluginTrust.isTrusted(activity, pkg)) {
-                    result.error(
-                        "UNTRUSTED_PLUGIN",
-                        "插件签名与本项目不一致，已拒绝加载（$pkg）",
-                        null,
-                    )
-                    return
-                }
-                @Suppress("DEPRECATION")
-                val info = activity.packageManager.getPackageInfo(pkg, 0)
-                val appInfo = info.applicationInfo
-                val libDir = appInfo?.nativeLibraryDir
-                if (appInfo == null || libDir.isNullOrEmpty() || !File(libDir, lib).exists()) {
-                    result.error("NOT_INSTALLED", "插件未安装或缺少 $lib", null)
-                    return
-                }
+                // Stage 5c 起 IJK 内置：桥类随主程序打包，直接实例化，不再
+                // 走插件 APK 的 PathClassLoader 加载（无签名校验、无包探测
+                // ——桥就是主程序自己的代码）。Dart 侧不再传 package/lib/
+                // className 参数（忽略传入值）。
                 if (bridge == null) {
-                    val cl = PathClassLoader(
-                        appInfo.sourceDir, libDir,
-                        KernelBridgeHost::class.java.classLoader,
+                    val b = IjkKernelBridge()
+                    b.init(
+                        activity.applicationContext,
+                        activity.applicationInfo.nativeLibraryDir,
                     )
-                    val b = cl.loadClass(className)
-                        .getDeclaredConstructor().newInstance() as IKernelBridge
-                    b.init(activity.applicationContext, libDir)
                     b.setEventSink(sink)
                     bridge = b
                 }
-                result.success(mapOf("libDir" to libDir))
+                result.success(
+                    mapOf("libDir" to activity.applicationInfo.nativeLibraryDir)
+                )
             }
             "createTexture" -> {
                 producer?.release()

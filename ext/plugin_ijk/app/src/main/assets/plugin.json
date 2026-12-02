@@ -1,8 +1,0 @@
-{
-  "name": "烛龙 IJK 内核",
-  "kind": "ijk-kernel",
-  "pluginVersion": "1.0.2",
-  "component": "ijk",
-  "componentVersion": "0.8.8-n4.3-gsy13.2.1",
-  "installMode": "apk"
-}

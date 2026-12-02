@@ -63,12 +63,12 @@ abstract final class KernelFactory {
   /// 具体内核类型判断（全仓 is 具体内核仅剩 kernel_view 分叉点）
   static Future<(PlayerKernel, KernelId)> _createWithId() async {
     if (PlatformUtils.isAndroid) {
-      // IJK 插件分支：ABI 门控（桥接 so 与进程 ABI 同构是加载硬前提）+
-      // 停用开关 + APK 探测，失败一律回退 Exo（语义与 MPV 分支一致）
+      // IJK 内置分支：ABI 门控（桥接 so 与进程 ABI 同构是加载硬前提），
+      // 失败一律回退 Exo（语义与 MPV 分支一致）
       if (Pref.playerKernel == KernelId.ijk) {
-        if (!DeviceAbis.supported(IjkPluginDescriptor.id.supportedAbis)) {
+        if (!DeviceAbis.supported(KernelBridgeManager.ijkSupportedAbis)) {
           SmartDialog.showToast(
-              '${DeviceAbis.unsupportedReason(IjkPluginDescriptor.id.supportedAbis)}，已使用 ExoPlayer 播放');
+              '${DeviceAbis.unsupportedReason(KernelBridgeManager.ijkSupportedAbis)}，已使用 ExoPlayer 播放');
           return (ExoKernel.getInstance(), KernelId.exo);
         }
         final err = await KernelBridgeManager.ensureBridgeLoaded();

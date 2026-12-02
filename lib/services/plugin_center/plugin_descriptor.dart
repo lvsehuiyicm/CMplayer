@@ -1,6 +1,5 @@
 import 'dart:io' show Platform;
 
-import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/plugin_center.dart';
@@ -138,23 +137,6 @@ abstract class PluginDescriptor {
   /// 探测双通道安装状态 + ABI 门控
   Future<PluginStatus> probe();
 
-  /// APK 侧探测 + 签名信任判定的组合（2026-10-22 插件劫持防护的 UI 侧）。
-  ///
-  /// **为什么必须成对**：原生 `queryNativeLibDir` 对「签名未信任」返回 null
-  /// ——那是加载路径的安全门（不返回 libDir 就不会被 dlopen）。但单看它会把
-  /// 「装了但不可信」报成「未安装」，用户以为装失败、反复重装。
-  ///
-  /// [info] 非空 = 可信且可用；[untrusted] = 装着但需用户授权。
-  Future<({Map<String, dynamic>? info, bool untrusted})> probeApk(
-    String pkg,
-    String lib,
-  ) async {
-    final info = await KernelPluginManager.queryPluginInfoOf(pkg, lib: lib);
-    if (info != null) return (info: info, untrusted: false);
-    final st = await KernelPluginManager.pluginTrustState(pkg);
-    return (info: null, untrusted: st?.verdict == 'foreign');
-  }
-
   /// 失效探测缓存（装/卸插件后「重新检测」用；无缓存的实现为空操作）
   void invalidate();
 
@@ -170,76 +152,6 @@ abstract class PluginDescriptor {
 
   /// 是否可被插件整合包一键安装（binary 插件走 zip 导入通道，bundle 不含）
   bool get installableByBundle => true;
-}
-
-class IjkPluginDescriptor extends PluginDescriptor {
-  const IjkPluginDescriptor();
-
-  static const pkg = 'com.zhulong.plugin.ijk';
-  static const so = 'libijkplayer.so';
-
-  /// 插件桥类全名（PathClassLoader 加载入口，docs/player/BRIDGE-KERNEL-DESIGN.md）
-  static const bridgeClass = 'com.dsplayer.plugin.ijk.IjkKernelBridge';
-
-  // 播放器 API 在 Java 层：dex 是载体一部分，必须 APK 安装，无 files 导入通道
-  static const id = PluginIdentity(
-    package: pkg,
-    soName: so,
-    displayName: 'IJK 内核',
-    marketId: 'ijk',
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final apk = await KernelBridgeManager.pluginInfo();
-    return PluginStatus(
-      apkInstalled: apk != null,
-      apkMeta: apk,
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: apk == null &&
-          (await KernelPluginManager.pluginTrustState(pkg))?.verdict ==
-              'foreign',
-    );
-  }
-
-  @override void invalidate() => KernelBridgeManager.invalidateInfo();
-
-  @override Future<String?> requestUninstallApk() =>
-      KernelPluginManager.requestUninstallApk(package: IjkPluginDescriptor.pkg);
-}
-
-class FfmpegPluginDescriptor extends PluginDescriptor {
-  const FfmpegPluginDescriptor();
-
-  static const pkg = 'com.zhulong.plugin.ffmpeg';
-  static const so = 'libffmpegJNI.so';
-
-  static const id = PluginIdentity(
-    package: pkg,
-    soName: so,
-    displayName: 'FFmpeg 软解',
-    marketId: 'ffmpeg',
-  );
-
-  @override PluginIdentity get identity => id;
-
-  @override Future<PluginStatus> probe() async {
-    final apk = await probeApk(pkg, so);
-    return PluginStatus(
-      apkInstalled: apk.info != null,
-      apkMeta: apk.info,
-      abiSupported: DeviceAbis.supported(supportedAbis),
-      apkUntrusted: apk.untrusted,
-    );
-  }
-
-  // queryPluginInfoOf 每次实查通道，无缓存
-  @override void invalidate() {}
-
-  @override Future<String?> requestUninstallApk() =>
-      KernelPluginManager.requestUninstallApk(
-          package: FfmpegPluginDescriptor.pkg);
 }
 
 class PythonPluginDescriptor extends PluginDescriptor {
@@ -329,10 +241,8 @@ const bundlePluginIdentity = PluginIdentity(
 /// 插件注册表：插件中心遍历渲染的**唯一**数据源（新增插件 = 在此 +1 行）。
 abstract final class PluginDescriptors {
   static const py = PythonPluginDescriptor();
-  static const ijk = IjkPluginDescriptor();
-  static const ffmpeg = FfmpegPluginDescriptor();
   static const binary = BinaryPluginDescriptor();
 
-  /// 卡片展示顺序即此顺序（binary 卡位于 ffmpeg 之后，对齐原型）
-  static const List<PluginDescriptor> all = [py, ijk, ffmpeg, binary];
+  /// 卡片展示顺序即此顺序（binary 卡位于 py 之后，对齐原型）
+  static const List<PluginDescriptor> all = [py, binary];
 }

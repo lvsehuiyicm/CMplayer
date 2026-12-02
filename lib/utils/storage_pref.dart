@@ -1169,15 +1169,6 @@ abstract final class Pref {
   static bool get backgroundPlay =>
       _setting.get(SettingBoxKey.backgroundPlay, defaultValue: false);
 
-  /// IJK 插件启用开关（停用后内核选择回退 Exo），默认开
-  static bool get pluginIjkEnabled =>
-      _setting.get(SettingBoxKey.pluginIjkEnabled, defaultValue: true);
-
-  /// FFmpeg 软解插件开关（停用后 Exo 不加载 ffmpeg so，硬解不支持的格式
-  /// 不再软解兜底），默认开
-  static bool get pluginFfmpegEnabled =>
-      _setting.get(SettingBoxKey.pluginFfmpegEnabled, defaultValue: true);
-
   /// 童锁（docs/ui/CHILD-LOCK-DESIGN.md）：**默认开**——新装/清数据首启即遇锁，
   /// 第一次解开进软件后可自行关闭（关锁需先过验证）
   static bool get childLockEnabled =>

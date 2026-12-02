@@ -5,9 +5,6 @@
     <queries>
         <!-- Python 爬虫引擎插件（docs/plugin/PY-PLUGIN-DESIGN.md §6.1） -->
         <package android:name="com.zhulong.plugin.python" />
-        <!-- IJK 内核 / FFmpeg 软解（2026-12-01 补齐：跨包加载需包可见性，原版漏声明导致检测不到） -->
-        <package android:name="com.zhulong.plugin.ijk" />
-        <package android:name="com.zhulong.plugin.ffmpeg" />
         <!-- 插件整合包安装器（docs/plugin/PLUGIN-BUNDLE-DESIGN.md §五） -->
         <package android:name="com.dsplayer.plugin.bundle" />
     </queries>

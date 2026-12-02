@@ -153,8 +153,8 @@ class MainActivity : FlutterActivity() {
         PyPluginBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
         // 通用文件/目录选择桥（services/path_picker.dart）：SAF 选择器 + 厂商兼容
         PathPickerBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
-        // 桥接式内核插件宿主（docs/player/BRIDGE-KERNEL-DESIGN.md）：
-        // DexClassLoader 加载插件桥类（IJK 等 Java 层播放器内核），SurfaceProducer 出帧
+        // 桥接式内核宿主（docs/player/BRIDGE-KERNEL-DESIGN.md）：
+        // IJK 桥类已内置进主程序（直接实例化），SurfaceProducer 出帧
         KernelBridgeHost.register(
             this,
             flutterEngine.dartExecutor.binaryMessenger,
@@ -526,10 +526,11 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "loadFfmpegDecoder" -> {
-                        // FFmpeg 软解 so 跨包加载（plugin_ffmpeg 载体包，FfmpegDecoderLoader）：
+                        // FFmpeg 软解 so 内置加载（Stage 5c 起随主程序打包，
+                        // FfmpegDecoderLoader 从主程序 nativeLibraryDir 加载）：
                         // 成功 → FfmpegLibrary.isAvailable()=true，fork media3 的
                         // DefaultRenderersFactory 自动挂 FfmpegAudio/VideoRenderer；
-                        // 失败（未装插件/ABI 不符）→ false，Exo 回落官方 MediaCodec 路径
+                        // 失败 → false，Exo 回落官方 MediaCodec 路径
                         result.success(FfmpegDecoderLoader.ensureLoaded(this))
                     }
                     "queryApkSourceDir" -> {

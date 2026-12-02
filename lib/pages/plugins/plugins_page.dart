@@ -16,8 +16,6 @@ import 'package:ds_player/pages/plugins/widgets/py_deps_sheet.dart';
 import 'package:ds_player/pages/plugins/widgets/service_sheets.dart'
     show showServiceFormSheet;
 import 'package:ds_player/pages/plugins/widgets/services_tab.dart';
-import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
-import 'package:ds_player/plugin/player_kernel/widgets/kernel_switch_sheet.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_model.dart';
@@ -27,7 +25,6 @@ import 'package:ds_player/services/binary_plugin/service_model.dart';
 import 'package:ds_player/services/binary_plugin/system_runtime_probe.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
 import 'package:ds_player/services/gateway/mcp_server.dart';
-import 'package:ds_player/services/player/kernel_bridge.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/diag/device_env.dart';
@@ -1556,123 +1553,12 @@ class _PluginsPageState extends State<PluginsPage>
       return _untrustedCard(context, cs, d);
     }
     if (identical(d, PluginDescriptors.py)) return _pyCard(context, cs);
-    if (identical(d, PluginDescriptors.ijk)) return _ijkCard(context, cs);
-    if (identical(d, PluginDescriptors.ffmpeg)) return _ffmpegCard(context, cs);
     if (identical(d, PluginDescriptors.binary)) {
       return _binaryCards(context, cs);
     }
     throw StateError(
       '_cardOf: ${d.package} 未登记卡片分支——新增内置插件必须在此同步'
       '（并跑 plugin_descriptor_coverage_test 验证三件套）',
-    );
-  }
-
-  /// FFmpeg 软解插件卡（plugin_ffmpeg，FongMi media3 fork 的 ffmpeg 软解
-  /// so 载体）：无启停外的特殊操作，开关控制 Exo 是否加载软解。
-  Widget _ffmpegCard(BuildContext context, ColorScheme cs) {
-    final info = _st(PluginDescriptors.ffmpeg).apkMeta;
-    final pluginVer = info?['pluginVersion']?.toString() ?? '';
-    final compVer = info?['componentVersion']?.toString() ?? '';
-    return PluginCard(
-      icon: Icons.graphic_eq,
-      title: 'FFmpeg 软解插件',
-      enabled: Pref.pluginFfmpegEnabled,
-      onToggle: (v) {
-        GStorage.setting.put(SettingBoxKey.pluginFfmpegEnabled, v);
-        SmartDialog.showToast(v ? '已启用，下次播放生效' : '已停用，硬解不支持格式不再软解兜底');
-        setState(() {});
-      },
-      statusLine: _pluginStatusLine('已安装应用', pluginVer, 'ffmpeg', compVer),
-      description:
-          '为 Exo 内核提供 FFmpeg 音视频软解兜底：AC3/DTS/TrueHD 音轨、'
-          'AV1/AVS3/Dolby Vision 等硬解不支持的格式自动回落软解，硬解支持的'
-          '仍走硬解。安装后播放自动生效，无需手动开启。',
-      hints: _marketHints('ffmpeg', localVersion: pluginVer),
-      uninstall: PluginCardAction(
-        '卸载',
-        Icons.delete_outline,
-        () => _uninstallByApk(
-          context,
-          PluginDescriptors.ffmpeg.package,
-          'FFmpeg 软解插件',
-        ),
-        danger: true,
-      ),
-    );
-  }
-
-  /// 内核卡片「切换内核」共享入口（mpv/ijk 卡同款，原位弹切换面板——
-  /// 与播放器控制栏同款面板，选择写 playerKernel，设置页读同一 key 天然同步）。
-  /// 新增内核卡片照抄此入口即可，onPick 的按内核加载校验在此收敛。
-  Future<void> _showKernelSheetFromCard(BuildContext context) async {
-    await showKernelSwitchSheet(
-      context,
-      current: Pref.playerKernel,
-      onPick: (target) async {
-        // 面板已在回调前自行 pop（见 showKernelSwitchSheet 注释），此处勿
-        // 再 pop——多弹一次会把下方的内核卡片页一并弹掉
-        if (target == KernelId.mpv) {
-          final err = await KernelPluginManager.ensureMpvLoaded();
-          if (err != null) {
-            SmartDialog.showToast(err);
-            await _query(refresh: true);
-            return;
-          }
-        }
-        if (target == KernelId.ijk) {
-          final err = await KernelBridgeManager.ensureBridgeLoaded();
-          if (err != null) {
-            SmartDialog.showToast(err);
-            await _query(refresh: true);
-            return;
-          }
-        }
-        Pref.playerKernel = target;
-        Audit.log('pref.set', target: '播放内核', after: {'kernel': target.name});
-        SmartDialog.showToast('已切换内核，重新进入播放生效');
-        if (mounted) setState(() {});
-      },
-    );
-  }
-
-  /// IJK 内核卡片（统一模板）。桥接式插件（dex+so 载体）**无 files 固化
-  /// 通道**——固化会丢 dex 致本体探测失效，故不提供 solidify 动作
-  ///（docs/player/BRIDGE-KERNEL-DESIGN.md §5）
-  Widget _ijkCard(BuildContext context, ColorScheme cs) {
-    final info = _st(PluginDescriptors.ijk).apkMeta;
-    final pluginVer = info?['pluginVersion']?.toString() ?? '';
-    final compVer = info?['componentVersion']?.toString() ?? '';
-    return PluginCard(
-      icon: Icons.smart_display_outlined,
-      title: 'IJK 播放内核插件',
-      enabled: Pref.pluginIjkEnabled,
-      onToggle: (v) {
-        GStorage.setting.put(SettingBoxKey.pluginIjkEnabled, v);
-        SmartDialog.showToast(v ? '已启用' : '已停用，内核选择将回退 Exo');
-        setState(() {});
-      },
-      statusLine: _pluginStatusLine('已安装应用', pluginVer, 'ijk', compVer),
-      description:
-          'IJKPlayer 播放内核（CarGuo 修正版，FFmpeg 全协议 + '
-          'MediaCodec 硬解 + HTTPS/16K page size）：与 Exo/MPV 三内核任切，'
-          '设置「播放器内核」或播放器底栏切换；桥接式插件仅 APK 安装形态，'
-          '不支持 zip 导入与固化。',
-      hints: _marketHints('ijk', localVersion: pluginVer),
-      specialActions: [
-        // 与 MPV 卡同款：原位弹内核切换面板（行为一致，共享入口见
-        // _showKernelSheetFromCard）
-        PluginCardAction(
-          '切换内核',
-          Icons.swap_horiz,
-          () => _showKernelSheetFromCard(context),
-        ),
-      ],
-      uninstall: PluginCardAction(
-        '卸载',
-        Icons.delete_outline,
-        () => _uninstallByApk(context, IjkPluginDescriptor.pkg, 'IJK 播放内核插件'),
-        danger: true,
-      ),
     );
   }
 

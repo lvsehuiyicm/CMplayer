@@ -6,9 +6,7 @@ import 'package:flutter/services.dart'
     show MethodChannel, PlatformException;
 
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart';
-import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/utils/platform_utils.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 
 /// 桥接事件（原生 KernelBridgeHost 'event' 回包的轻封装）。
 /// [type] ∈ prepared / position / state / buffering / completed / error /
@@ -32,89 +30,65 @@ class KernelBridgeEvent {
   String get state => raw['value']?.toString() ?? '';
 }
 
-/// 桥接式内核插件管理（docs/player/BRIDGE-KERNEL-DESIGN.md）。
+/// 桥接式内核管理（docs/player/BRIDGE-KERNEL-DESIGN.md）。
 ///
-/// 适用播放器 API 在 Java 层的内核（IJK）：插件 APK 提供 dex + so，
-/// 本体 PathClassLoader 同进程加载桥类（KernelBridgeHost），视频帧经
-/// SurfaceProducer 进 Flutter Texture。与 so-dlopen 型（KernelPluginManager）
-/// 的本质差异：桥接插件必须 APK 安装（dex 载体），**无 files 导入通道**。
+/// 适用播放器 API 在 Java 层的内核（IJK）：Stage 5c 起桥实现类
+/// IjkKernelBridge 随主程序打包，原生侧（KernelBridgeHost）直接实例化，
+/// 视频帧经 SurfaceProducer 进 Flutter Texture。与 so-dlopen 型
+/// （KernelPluginManager）的本质差异：桥接内核的播放器 API 在 Java 层，
+/// 不经 DynamicLibrary 加载。
 abstract final class KernelBridgeManager {
   static const MethodChannel _channel =
       MethodChannel('com.dsplayer/kernel_bridge');
 
+  /// IJK 内置支持的进程 ABI 集（原插件描述符的 supportedAbis 缺省值
+  /// {'arm64-v8a'}；Stage 5c 描述符删除后落在此处，内核工厂的 ABI 门控
+  /// 与本判定共用）。
+  static const Set<String> ijkSupportedAbis = {'arm64-v8a'};
+
   static final StreamController<KernelBridgeEvent> _events =
       StreamController.broadcast();
 
-  static Map<String, dynamic>? _info;
   static bool _loaded = false;
   static bool _listening = false;
 
   /// 插件事件流（broadcast；IjkKernel 订阅）
   static Stream<KernelBridgeEvent> get events => _events.stream;
 
-  static bool get bridgeLoaded => _loaded;
-
-  static void invalidateInfo() => _info = null;
-
-  /// 插件元数据（libDir/versionName/pluginVersion/componentVersion），
-  /// 未装/非 Android 返回 null。复用 kernel_plugin 通用探测通道。
-  static Future<Map<String, dynamic>?> pluginInfo() async {
-    if (_info != null) return _info;
-    if (!Platform.isAndroid) return null;
-    _info = await KernelPluginManager.queryPluginInfoOf(
-      IjkPluginDescriptor.pkg,
-      lib: IjkPluginDescriptor.so,
-    );
-    return _info;
-  }
-
   /// IJK 可用性单点判定（内核面板/设置页统一消费；判定序与
-  /// [ensureBridgeLoaded] 一致：桌面不可用（桥仅 Android）→ ABI 门控 →
-  /// 停用开关 → APK 探测）
+  /// [ensureBridgeLoaded] 一致：桌面不可用（桥仅 Android）→ ABI 门控。
+  /// Stage 5c 起 IJK 内置，不再有停用开关与 APK 探测。）
   static Future<({bool usable, String? reason})> ijkAvailability() async {
     if (PlatformUtils.isDesktop) {
       return (usable: false, reason: 'IJK 内核仅 Android 支持');
     }
-    if (!DeviceAbis.supported(IjkPluginDescriptor.id.supportedAbis)) {
+    if (!DeviceAbis.supported(ijkSupportedAbis)) {
       return (
         usable: false,
-        reason: DeviceAbis.unsupportedReason(
-            IjkPluginDescriptor.id.supportedAbis),
+        reason: DeviceAbis.unsupportedReason(ijkSupportedAbis),
       );
     }
-    if (!Pref.pluginIjkEnabled) {
-      return (usable: false, reason: '已在设置中停用 IJK 插件');
-    }
-    if (await pluginInfo() != null) {
-      return (usable: true, reason: null);
-    }
-    return (usable: false, reason: '未安装 IJK 插件，可在「插件」页安装');
+    return (usable: true, reason: null);
   }
 
-  /// 加载插件桥（幂等；桥 = 进程内单例，内核会话间复用）。
+  /// 加载内置 IJK 桥（幂等；桥 = 进程内单例，内核会话间复用）。
   /// 成功返回 null；失败返回用户可读原因（调用方直接 toast/回退）。
+  /// Stage 5c 起桥随主程序打包，原生侧直接实例化，不再传 package/lib/
+  /// className 参数，也不再有停用开关与 APK 探测。
   static Future<String?> ensureBridgeLoaded() async {
     if (_loaded) return null;
     if (!Platform.isAndroid) return 'IJK 内核仅 Android 支持';
-    if (!Pref.pluginIjkEnabled) return 'IJK 插件已停用，请在插件页开启';
     try {
-      await _channel.invokeMethod<Object>('load', {
-        'package': IjkPluginDescriptor.pkg,
-        'lib': IjkPluginDescriptor.so,
-        'className': IjkPluginDescriptor.bridgeClass,
-      });
+      await _channel.invokeMethod<Object>('load');
       _loaded = true;
       _listenOnce();
       return null;
     } on PlatformException catch (e) {
-      final reason = e.code == 'NOT_INSTALLED'
-          ? '未安装 IJK 插件，可在「插件」页安装'
-          : 'IJK 插件加载失败：${e.message ?? e.code}';
       debugPrint('[bridge] load failed: $e');
-      return reason;
+      return 'IJK 内核加载失败：${e.message ?? e.code}';
     } catch (e) {
       debugPrint('[bridge] load failed: $e');
-      return 'IJK 插件加载失败：$e';
+      return 'IJK 内核加载失败：$e';
     }
   }
 

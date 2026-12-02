@@ -15,6 +15,18 @@ configurations.all {
     exclude(group = "com.hierynomus")
 }
 
+// Stage 5c 起 IJK 内置：桥实现类 IjkKernelBridge 已搬进主程序
+// （android/app/src/main/kotlin/com/dsplayer/plugin/ijk/），native 库
+// 来自这两条 Maven 依赖（坐标取自原插件工程，io.github.carguo 命名空间；
+// PLAN §7.4 表里写的 com.github.gsyvideoplayer 开头是错的）。gsyijkjava
+// = Java 类（tv.danmaku.ijk.media.player，无 so）；gsyvideoplayer-ex_so
+// = 预编 so 载体（libijkffmpeg/libijkplayer/libijksdl，5 ABI——构建后
+// 检查 APK 里是否只有 arm64-v8a 的 so）。
+dependencies {
+    implementation("io.github.carguo:gsyijkjava:1.0.0")
+    implementation("io.github.carguo:gsyvideoplayer-ex_so:13.2.1")
+}
+
 
 // DsPlayer Open 为 1.0.0 后继版：release 必须与已发布的 1.0.0（v1.0.0，用
 // debug keystore 签名）**同签名**，否则老用户无法覆盖升级。故 release 恒用
@@ -33,8 +45,13 @@ android {
     // libmedia_kit_native_event_loop.so 不再剔除——依赖 AAR 自带的 so 随主程序
     // 打包（方案 A：只从 excludes 删这两行，不拷插件的 jniLibs，避免与 AAR
     // 重复冲突；CI 构建后检查 APK 里有 lib/arm64-v8a/libmpv.so 即证实）。
-    // ffmpeg 系（libav*/libffmpegJNI）仍剔除：由 FFmpeg 插件 APK 跨包提供
-    // （Stage 5c 再内置）。
+    // Stage 5c 起 FFmpeg 也内置：media3-decoder-ffmpeg AAR 自带的 8 个 so
+    // （libavcodec/avformat/avutil/swscale/swresample/avfilter/avdevice/
+    // libffmpegJNI）不再剔除，随主程序打包（方案 A 同理）。libc++_shared.so
+    // 不在 AAR 里，随主程序 jniLibs 拷入一份（见
+    // android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so，原 FFmpeg
+    // 插件 jniLibs 的副本——libavcodec.so 动态依赖它，缺它
+    // UnsatisfiedLinkError；Flutter 引擎不自带该文件）。
     // 例外：libmediakitandroidhelper.so 是 JNI 库（MediaKitAndroidHelper 静态块
     // System.loadLibrary），跨包 dlopen 无法向 JVM 注册 native 方法，必须随本体打包。
     packaging {
@@ -44,16 +61,6 @@ android {
             // 差异，分发体积近乎减半
             useLegacyPackaging = true
             excludes += setOf(
-                "**/libavcodec.so",
-                "**/libavformat.so",
-                "**/libavutil.so",
-                "**/libswscale.so",
-                "**/libswresample.so",
-                "**/libavfilter.so",
-                "**/libavdevice.so",
-                // FongMi fork 的 media3-decoder-ffmpeg 软解 JNI（classes 进 dex，8 个 so 由
-                // plugin_ffmpeg 插件跨包 System.load 提供，未装插件自动回落官方解码路径）
-                "**/libffmpegJNI.so",
                 // drpy3 源运行时（hosts/fjs/APK接入指南.md §2 方式 A）：fjs 引擎
                 // so 由「fjs 插件 APK」跨包 dlopen 提供（同 plugin_qjs 模式），
                 // 本体仅保留 frb Dart 层（零 native 体积）。桌面 Windows 不走

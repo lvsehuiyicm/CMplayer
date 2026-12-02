@@ -1,21 +1,25 @@
 package com.dsplayer.ds_player.kernel_bridge
 
 import android.content.Context
-import com.dsplayer.ds_player.PluginTrust
 
 /**
- * FFmpeg 软解 so 跨包加载器（plugin_ffmpeg 载体包，com.zhulong.plugin.ffmpeg）。
+ * FFmpeg 软解 so 内置加载器（Stage 5c 起内置进主程序）。
  *
- * FongMi fork 的 media3-decoder-ffmpeg 仅 classes 进本体 dex，8 个 so 由本加载器
- * 按依赖序 System.load 插件 nativeLibraryDir 下的文件——先 ffmpeg 基础库再
+ * FongMi fork 的 media3-decoder-ffmpeg 仅 classes 进本体 dex，8 个 so 由
+ * AAR 自带、随主程序打包进自身 nativeLibraryDir；本加载器按依赖序
+ * System.load 主程序 nativeLibraryDir 下的文件——先 ffmpeg 基础库再
  * libffmpegJNI（其 DT_NEEDED 依赖前序已加载的库）。成功后
  * androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable() 为 true，
  * DefaultRenderersFactory 反射挂载的 FfmpegAudio/VideoRenderer 自动生效；
- * 插件未装或加载失败则返回 false，Exo 回落官方 MediaCodec 解码路径。
+ * 加载失败返回 false，Exo 回落官方 MediaCodec 解码路径。
+ *
+ * libc++_shared.so 不在 AAR 里，随主程序 jniLibs 拷入一份
+ * （android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so，原 FFmpeg
+ * 插件 jniLibs 的副本）：libavcodec.so 动态依赖它（readelf
+ * DT_NEEDED 实锤），缺它 UnsatisfiedLinkError；Flutter 引擎不自带该文件
+ * （主 APK 里没有它，libflutter.so 静态链接 C++ 运行时）。
  */
 object FfmpegDecoderLoader {
-    private const val PLUGIN_PKG = "com.zhulong.plugin.ffmpeg"
-
     /** 加载顺序：C++ 运行时最先（真机实锤：FongMi so 动态依赖 libc++_shared，
      * 漏它 dlopen 直接 UnsatisfiedLinkError），avutil 为依赖根，libffmpegJNI 最后。 */
     private val LIBS = listOf(
@@ -33,29 +37,12 @@ object FfmpegDecoderLoader {
     @Volatile
     private var loaded = false
 
-    /** 幂等；失败不缓存（插件后装场景下次调用即可重试）。
-     *
-     * **签名校验（2026-10-22 外部报告 §1）**：包名存在不等于可信——恶意
-     * 同包名 APK 的 so 会被 System.load 链进本进程。校验不通过直接返回 false
-     * （等同「没装插件」，Exo 回落 MediaCodec），不抛异常打断播放。
-     */
+    /** 幂等；失败不缓存（下次调用可重试）。加载失败返回 false（等同「没装」，
+     * Exo 回落 MediaCodec），不抛异常打断播放。 */
     @Synchronized
     fun ensureLoaded(context: Context): Boolean {
         if (loaded) return true
-        val dir = try {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(PLUGIN_PKG, 0)
-                .applicationInfo?.nativeLibraryDir
-        } catch (_: Exception) {
-            null
-        } ?: return false
-        if (!PluginTrust.isTrusted(context, PLUGIN_PKG)) {
-            android.util.Log.w(
-                "DSDEBUG-NATIVE",
-                "ffmpeg decoder 插件签名不可信，拒绝加载（$PLUGIN_PKG）",
-            )
-            return false
-        }
+        val dir = context.applicationInfo.nativeLibraryDir
         return try {
             for (name in LIBS) System.load("$dir/$name")
             loaded = true

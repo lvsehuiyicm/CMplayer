@@ -11,7 +11,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:ds_player/services/plugin_center/plugin_descriptor.dart'
     show DeviceAbis;
 import 'package:ds_player/utils/platform_utils.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 
 /// MPV 内置 so 信息：libDir + 版本双概念（docs/plugin/PY-PLUGIN-DESIGN.md）
 /// - pluginVersion：插件包自身迭代版本（内置形态为空——so 无独立版本）
@@ -179,15 +178,15 @@ abstract final class KernelPluginManager {
     }
   }
 
-  /// FFmpeg 软解 so 跨包加载（plugin_ffmpeg 载体包）：原生侧幂等 System.load
-  /// 8 个 so（FfmpegDecoderLoader），成功后 fork media3 的
-  /// FfmpegLibrary.isAvailable()=true → DefaultRenderersFactory 自动挂
-  /// FfmpegAudio/VideoRenderer 软解；未装插件/失败/停用开关返回 false，Exo
-  /// 回落官方 MediaCodec 路径。失败不缓存（后装插件场景可重试），每次 Exo
+  /// FFmpeg 软解 so 内置加载（Stage 5c 起随主程序打包）：原生侧幂等
+  /// System.load 9 个 so（FfmpegDecoderLoader，含 libc++_shared.so），成功后
+  /// fork media3 的 FfmpegLibrary.isAvailable()=true →
+  /// DefaultRenderersFactory 自动挂 FfmpegAudio/VideoRenderer 软解；失败
+  /// 返回 false，Exo 回落官方 MediaCodec 路径。失败不缓存，每次 Exo
   /// setDataSource 前调用——必须早于首次 supportsFormat（isAvailable 有
   /// 进程级否定缓存）。
   static Future<bool> ensureFfmpegLoaded() async {
-    if (!Platform.isAndroid || !Pref.pluginFfmpegEnabled) return false;
+    if (!Platform.isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('loadFfmpegDecoder') ?? false;
     } catch (e) {
@@ -384,27 +383,22 @@ abstract final class KernelPluginManager {
   }
 
   /// MPV 家族 so 判定（内置形态的 _loadAllSoOrdered 过滤用）：
-  /// libmpv / event_loop / ffmpeg 系；宿主自有 so（libflutter/libapp 等）
-  /// 不在此列。ffmpeg 系目前无独立 so（静态链进 libmpv.so），留作
-  /// 未来 AAR 带独立 av* so 时的兼容。
+  /// 仅 libmpv / event_loop；宿主自有 so（libflutter/libapp 等）不在此列。
+  /// media3 的 ffmpeg 系 av* so（Stage 5c 起也随主程序打包）不在此列：
+  /// libmpv.so 静态链接 ffmpeg（readelf DT_NEEDED 无 av*），不需要它们；
+  /// 且 dlopen libavcodec.so 需先加载 libc++_shared.so（其 DT_NEEDED），
+  /// 这里不加载它——av* so 由 FfmpegDecoderLoader（System.load，按依赖序）
+  /// 专责加载，Exo 需要时才调。
   static bool _isMpvFamilySo(String p) {
     final n = p.toLowerCase();
-    return n.contains('mpv') ||
-        n.contains('event_loop') ||
-        n.contains('avutil') ||
-        n.contains('swresample') ||
-        n.contains('avcodec') ||
-        n.contains('swscale') ||
-        n.contains('avformat') ||
-        n.contains('avfilter') ||
-        n.contains('avdevice') ||
-        n.contains('ffmpegjni');
+    return n.contains('mpv') || n.contains('event_loop');
   }
 
   /// 反复按依赖序尝试 dlopen，直至全部成功或一轮无进展。
   /// 内置形态：[dir] 是主程序自己的 nativeLibraryDir，里面还有
-  /// libflutter/libapp 等宿主 so——只 dlopen MPV 家族（libmpv/event_loop
-  /// 及 ffmpeg 系），其余一律跳过（宿主 so 由 Flutter 引擎自行加载）。
+  /// libflutter/libapp 等宿主 so——只 dlopen MPV 家族（libmpv/event_loop），
+  /// 其余一律跳过（宿主 so 由 Flutter 引擎自行加载；ffmpeg 系 av* so 由
+  /// FfmpegDecoderLoader 专责加载）。
   static Future<bool> _loadAllSoOrdered(String dir) async {
     final dirEntity = Directory(dir);
     final files = dirEntity
@@ -419,18 +413,11 @@ abstract final class KernelPluginManager {
         .toList();
     if (files.isEmpty) return false;
 
-    // 依赖库排前，libmpv 与 event_loop 收尾
+    // libmpv 在前，event_loop 收尾（av* so 不在此处加载，见 _isMpvFamilySo）
     int rank(String p) {
       final n = p.toLowerCase();
-      if (n.contains('avutil')) return 0;
-      if (n.contains('swresample')) return 1;
-      if (n.contains('avcodec')) return 2;
-      if (n.contains('swscale')) return 3;
-      if (n.contains('avformat')) return 4;
-      if (n.contains('avfilter')) return 5;
-      if (n.contains('avdevice')) return 6;
-      if (n.contains('event_loop')) return 8;
-      if (n.contains('mpv')) return 7;
+      if (n.contains('mpv')) return 0;
+      if (n.contains('event_loop')) return 1;
       return 10;
     }
 

@@ -15,7 +15,8 @@ import tv.danmaku.ijk.media.player.IjkMediaPlayer
  *
  * 一个桥实例 = 一个 IjkMediaPlayer（setDataSource 前 reset 复用；release
  * 后置 null，下次 setDataSource 懒重建）。native 三件套（libijkffmpeg/
- * libijksdl/libijkplayer）在插件解压目录，System.loadLibrary 搜不到——
+ * libijksdl/libijkplayer）在主程序 nativeLibraryDir（Stage 5c 内置，
+ * Maven 依赖 ex_so AAR 自带），System.loadLibrary 搜不到——
  * 经 IjkLibLoader 绝对路径 System.load（loadLibrariesOnce 全局幂等，
  * 带 loader 构造保证 initNative 同源）。
  *
@@ -58,7 +59,7 @@ class IjkKernelBridge : IKernelBridge {
     }
 
     private val libLoader = IjkLibLoader { moduleName ->
-        // 模块名 → 插件解压目录绝对路径（nativeLibDir 由 init 注入，
+        // 模块名 → 主程序 nativeLibraryDir 绝对路径（nativeLibDir 由 init 注入，
         // init 必须先于任何加载触发——本体 load 流程已保证）
         System.load("$nativeLibDir/lib$moduleName.so")
     }

@@ -391,11 +391,6 @@ abstract final class SettingBoxKey {
   static const String epgFollowInterface = 'epgFollowInterface';
   // 后台播放前台服务（锁屏听歌保活；默认关）
   static const String backgroundPlay = 'backgroundPlay';
-  // IJK 插件启用开关（停用后内核回退 Exo；默认开）
-  static const String pluginIjkEnabled = 'pluginIjkEnabled';
-  // FFmpeg 软解插件开关（停用后 Exo 不加载 ffmpeg so，硬解不支持格式不再
-  // 软解兜底；默认开）
-  static const String pluginFfmpegEnabled = 'pluginFfmpegEnabled';
   /// 预解析下一集直链（切集免解析等待，仅直链源生效；默认开保持现状）
   static const String preloadNextEpisode = 'preloadNextEpisode';
 

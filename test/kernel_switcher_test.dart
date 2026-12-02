@@ -33,7 +33,7 @@ void main() {
     final toasts = <String>[];
     KernelSwitcher.notify = toasts.add;
     addTearDown(() => KernelSwitcher.notify = (m) {});
-    KernelSwitcher.ijkLoadCheck = () async => '未安装 IJK 插件，可在「插件」页安装';
+    KernelSwitcher.ijkLoadCheck = () async => 'IJK 内核加载失败：模拟失败';
     addTearDown(() => KernelSwitcher.ijkLoadCheck =
         KernelBridgeManager.ensureBridgeLoaded);
     await GStorage.setting.put(SettingBoxKey.playerKernel, 'exo');
@@ -44,7 +44,7 @@ void main() {
       create: (_) async => throw StateError('不应创建'),
       resume: (_) async {},
     );
-    expect(toasts, contains('未安装 IJK 插件，可在「插件」页安装'));
+    expect(toasts, contains('IJK 内核加载失败：模拟失败'));
     expect(rawPref, 'exo', reason: '守卫拒绝后不写 Pref');
   });
 

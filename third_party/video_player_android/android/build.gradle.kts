@@ -68,9 +68,11 @@ android {
         implementation("androidx.media3:media3-exoplayer-rtsp:${exoplayerVersion}")
         implementation("androidx.media3:media3-exoplayer-smoothstreaming:${exoplayerVersion}")
         // FFmpeg 软解扩展（FongMi fork 魔改：音频 + 视频 renderer，AC3/DTS/AV1/AVS3/Dolby Vision）。
-        // 仅 classes 进 dex；libffmpegJNI + ffmpeg 库 so 由 app packaging excludes 全部剔除，
-        // 由 plugin_ffmpeg 插件 APK 跨包 System.load 提供——未装插件时 FfmpegLibrary.isAvailable()
-        // 返回 false，DefaultRenderersFactory 的反射挂载自动空转，回落官方 MediaCodec 路径。
+        // 仅 classes 进 dex；libffmpegJNI + ffmpeg 库 so 由 AAR 自带、随主程序打包
+        // （Stage 5c 起内置，不再剔除），FfmpegDecoderLoader 从主程序
+        // nativeLibraryDir 按依赖序 System.load——加载失败时
+        // FfmpegLibrary.isAvailable() 返回 false，DefaultRenderersFactory
+        // 的反射挂载自动空转，回落官方 MediaCodec 路径。
         implementation("androidx.media3:media3-decoder-ffmpeg:${exoplayerVersion}")
         // RTMP 拉流客户端（老 ExoPlayer 官方 rtmp 扩展同源，maven central 预编译
         // aar 含 librtmp so）——RtmpDataSource 仅在 rtmp/rtmps scheme 分流时挂载，

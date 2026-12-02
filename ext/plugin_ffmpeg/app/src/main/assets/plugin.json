@@ -1,8 +1,0 @@
-{
-  "name": "烛龙 FFmpeg 软解",
-  "kind": "ffmpeg-decoder",
-  "pluginVersion": "1.0.2",
-  "component": "ffmpeg",
-  "componentVersion": "9.0",
-  "installMode": "apk"
-}

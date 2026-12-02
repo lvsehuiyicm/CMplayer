@@ -1,6 +1,6 @@
 {
   "name": "烛龙插件市场",
-  "desc": "烛龙官方插件：Python 爬虫引擎、IJK 播放内核、FFmpeg 软解。（MPV 内核与 QJS 爬虫引擎自 Stage 5b 起内置进主程序，不再走插件市场。）",
+  "desc": "烛龙官方插件：Python 爬虫引擎。（IJK 播放内核与 FFmpeg 软解自 Stage 5c 起内置进主程序，不再走插件市场；MPV 内核与 QJS 爬虫引擎自 Stage 5b 起内置。）",
   "updatedAt": "2026-12-01",
   "plugins": [
     {
@@ -21,40 +21,6 @@
       ],
       "abis": [
         "arm64-v8a"
-      ]
-    },
-    {
-      "id": "ijk",
-      "name": "烛龙 IJK 内核",
-      "author": "烛龙",
-      "desc": "IJKPlayer 播放内核插件（CarGuo 修正版 ijkplayer，FFmpeg 全协议 + MediaCodec 硬解 + HTTPS/16K page size + bytevc2 私有编码软解）。安装后在设置「播放器内核」或播放器底栏切换 IJK；与 Exo/MPV 三内核任切。v1.1.0 起支持刷剧无缝切集（双播放器预载，需 DsPlayer 1.2.1+）。桥接式插件（必须 APK 安装，不支持 zip 导入）。",
-      "version": "1.0.2",
-      "type": "apk",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ijk-plugin-1.0.2.apk",
-      "md5": "ec2a46f58ccfa4451da4bab4766e1e09",
-      "tags": [
-        "内核"
-      ],
-      "category": "env",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "id": "ffmpeg",
-      "name": "烛龙 FFmpeg 软解",
-      "author": "烛龙",
-      "desc": "Exo 内核的 FFmpeg 音视频软解兜底（FongMi media3 fork 版 decoder_ffmpeg：libffmpegJNI + FFmpeg 9.0）：AC3/EAC3/DTS 全家/TrueHD/Atmos 音轨、AV1/AVS2/AVS3/Dolby Vision 视频等硬解不支持的格式自动回落软解，硬解支持仍走硬解。安装后播放自动生效，可在插件页停用。需本体 v0.6.2+（media3 切换 fork 版后生效），apk 直装。",
-      "version": "1.0.2",
-      "type": "apk",
-      "url": "https://github.com/lvsehuiyicm/OpenDsPlayer/releases/download/v1.0.2/zhulong-ffmpeg-plugin-1.0.2.apk",
-      "md5": "1dc4fe697ea07b17b6ffb869c1dab131",
-      "tags": [
-        "解码"
-      ],
-      "category": "env",
-      "platforms": [
-        "android"
       ]
     }
   ]
