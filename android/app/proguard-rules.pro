@@ -33,6 +33,13 @@
 # 会整类删除 → release 静默回落 MediaCodec（仅 release 暴露，debug 不混淆）。
 -keep class androidx.media3.decoder.ffmpeg.** { *; }
 
+# IJK 内核（Stage 5c 内置，GSY ijkplayer）：libijksdl.so 的 JNI_OnLoad 按类名
+# FindClass（IjkMediaPlayer / IAndroidIO / IMediaDataSource 等），R8 缺 keep
+# 会删掉或改名仅 native 侧引用的类 → JNI_OnLoad 失败，之后再切 IJK 都报
+# “JNI_OnLoad failed on a previous attempt”（仅 release 暴露，debug 不混淆）。
+# 2026-12-02 1.1.0 真机实锤。整包 keep。
+-keep class tv.danmaku.ijk.media.player.** { *; }
+
 # media_kit / video_player 事件通过 Platform Channel 直连，无需额外规则；
 # flutter_inappwebview 自带 consumer rules（AGP 自动合并）。
 
