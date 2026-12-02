@@ -2387,6 +2387,47 @@ class DetailController extends GetxController {
     }
   }
 
+  /// 全屏「片头片尾」按钮：按当前播放位置决定（2026-12-03 用户定，不开对话框
+  /// ——没值时除外：两个值都没设就打开设置框让用户定时间）：
+  /// 片头内（position < headSkip）→ seek 到 headSkip；
+  /// 片尾内（position >= duration - tailSkip）→ 走跳片尾自动续播同一路径
+  /// （_autoNextCounting 置位 + _record + _onEpisodeEnd 循环模式状态机）；
+  /// 两个值都没设 → 打开现成的跳过设置框（editSkipPrompt：存回本片设置，
+  /// 片头立即 seek，片尾到点自动跳；滑条已是点击定位），定完设置里跟着变；
+  /// 值已设但当前位置在中间 → toast 提示。
+  /// 读的就是本片记忆 headSkip/tailSkip（片记忆 > 全局默认 > 0），
+  /// 设置改了按钮自动跟着变，不另起存储。
+  Future<void> skipIntroOutro() async {
+    final position = player?.position.value ?? 0;
+    final duration = player?.duration.value ?? 0;
+    // 片头内：跳过片头
+    if (_headSkip > 0 && position < _headSkip) {
+      await player?.seekTo(Duration(seconds: _headSkip));
+      SmartDialog.showToast('已跳过片头');
+      return;
+    }
+    // 片尾内：跳片尾自动续播同一路径（防重入标志与自动触发点一致）。
+    // duration > tailSkip 保证片尾区是视频内一段真区间——短片配大 tailSkip
+    // 时 duration - tailSkip 为负会全程误触发（自动触发点的 duration > 60
+    // 是同款防护）。
+    if (_tailSkip > 0 &&
+        duration > _tailSkip &&
+        position >= duration - _tailSkip &&
+        !_autoNextCounting) {
+      _autoNextCounting = true;
+      _record();
+      _onEpisodeEnd();
+      return;
+    }
+    if (_headSkip <= 0 && _tailSkip <= 0) {
+      // 两个值都没设：打开现成的跳过设置框，在全屏里点滑条定时间；
+      // 存回同一份本片设置，设置里跟着变（滑条已是点击定位）
+      await editSkipPrompt();
+      return;
+    }
+    SmartDialog.showToast('当前不在片头/片尾范围内');
+  }
+
   /// 倍速记忆收口：菜单变速写回全局默认（长按临时倍速不经过此）。
   void persistSpeed(double v) {
     if (Pref.rememberSpeed) {

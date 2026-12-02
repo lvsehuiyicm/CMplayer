@@ -36,6 +36,7 @@ class KernelFullscreenPage extends StatelessWidget {
     this.headSkip = 0,
     this.tailSkip = 0,
     this.onEditSkip,
+    this.onSkipIntroOutro,
     this.onSpeedChanged,
     this.onEnterPip,
     this.danmuWidget,
@@ -76,6 +77,9 @@ class KernelFullscreenPage extends StatelessWidget {
   final int headSkip;
   final int tailSkip;
   final VoidCallback? onEditSkip;
+
+  /// 全屏「片头片尾」按钮回调（透传给全屏视图的 KernelViewConfig）
+  final VoidCallback? onSkipIntroOutro;
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
@@ -139,6 +143,7 @@ class KernelFullscreenPage extends StatelessWidget {
         headSkip: headSkip,
         tailSkip: tailSkip,
         onEditSkip: onEditSkip,
+        onSkipIntroOutro: onSkipIntroOutro,
         onSpeedChanged: onSpeedChanged,
         onEnterPip: onEnterPip,
         danmuWidget: danmuWidget,

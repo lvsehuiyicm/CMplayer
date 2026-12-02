@@ -50,6 +50,7 @@ class KernelBottomBar extends StatelessWidget {
     this.onPrev,
     this.onNext,
     this.onShowEpisodes,
+    this.onSkipIntroOutro,
     this.qualities,
     this.qualityIndex,
     this.onQualityChanged,
@@ -74,6 +75,9 @@ class KernelBottomBar extends StatelessWidget {
   final VoidCallback? onPrev;
   final VoidCallback? onNext;
   final VoidCallback? onShowEpisodes;
+
+  /// 全屏「片头片尾」按钮回调（null = 不显示；仅全屏渲染，见 _skipBtn）
+  final VoidCallback? onSkipIntroOutro;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
   final ValueChanged<int>? onQualityChanged;
@@ -111,6 +115,9 @@ class KernelBottomBar extends StatelessWidget {
     final caps = kernel.capabilities;
     // 场景专属钮：电视无（D10 矩阵）
     final showEpisodes = onShowEpisodes != null && scene == PlayerScene.vod;
+    // 全屏「片头片尾」钮：仅全屏点播场景显示（内嵌预览不占位；live 场景无此概念）
+    final showSkipIntroOutro =
+        isFullScreen && onSkipIntroOutro != null && scene == PlayerScene.vod;
     final showQuality =
         (qualities?.length ?? 0) > 1 && scene == PlayerScene.vod;
     final showRepeat =
@@ -166,6 +173,7 @@ class KernelBottomBar extends StatelessWidget {
           ]
         : <Widget>[
             if (caps.superResolution) _superResolutionMenu(context),
+            if (showSkipIntroOutro) _skipBtn(),
             if (showEpisodes) _episodeBtn(),
             if (showQuality) _qualityMenu(context),
             if (showRepeat) _repeatBtn(),
@@ -204,6 +212,19 @@ class KernelBottomBar extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 11),
           ),
         ],
+      );
+
+  /// 全屏「片头片尾」钮（2026-12-03 用户定）：仅全屏点播场景渲染，
+  /// 与「选集」同款式（图标+11px 标签）；点一下按当前位置跳过片头或
+  /// 跳下一集，行为由宿主 DetailController.skipIntroOutro 决定
+  /// （读设置里本片的跳过值，设置改了自动跟着变）
+  Widget _skipBtn() => _BarBtn(
+        tooltip: '片头片尾',
+        onTap: onSkipIntroOutro,
+        child: _iconLabel(
+          const Icon(Icons.fast_forward, size: 18, color: Colors.white),
+          '片头片尾',
+        ),
       );
 
   Widget _episodeBtn() => _BarBtn(

@@ -48,6 +48,7 @@ class IjkVideoView extends StatefulWidget {
        headSkip = config.headSkip,
        tailSkip = config.tailSkip,
        onEditSkip = config.onEditSkip,
+       onSkipIntroOutro = config.onSkipIntroOutro,
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
@@ -89,6 +90,9 @@ class IjkVideoView extends StatefulWidget {
   final int headSkip;
   final int tailSkip;
   final VoidCallback? onEditSkip;
+
+  /// 全屏「片头片尾」按钮回调（经 KernelControlLayer 透传到底栏）
+  final VoidCallback? onSkipIntroOutro;
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
@@ -200,6 +204,7 @@ class _IjkVideoViewState extends State<IjkVideoView> {
           headSkip: widget.headSkip,
           tailSkip: widget.tailSkip,
           onEditSkip: widget.onEditSkip,
+          onSkipIntroOutro: widget.onSkipIntroOutro,
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
@@ -369,6 +374,7 @@ class _IjkVideoViewState extends State<IjkVideoView> {
                       onPrev: widget.onPrevEpisode,
                       onNext: widget.onNextEpisode,
                       onShowEpisodes: widget.onShowEpisodes,
+                      onSkipIntroOutro: widget.onSkipIntroOutro,
                       qualities: widget.qualities,
                       qualityIndex: widget.qualityIndex,
                       onQualityChanged: widget.onQualityChanged,
