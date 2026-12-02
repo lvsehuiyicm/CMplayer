@@ -52,7 +52,8 @@ class MpvVideoView extends StatefulWidget {
        headSkip = config.headSkip,
        tailSkip = config.tailSkip,
        onEditSkip = config.onEditSkip,
-       onSkipIntroOutro = config.onSkipIntroOutro,
+       onRecordIntroSkip = config.onRecordIntroSkip,
+       onRecordOutroSkip = config.onRecordOutroSkip,
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
@@ -91,8 +92,9 @@ class MpvVideoView extends StatefulWidget {
   final int tailSkip;
   final VoidCallback? onEditSkip;
 
-  /// 全屏「片头片尾」按钮回调（经 KernelControlLayer 透传到底栏）
-  final VoidCallback? onSkipIntroOutro;
+  /// 全屏「片头」「片尾」按钮回调（经 KernelControlLayer 透传到底栏）
+  final VoidCallback? onRecordIntroSkip;
+  final VoidCallback? onRecordOutroSkip;
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
@@ -229,7 +231,8 @@ class _MpvVideoViewState extends State<MpvVideoView>
           headSkip: widget.headSkip,
           tailSkip: widget.tailSkip,
           onEditSkip: widget.onEditSkip,
-          onSkipIntroOutro: widget.onSkipIntroOutro,
+          onRecordIntroSkip: widget.onRecordIntroSkip,
+          onRecordOutroSkip: widget.onRecordOutroSkip,
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
@@ -435,7 +438,8 @@ class _MpvVideoViewState extends State<MpvVideoView>
                 onPrev: widget.onPrevEpisode,
                 onNext: widget.onNextEpisode,
                 onShowEpisodes: widget.onShowEpisodes,
-                onSkipIntroOutro: widget.onSkipIntroOutro,
+                onRecordIntroSkip: widget.onRecordIntroSkip,
+                onRecordOutroSkip: widget.onRecordOutroSkip,
                 qualities: widget.qualities,
                 qualityIndex: widget.qualityIndex,
                 onQualityChanged: widget.onQualityChanged,

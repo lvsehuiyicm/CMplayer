@@ -30,7 +30,8 @@ class KernelViewConfig {
     this.headSkip = 0,
     this.tailSkip = 0,
     this.onEditSkip,
-    this.onSkipIntroOutro,
+    this.onRecordIntroSkip,
+    this.onRecordOutroSkip,
     this.onSpeedChanged,
     this.onEnterPip,
     this.danmuWidget,
@@ -102,9 +103,11 @@ class KernelViewConfig {
   final int tailSkip;
   final VoidCallback? onEditSkip;
 
-  /// 全屏「片头片尾」按钮回调（宿主 DetailController.skipIntroOutro）：
-  /// 点一下按当前位置跳过片头/跳下一集；null = 不显示按钮
-  final VoidCallback? onSkipIntroOutro;
+  /// 全屏「片头」「片尾」按钮回调（宿主 DetailController.recordIntroSkip /
+  /// recordOutroSkip）：点一下把当前位置记成本片的片头/片尾跳过时间；
+  /// null = 不显示对应按钮
+  final VoidCallback? onRecordIntroSkip;
+  final VoidCallback? onRecordOutroSkip;
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;

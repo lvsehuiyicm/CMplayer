@@ -48,7 +48,8 @@ class KernelControlLayer extends StatefulWidget {
     this.onPrev,
     this.onNext,
     this.onShowEpisodes,
-    this.onSkipIntroOutro,
+    this.onRecordIntroSkip,
+    this.onRecordOutroSkip,
     this.qualities,
     this.qualityIndex,
     this.onQualityChanged,
@@ -89,8 +90,9 @@ class KernelControlLayer extends StatefulWidget {
   final VoidCallback? onNext;
   final VoidCallback? onShowEpisodes;
 
-  /// 全屏「片头片尾」按钮回调（透传到底栏；null = 不显示）
-  final VoidCallback? onSkipIntroOutro;
+  /// 全屏「片头」「片尾」按钮回调（透传到底栏；null = 不显示对应按钮）
+  final VoidCallback? onRecordIntroSkip;
+  final VoidCallback? onRecordOutroSkip;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
   final ValueChanged<int>? onQualityChanged;
@@ -612,7 +614,8 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                               onPrev: widget.onPrev,
                               onNext: widget.onNext,
                               onShowEpisodes: widget.onShowEpisodes,
-                              onSkipIntroOutro: widget.onSkipIntroOutro,
+                              onRecordIntroSkip: widget.onRecordIntroSkip,
+                              onRecordOutroSkip: widget.onRecordOutroSkip,
                               qualities: widget.qualities,
                               qualityIndex: widget.qualityIndex,
                               onQualityChanged: widget.onQualityChanged,

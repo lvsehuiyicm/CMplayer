@@ -2371,7 +2371,13 @@ class DetailController extends GetxController {
   /// 「更多」菜单：跳过片头/片尾设置（滑条 UI 在 widgets/detail_dialogs.dart）。
   /// 写当前片记忆并立即生效（片头即时 seek，片尾等下次到点）。
   Future<void> editSkipPrompt() async {
-    final (head, tail) = await showSkipPromptDialog(_headSkip, _tailSkip);
+    final (head, tail) = await showSkipPromptDialog(
+      _headSkip,
+      _tailSkip,
+      // 点选行在点下那一刻才读当前播放时间，保证记的是点下那一刻的时间
+      positionSeconds: () => player?.position.value ?? 0,
+      durationSeconds: () => player?.duration.value ?? 0,
+    );
     if (head == null || tail == null) return;
     final oldTail = _tailSkip;
     _headSkip = head;
@@ -2387,34 +2393,39 @@ class DetailController extends GetxController {
     }
   }
 
-  /// 全屏「片头片尾」按钮：点一下把当前位置记成本片的跳过时间（2026-12-03 用户定，
-  /// 全屏不弹设置框；记完设置里跟着变，设置里改了全屏也跟着变——同一份本片记忆，
+  /// 全屏「片头」按钮：点一下把当前位置记成本片的片头跳过时间（2026-12-03 用户定，
+  /// 片头、片尾两个按钮分开记，不按位置猜；记完设置里跟着变——同一份本片记忆，
   /// 不另起存储）：
-  /// 靠前（position <= 180 秒）→ 记片头：_headSkip = position；
-  /// 靠后（duration - position <= 180 秒）→ 记片尾：_tailSkip = duration - position；
-  /// 中间 → 不记，toast 提示。
-  /// 记完立即 _record() 写回本片历史，下一集开播自动按新值跳片头、
-  /// 到片尾前自动跳下一集。180 秒是上限：跳过设置对话框的滑条就是 0–180 秒，
-  /// 超过这个范围的值本来也设不进去。
-  void skipIntroOutro() {
+  /// position <= 180 秒 → _headSkip = position，_record() 写回本片历史；
+  /// position > 180 秒 → 不记，toast 提示。
+  /// 180 秒是上限：跳过设置对话框的滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
+  void recordIntroSkip() {
     final position = player?.position.value ?? 0;
     final duration = player?.duration.value ?? 0;
     if (duration <= 0) return;
-    // 靠前：记片头（当前这集的片头到这里结束）
     if (position <= 180) {
       _headSkip = position;
       _record();
       SmartDialog.showToast('片头已记为 $position 秒');
       return;
     }
-    // 靠后：记片尾（当前这集的片尾从这里开始）
+    SmartDialog.showToast('当前不在片头范围内');
+  }
+
+  /// 全屏「片尾」按钮：点一下把当前位置记成本片的片尾跳过时间（同上）：
+  /// duration - position <= 180 秒 → _tailSkip = duration - position，_record()；
+  /// 超过 180 秒 → 不记，toast 提示。
+  void recordOutroSkip() {
+    final position = player?.position.value ?? 0;
+    final duration = player?.duration.value ?? 0;
+    if (duration <= 0) return;
     if (duration - position <= 180) {
       _tailSkip = duration - position;
       _record();
       SmartDialog.showToast('片尾已记为 $_tailSkip 秒');
       return;
     }
-    SmartDialog.showToast('当前不在片头/片尾范围内');
+    SmartDialog.showToast('当前不在片尾范围内');
   }
 
   /// 倍速记忆收口：菜单变速写回全局默认（长按临时倍速不经过此）。

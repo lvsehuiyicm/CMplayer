@@ -55,7 +55,8 @@ class ExoVideoView extends StatefulWidget {
        headSkip = config.headSkip,
        tailSkip = config.tailSkip,
        onEditSkip = config.onEditSkip,
-       onSkipIntroOutro = config.onSkipIntroOutro,
+       onRecordIntroSkip = config.onRecordIntroSkip,
+       onRecordOutroSkip = config.onRecordOutroSkip,
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
@@ -101,8 +102,9 @@ class ExoVideoView extends StatefulWidget {
   /// 「更多」菜单：跳过片头/片尾设置
   final VoidCallback? onEditSkip;
 
-  /// 全屏「片头片尾」按钮回调（经 KernelControlLayer 透传到底栏）
-  final VoidCallback? onSkipIntroOutro;
+  /// 全屏「片头」「片尾」按钮回调（经 KernelControlLayer 透传到底栏）
+  final VoidCallback? onRecordIntroSkip;
+  final VoidCallback? onRecordOutroSkip;
 
   /// 倍速变更收口（宿主层倍速记忆）
   final ValueChanged<double>? onSpeedChanged;
@@ -269,7 +271,8 @@ class _ExoVideoViewState extends State<ExoVideoView> {
           headSkip: widget.headSkip,
           tailSkip: widget.tailSkip,
           onEditSkip: widget.onEditSkip,
-          onSkipIntroOutro: widget.onSkipIntroOutro,
+          onRecordIntroSkip: widget.onRecordIntroSkip,
+          onRecordOutroSkip: widget.onRecordOutroSkip,
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
@@ -482,7 +485,8 @@ class _ExoVideoViewState extends State<ExoVideoView> {
                       onPrev: widget.onPrevEpisode,
                       onNext: widget.onNextEpisode,
                       onShowEpisodes: widget.onShowEpisodes,
-                      onSkipIntroOutro: widget.onSkipIntroOutro,
+                      onRecordIntroSkip: widget.onRecordIntroSkip,
+                      onRecordOutroSkip: widget.onRecordOutroSkip,
                       qualities: widget.qualities,
                       qualityIndex: widget.qualityIndex,
                       onQualityChanged: widget.onQualityChanged,

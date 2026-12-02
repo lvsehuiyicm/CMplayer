@@ -50,7 +50,8 @@ class KernelBottomBar extends StatelessWidget {
     this.onPrev,
     this.onNext,
     this.onShowEpisodes,
-    this.onSkipIntroOutro,
+    this.onRecordIntroSkip,
+    this.onRecordOutroSkip,
     this.qualities,
     this.qualityIndex,
     this.onQualityChanged,
@@ -76,8 +77,9 @@ class KernelBottomBar extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onShowEpisodes;
 
-  /// 全屏「片头片尾」按钮回调（null = 不显示；仅全屏渲染，见 _skipBtn）
-  final VoidCallback? onSkipIntroOutro;
+  /// 全屏「片头」「片尾」按钮回调（null = 不显示对应按钮；仅全屏渲染，见 _introSkipBtn/_outroSkipBtn）
+  final VoidCallback? onRecordIntroSkip;
+  final VoidCallback? onRecordOutroSkip;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
   final ValueChanged<int>? onQualityChanged;
@@ -115,9 +117,11 @@ class KernelBottomBar extends StatelessWidget {
     final caps = kernel.capabilities;
     // 场景专属钮：电视无（D10 矩阵）
     final showEpisodes = onShowEpisodes != null && scene == PlayerScene.vod;
-    // 全屏「片头片尾」钮：仅全屏点播场景显示（内嵌预览不占位；live 场景无此概念）
-    final showSkipIntroOutro =
-        isFullScreen && onSkipIntroOutro != null && scene == PlayerScene.vod;
+    // 全屏「片头」「片尾」钮：仅全屏点播场景显示（内嵌预览不占位；live 场景无此概念）
+    final showRecordIntroSkip =
+        isFullScreen && onRecordIntroSkip != null && scene == PlayerScene.vod;
+    final showRecordOutroSkip =
+        isFullScreen && onRecordOutroSkip != null && scene == PlayerScene.vod;
     final showQuality =
         (qualities?.length ?? 0) > 1 && scene == PlayerScene.vod;
     final showRepeat =
@@ -173,7 +177,8 @@ class KernelBottomBar extends StatelessWidget {
           ]
         : <Widget>[
             if (caps.superResolution) _superResolutionMenu(context),
-            if (showSkipIntroOutro) _skipBtn(),
+            if (showRecordIntroSkip) _introSkipBtn(),
+            if (showRecordOutroSkip) _outroSkipBtn(),
             if (showEpisodes) _episodeBtn(),
             if (showQuality) _qualityMenu(context),
             if (showRepeat) _repeatBtn(),
@@ -214,16 +219,26 @@ class KernelBottomBar extends StatelessWidget {
         ],
       );
 
-  /// 全屏「片头片尾」钮（2026-12-03 用户定）：仅全屏点播场景渲染，
-  /// 与「选集」同款式（图标+11px 标签）；点一下按当前位置跳过片头或
-  /// 跳下一集，行为由宿主 DetailController.skipIntroOutro 决定
-  /// （读设置里本片的跳过值，设置改了自动跟着变）
-  Widget _skipBtn() => _BarBtn(
-        tooltip: '片头片尾',
-        onTap: onSkipIntroOutro,
+  /// 全屏「片头」钮（2026-12-03 用户定）：仅全屏点播场景渲染，
+  /// 与「选集」同款式（图标+11px 标签）；点一下把当前位置记成本片的
+  /// 片头跳过时间，设置里跟着变
+  Widget _introSkipBtn() => _BarBtn(
+        tooltip: '片头',
+        onTap: onRecordIntroSkip,
         child: _iconLabel(
           const Icon(Icons.fast_forward, size: 18, color: Colors.white),
-          '片头片尾',
+          '片头',
+        ),
+      );
+
+  /// 全屏「片尾」钮（2026-12-03 用户定）：同上；点一下把当前位置记成本片的
+  /// 片尾跳过时间，设置里跟着变
+  Widget _outroSkipBtn() => _BarBtn(
+        tooltip: '片尾',
+        onTap: onRecordOutroSkip,
+        child: _iconLabel(
+          const Icon(Icons.skip_next, size: 18, color: Colors.white),
+          '片尾',
         ),
       );
 

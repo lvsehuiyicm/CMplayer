@@ -1,4 +1,4 @@
-import 'package:ds_player/pages/common/focus/tv_slider.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/category/category_controller.dart'
     show openClickerCategory;
@@ -105,9 +105,18 @@ Future<void> showVodInfoDialog(T4Vod vod, {T4Site? site, Route? fromRoute}) {
   );
 }
 
-/// 跳过片头/片尾设置弹窗（滑条 0–180s 步进 5）。
+/// 跳过片头/片尾设置弹窗（点选行，不要滑条）。
+/// 点「片头」行把当前播放时间记成片头，点「片尾」行把到结尾还剩的时间记成片尾
+/// （2026-12-03 用户定：视频播到哪里，点下就自动记录当前的时间）；
+/// 行上直接显示记下的秒数，点确定才存回本片设置，点取消不要。
+/// positionSeconds / durationSeconds 在点下那一刻才读，保证记的是当前时间。
 /// 取消返回 (null, null)；确定返回新值。
-Future<(int?, int?)> showSkipPromptDialog(int head, int tail) async {
+Future<(int?, int?)> showSkipPromptDialog(
+  int head,
+  int tail, {
+  required int Function() positionSeconds,
+  required int Function() durationSeconds,
+}) async {
   var newHead = head;
   var newTail = tail;
   final ok = await showDialog<bool>(
@@ -117,9 +126,27 @@ Future<(int?, int?)> showSkipPromptDialog(int head, int tail) async {
       content: StatefulBuilder(
         builder: (context, setState) => Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _skipSlider('片头', newHead, (v) => setState(() => newHead = v)),
-            _skipSlider('片尾', newTail, (v) => setState(() => newTail = v)),
+            _skipRecordRow('片头', newHead, () {
+              final pos = positionSeconds();
+              if (durationSeconds() <= 0) return;
+              if (pos > 180) {
+                SmartDialog.showToast('当前不在片头范围内');
+                return;
+              }
+              setState(() => newHead = pos);
+            }),
+            _skipRecordRow('片尾', newTail, () {
+              final pos = positionSeconds();
+              final dur = durationSeconds();
+              if (dur <= 0) return;
+              if (dur - pos > 180) {
+                SmartDialog.showToast('当前不在片尾范围内');
+                return;
+              }
+              setState(() => newTail = dur - pos);
+            }),
           ],
         ),
       ),
@@ -140,39 +167,26 @@ Future<(int?, int?)> showSkipPromptDialog(int head, int tail) async {
   return (newHead, newTail);
 }
 
-Widget _skipSlider(String label, int value, ValueChanged<int> onChanged) {
-  return Row(
-    children: [
-      SizedBox(width: 32, child: Text(label, style: const TextStyle(fontSize: 13))),
-      Expanded(
-        // 点击定位（2026-12-03 用户反馈：只拖拇指不方便）：点滑条任意处，
-        // 按点击位置直接换算秒数（步进 5）；拖动仍可用，点下即先跳到落点再拖。
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            return GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTapDown: (details) {
-                if (width <= 0) return;
-                final v = (details.localPosition.dx / width * 180).clamp(0, 180);
-                onChanged((v / 5).round() * 5);
-              },
-              child: TvSlider(
-                value: value.clamp(0, 180).toDouble(),
-                max: 180,
-                divisions: 36,
-                label: '$value 秒',
-                onChanged: (v) => onChanged((v / 5).round() * 5),
-              ),
-            );
-          },
-        ),
+/// 跳过时间点选行：整行可点，点一下记当前播放时间（值直接显示在行上）。
+/// 180 秒是上限：以前滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
+Widget _skipRecordRow(String label, int value, VoidCallback onTap) {
+  return InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          SizedBox(width: 32, child: Text(label, style: const TextStyle(fontSize: 13))),
+          const Expanded(
+            child: Text('点一下记当前时间', style: TextStyle(fontSize: 12)),
+          ),
+          SizedBox(
+            width: 44,
+            child: Text('$value 秒', style: const TextStyle(fontSize: 12)),
+          ),
+        ],
       ),
-      SizedBox(
-        width: 44,
-        child: Text('$value 秒', style: const TextStyle(fontSize: 12)),
-      ),
-    ],
+    ),
   );
 }
 
