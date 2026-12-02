@@ -1,14 +1,22 @@
 name: Build APKs
 
-# Builds the main app (arm64, release, signed with the debug keystore from
-# secret ANDROID_DEBUG_KEYSTORE_B64) and the one remaining plugin APK (py),
-# and uploads both as artifacts. QJS and MPV are built into the main app
-# since Stage 5b, IJK and FFmpeg since Stage 5c (their so files ship inside
-# the main APK). Triggered by workflow_dispatch (manual, or by the apply-staged
+# Builds the main app only (arm64, release, signed with the debug keystore
+# from secret ANDROID_DEBUG_KEYSTORE_B64) and uploads it as the single
+# artifact. Stage 5d built the Python engine into the main app (Chaquopy +
+# PySpiderService in :py process), so there is no separate plugin APK any
+# more: QJS and MPV since Stage 5b, IJK and FFmpeg since Stage 5c, py since
+# Stage 5d. Triggered by workflow_dispatch (manual, or by the apply-staged
 # workflow after it pushes a change set).
 #
 # Pinned toolchain (do not upgrade): Flutter 3.47.2, JDK 24, AGP 9.1.0,
 # Gradle 9.3.1. Main app targetSdk is 28 (intentional, plugin exec/dlopen).
+#
+# NOTE (Stage 5d risk): Chaquopy needs a `python3.12` binary on the runner
+# (android/app/build.gradle.kts buildPython falls back to "python3.12" when
+# CHAQUOPY_PYTHON is unset). The old setup-python step was deleted with the
+# plugin build; ubuntu-latest currently ships /usr/bin/python3.12, so the
+# build should still find it. If the build fails on "python3.12 not found",
+# re-add a setup-python 3.12 step before the main build step.
 
 on:
   workflow_dispatch:
@@ -112,24 +120,7 @@ jobs:
       - name: Build main app APK (arm64, release)
         run: flutter build apk --release --target-platform android-arm64 --no-pub
 
-      - name: Set up Python 3.12 (py plugin build)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Build Python plugin APK
-        run: |
-          # CHAQUOPY_PYTHON must be exported in this same step: the plugin's
-          # build.gradle.kts reads it at configuration time (Build #5 failed
-          # because it fell back to the hardcoded Windows path).
-          export CHAQUOPY_PYTHON=$(which python3.12)
-          cd ext/plugin_python
-          # gradlew ships without the +x bit in the repo checkout; make it
-          # executable (Build #4 failed here: Permission denied, exit 126).
-          chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Fingerprint check (2 APKs must carry the same cert)
+      - name: Fingerprint check (1 APK must carry the same cert)
         run: |
           set -euo pipefail
           # keytool -printcert -jarfile only reads v1 (JAR) signatures, but
@@ -152,9 +143,6 @@ jobs:
             test "$fp" = "$EXPECTED_FP_NORM" || { echo "$label fingerprint mismatch"; exit 1; }
           }
           check_apk "main" "build/app/outputs/flutter-apk/app-release.apk"
-          for p in python; do
-            check_apk "plugin_$p" "ext/plugin_$p/app/build/outputs/apk/release/app-release.apk"
-          done
 
       - name: Parse version (pubspec is the only version source)
         run: |
@@ -170,7 +158,6 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/zhulong-${VER}-arm64.apk"
-          cp ext/plugin_python/app/build/outputs/apk/release/app-release.apk "dist/zhulong-python-plugin-${VER}.apk"
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
