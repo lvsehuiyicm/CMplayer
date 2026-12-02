@@ -128,7 +128,7 @@ class _DataTabState extends State<DataTab> {
         Center(
           child: Text(
             'v${Constants.appVersion}',
-            style: const TextStyle(fontSize: 12, color: AppColors.text3),
+            style: TextStyle(fontSize: 12, color: AppColors.text3),
           ),
         ),
       ],
