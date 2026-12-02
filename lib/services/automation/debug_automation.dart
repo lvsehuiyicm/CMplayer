@@ -851,7 +851,8 @@ abstract final class DebugAutomation {
     'nav': (arg) async {
       // 路由跳转：settings/favorite/history 等安全可达页（B2 全量补齐，
       // AI/MCP 打开页面 = UiActions 控件面随注册可达）；
-      // settings 支持带初始 tab 下标（settings / settings:2=外观）
+      // settings 支持带初始 tab 下标（settings / settings:1=外观；
+      // 0=播放器，2=数据，3=关于；源管理已独立成页，不走 settings 下标）
       final arg0 = arg ?? '';
       if (arg0 == 'settings' || arg0.startsWith('settings:')) {
         final idx = int.tryParse(arg0.split(':').length > 1 ? arg0.split(':')[1] : '') ?? 0;

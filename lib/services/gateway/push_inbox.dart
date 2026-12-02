@@ -55,13 +55,13 @@ class PushInbox {
     return true;
   }
 
-  /// 推接口配置：暂存待填 + 跳源管理 tab，「接口配置·添加接口」对话框
+  /// 推接口配置：暂存待填 + 跳独立源管理页，「接口配置·添加接口」对话框
   /// 自动弹出预填（2026-09-27 纠偏：推的是接口配置，非单条手动源）
   bool setting(String name, String url) {
     if (url.trim().isEmpty) return false;
     _defer(() {
       PendingSitePreset.put(name.trim(), url.trim());
-      Get.toNamed(Routes.settings, arguments: 0);
+      Get.toNamed(Routes.sourceManage);
       SmartDialog.showToast('已收到接口推送');
     });
     return true;

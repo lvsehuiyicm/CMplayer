@@ -143,7 +143,7 @@ class _LiveSettingsSheetState extends State<_LiveSettingsSheet> {
   void _openManage() {
     Get
       ..back<void>()
-      ..toNamed(Routes.settings, arguments: 0); // 源管理 tab
+      ..toNamed(Routes.sourceManage); // 独立源管理页
   }
 
   @override

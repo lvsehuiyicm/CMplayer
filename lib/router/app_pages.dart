@@ -29,6 +29,7 @@ import 'package:ds_player/pages/profile/changelog_page.dart';
 import 'package:ds_player/pages/push/push_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/settings/settings_page.dart';
+import 'package:ds_player/pages/settings/source_manage_page.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart';
 import 'package:ds_player/pages/lab/sandbox_page.dart';
@@ -43,6 +44,7 @@ abstract final class Routes {
   static const String history = '/history';
   static const String search = '/search';
   static const String settings = '/settings';
+  static const String sourceManage = '/source-manage';
   static const String pySources = '/py-sources';
   /// 编程调试 IDE 单页（docs/plugin/PLAYGROUND-DESIGN.md）
   static const String workspace = '/workspace';
@@ -114,6 +116,9 @@ abstract final class Routes {
         page: () => RouteBackdrop(
             child: SettingsPage(
                 initialTab: Get.arguments is int ? Get.arguments as int : 0))),
+    GetPage(
+        name: sourceManage,
+        page: () => const RouteBackdrop(child: SourceManagePage())),
     GetPage(
         name: pySources, middlewares: [MediaRouteGuard()],
         page: () => const RouteBackdrop(child: PySourcesPage())),

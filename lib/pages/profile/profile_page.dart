@@ -19,9 +19,9 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
-/// 「我的」tab：品牌 Hero 卡 + 快捷宫格 + 底部锚定菜单组（docs/ui/PROFILE-DESIGN.md）。
-/// 布局关键：SliverFillRemaining(hasScrollBody:false) + Spacer——正常屏高菜单组
-/// 贴住底部导航栏、设置行收底；小屏内容超高时整页可滚。
+/// 「我的」tab：统计卡 + 主题卡 + 菜单组（docs/ui/PROFILE-DESIGN.md）。
+/// 布局：三张卡自上而下贴着排，菜单组不再贴底（Stage 8 跟进：主题色下边
+/// 空太多，Spacer 拿掉，卡片往上收）；内容超高时整页可滚。
 /// 取色全部运行时经 Theme.of(context).colorScheme 派生，跟随「外观-主体色」。
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -68,14 +68,13 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.fav': () => Get.toNamed(Routes.favorite),
       'profile.stat.history': () => Get.toNamed(Routes.history),
       'profile.stat.sources': _openSourceManage,
-      // 源管理入口（Stage 8：改道设置-源管理 tab，与「源」统计同款；
-      // py 源文件入口已搬进设置-源管理 tab 里）
-      'profile.menu.py': () => Get.toNamed(Routes.settings, arguments: 0),
+      // 源管理入口（独立源管理页；与「源」统计同款）
+      'profile.menu.py': () => Get.toNamed(Routes.sourceManage),
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
       'profile.menu.settings': () => Get.toNamed(Routes.settings),
       // 主题快捷区块（docs/ui/PROFILE-THEME-DESIGN.md）
-      'profile.theme.more': () => Get.toNamed(Routes.settings, arguments: 2),
+      'profile.theme.more': () => Get.toNamed(Routes.settings, arguments: 1),
       'profile.theme.mode.light': () => _setThemeMode(ThemeMode.light),
       'profile.theme.mode.dark': () => _setThemeMode(ThemeMode.dark),
       'profile.theme.mode.system': () => _setThemeMode(ThemeMode.system),
@@ -83,8 +82,8 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
-  /// 「源」统计入口：设置-源管理 tab（统计点播配置 + 自定义源总数）
-  void _openSourceManage() => Get.toNamed(Routes.settings, arguments: 0);
+  /// 「源」统计入口：独立源管理页（统计点播配置 + 自定义源总数）
+  void _openSourceManage() => Get.toNamed(Routes.sourceManage);
 
   @override
   void dispose() {
@@ -101,16 +100,15 @@ class _ProfilePageState extends State<ProfilePage> {
       body: SafeArea(
         bottom: false,
         // SingleChildScrollView+minHeight 而非 SliverFillRemaining：
-        // 大屏内容≤视口 → Spacer 撑开菜单组贴底、无滚量不滚（等价旧观感）；
-        // 小屏/内容超视口 → 整页可滚露出设置行。旧 SliverFillRemaining
+        // 卡片自上而下贴着排（Spacer 已拿掉，菜单组不再贴底——主题色下边
+        // 空太多）；内容超视口 → 整页可滚露出设置行。旧 SliverFillRemaining
         // 超高时滚不动+设置卡内层列表拦手势，设置行永远看不到（2026-09-18 实锤）
         child: LayoutBuilder(
           builder: (context, cons) => SingleChildScrollView(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: cons.maxHeight),
-              // IntrinsicHeight 给 Column 有界高度：滚动视图里 Spacer(flex)
-              // 遇无界约束直接布局失败整页空白（unbounded RenderFlex 实锤），
-              // 官方 sticky-footer-with-scroll 标准配方
+              // IntrinsicHeight 给 Column 有界高度，避免滚动视图里
+              // Column 无界约束布局失败整页空白（unbounded RenderFlex 实锤）
               child: IntrinsicHeight(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,9 +121,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                       child: _buildThemeCard(context),
                     ),
-                    const Spacer(),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                       child: _buildMenuGroup(context),
                     ),
                     const SizedBox(height: 8),
@@ -291,10 +288,10 @@ class _ProfilePageState extends State<ProfilePage> {
               // TV：入口文字钮（DsFocusBox 补焦点视觉，二期）
               DsFocusBox(
                 borderRadius: 6,
-                onActivate: () => Get.toNamed(Routes.settings, arguments: 2),
+                onActivate: () => Get.toNamed(Routes.settings, arguments: 1),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(6),
-                  onTap: () => Get.toNamed(Routes.settings, arguments: 2),
+                  onTap: () => Get.toNamed(Routes.settings, arguments: 1),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
@@ -342,10 +339,10 @@ class _ProfilePageState extends State<ProfilePage> {
               if (MyApp.dynamicColorActive)
                 DsFocusBox(
                   borderRadius: 6,
-                  onActivate: () => Get.toNamed(Routes.settings, arguments: 2),
+                  onActivate: () => Get.toNamed(Routes.settings, arguments: 1),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(6),
-                    onTap: () => Get.toNamed(Routes.settings, arguments: 2),
+                    onTap: () => Get.toNamed(Routes.settings, arguments: 1),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,
@@ -767,14 +764,14 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String _fmtCount(int n) => n > 999 ? '999+' : '$n';
 
-  // ── 底部锚定菜单组 ──────────────────────────────────────────────
+  // ── 菜单组 ────────────────────────────────────────────────────────
 
   Widget _buildMenuGroup(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     // 不钉固定高（曾 351 = 老 5 行预算，「编程调试」行加入后内容 363 差
     // 12px 直接 RenderFlex 溢出——TV 横屏黄黑条实锤 2026-10-08）：外壳是
     // SingleChildScrollView 整页滚动配方，内容超高时整页滚即可露出全部
-    // 行；内容≤视口时外层 Spacer 照旧撑开贴底。勿再给本卡片钉高。
+    // 行。勿再给本卡片钉高。
     // 内层也不要包 ListView（无滚量拦外层手势，页面滚不动实锤见下）
     return Material(
       color:
@@ -794,7 +791,7 @@ class _ProfilePageState extends State<ProfilePage> {
             icon: Icons.manage_search,
             title: '源管理',
             subtitle: '接口与站点管理',
-            onTap: () => Get.toNamed(Routes.settings, arguments: 0),
+            onTap: () => Get.toNamed(Routes.sourceManage),
           ),
           Container(height: 1, color: cs.outlineVariant),
           _menuRow(

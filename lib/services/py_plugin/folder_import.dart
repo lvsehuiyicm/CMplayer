@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 /// 文件夹导入共享流程（Stage 8 自 PySourcesPage._importFolder 原样抽出，
-/// py 源管理页与设置-源管理 tab 共用；行为与原方法一行不差）。
+/// py 源管理页与独立源管理页共用；行为与原方法一行不差）。
 ///
 /// 流程：权限检查 → SAF 选目录 → 可读性探测 → py 递归 2 层 + js 顶层
 /// 扫描 → 文件夹持久化进导入列表 → 强制同步 → 按新增/失败/已存在/跳过
@@ -27,7 +27,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 /// 另：原方法在「文件夹不可读」分支调的 _requestStorage，本质是走一次
 /// 权限请求（PyPluginManager.ensureStoragePermission）；它附带的页面
 /// _refresh 在这里省掉——PySourcesPage 从系统设置返回时有 resume 观察者
-/// 自动刷新，设置-源管理 tab 的列表是 Obx 响应式的。
+/// 自动刷新，独立源管理页的列表是 Obx 响应式的。
 abstract final class FolderImport {
   FolderImport._();
 
