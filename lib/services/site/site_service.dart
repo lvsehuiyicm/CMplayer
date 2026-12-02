@@ -945,6 +945,9 @@ class SiteController extends GetxController {
   /// 不再从内存视图/快照播种（视图在文件夹模式下是裁剪过的）。
   void _rebuildSites() {
     final merged = <T4Site>[];
+    // 提升到函数顶层：applyProfileParses（函数末尾）也要用 active，
+    // 基线就是这么声明的；Stage 7 改写时误把它收进了 else 分支导致编译失败。
+    final active = activeProfile;
     if (isFolderMode) {
       // 仅该文件夹的源（注册表口径；路径未解析出的 py 源暂不归属，
       // 启动同步完成后 addSite 补入——见 addSite）。
@@ -952,7 +955,6 @@ class SiteController extends GetxController {
         if (siteInFolder(s, activeFolder.value)) merged.add(s);
       }
     } else {
-      final active = activeProfile;
       if (active != null) {
         // 仅该 profile 的站点（Stage 7 严格单选：手动源不混入接口；
         // 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能
