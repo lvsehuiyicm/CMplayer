@@ -105,7 +105,14 @@ android {
         // 的 IJK/FFmpeg so 也打进包（白白变大，armeabi-v7a 的 FFmpeg
         // 还缺 libc++_shared.so）。32 位机本来也装不了这个包（引擎无 32 位 so）。
         ndk {
-            abiFilters += "arm64-v8a"
+            // Flutter 3.35+ 起 Flutter Gradle Plugin 会先把 abiFilters 预填成
+            // {armeabi-v7a, arm64-v8a, x86_64}，直接 += 是空操作（arm64 已在集合里）。
+            // 必须先 clear 再 addAll（Flutter 官方 breaking-change 文档 Option 2 原样写法）。
+            // 5d 起还是构建前提：Chaquopy 的 Python 3.12 不支持 armeabi-v7a，
+            // abiFilters 里留着它，Gradle 配置期就报 "Python 3.12 is not available
+            // for the ABI 'armeabi-v7a'"，编不出来。
+            abiFilters.clear()
+            abiFilters.addAll(listOf("arm64-v8a"))
         }
     }
 
