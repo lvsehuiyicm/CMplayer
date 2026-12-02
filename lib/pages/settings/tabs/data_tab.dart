@@ -124,13 +124,23 @@ class _DataTabState extends State<DataTab> {
           ),
         ),
         const SizedBox(height: 16),
-        // 版本号（2026-12-03 用户决定：关于 tab 拿掉后，版本号放数据页最下方）
-        Center(
-          child: Text(
-            'v${Constants.appVersion}',
-            style: TextStyle(fontSize: 12, color: AppColors.text3),
+        // 版本号（2026-12-03 用户决定：关于 tab 拿掉后，版本号放数据页最下方；
+        // 弱色字直接放壁纸上看不清，改成与数据安全说明同款白底卡 + 正常字色）
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.bgSurface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.text3.withValues(alpha: 0.2)),
+          ),
+          child: Center(
+            child: Text(
+              'v${Constants.appVersion}',
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
         ),
+        const SizedBox(height: 16),
       ],
     );
   }
