@@ -145,12 +145,27 @@ Widget _skipSlider(String label, int value, ValueChanged<int> onChanged) {
     children: [
       SizedBox(width: 32, child: Text(label, style: const TextStyle(fontSize: 13))),
       Expanded(
-        child: TvSlider(
-          value: value.clamp(0, 180).toDouble(),
-          max: 180,
-          divisions: 36,
-          label: '$value 秒',
-          onChanged: (v) => onChanged((v / 5).round() * 5),
+        // 点击定位（2026-12-03 用户反馈：只拖拇指不方便）：点滑条任意处，
+        // 按点击位置直接换算秒数（步进 5）；拖动仍可用，点下即先跳到落点再拖。
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTapDown: (details) {
+                if (width <= 0) return;
+                final v = (details.localPosition.dx / width * 180).clamp(0, 180);
+                onChanged((v / 5).round() * 5);
+              },
+              child: TvSlider(
+                value: value.clamp(0, 180).toDouble(),
+                max: 180,
+                divisions: 36,
+                label: '$value 秒',
+                onChanged: (v) => onChanged((v / 5).round() * 5),
+              ),
+            );
+          },
         ),
       ),
       SizedBox(
