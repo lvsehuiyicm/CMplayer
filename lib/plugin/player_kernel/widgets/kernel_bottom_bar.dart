@@ -184,8 +184,8 @@ class KernelBottomBar extends StatelessWidget {
           ]
         : <Widget>[
             if (caps.superResolution) _superResolutionMenu(context),
-            if (showRecordIntroSkip) Obx(() => _introSkipBtn()),
-            if (showRecordOutroSkip) Obx(() => _outroSkipBtn()),
+            if (showRecordIntroSkip) Obx(_introSkipBtn),
+            if (showRecordOutroSkip) Obx(_outroSkipBtn),
             if (showEpisodes) _episodeBtn(),
             if (showQuality) _qualityMenu(context),
             if (showRepeat) _repeatBtn(),
