@@ -135,7 +135,7 @@ object PyPluginBridge {
                     } else try {
                         act.startActivity(
                             Intent(Intent.ACTION_MAIN)
-                                .setClassName(PLUGIN_PKG, "$PLUGIN_PKG.WakeActivity")
+                                .setClassName(PLUGIN_PKG, "com.dsplayer.plugin.python.WakeActivity")
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
