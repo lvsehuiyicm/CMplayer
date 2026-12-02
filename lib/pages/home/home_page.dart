@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/models/common/filter_display.dart';
+import 'package:collection/collection.dart';
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/pages/shared/category_chips_bar.dart';
 import 'package:ds_player/pages/shared/category_swipe.dart';
@@ -12,11 +13,10 @@ import 'package:ds_player/pages/shared/file_browser_content.dart';
 import 'package:ds_player/pages/shared/filter_bar.dart';
 import 'package:ds_player/pages/shared/filter_panel.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
-import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/section_header.dart';
+import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/common/widgets/source_icon.dart';
 import 'package:ds_player/common/widgets/states.dart';
-import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/common/widgets/vod_card.dart';
 import 'package:ds_player/common/widgets/paged_vod_scroll_view.dart';
 import 'package:ds_player/pages/shared/site_picker_sheet.dart';
@@ -31,12 +31,11 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/app_colors.dart';
-import 'package:ds_player/utils/vod_name_text.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
-/// 首页（放映手册板块化，独立首页源）：推荐流（轮播/热播/推荐网格）
+/// 首页（放映手册板块化，独立首页源）：推荐流（热播/推荐网格）
 /// + 站内分类浏览（筛选面板/骨架屏/回顶，交互对齐点播页——切分类只刷网格区）
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -56,8 +55,8 @@ class _HomePageState extends State<HomePage> {
   /// 推荐列表 → 热播池；worker 必须随 State 销毁（热重载/页面重建后
   /// 残留 worker 会对 disposed State setState 崩溃——实测坑）。
   /// ⚠ 必须在 initState 显式注册：late final 的初始化器在首次「读取」时
-  /// 才执行，而 build 里没有引用——-ever 从未注册，轮播/热播从此不随
-  /// list 填充出现（2026-09-12 首页轮播冷启动不显示的实锤根因）
+  /// 才执行，而 build 里没有引用——-ever 从未注册，热播从此不随
+  /// list 填充出现（2026-09-12 首页热播冷启动不显示的实锤根因）
   Worker? _listWorker;
 
   /// 网格首卡焦点节点（TV/横屏，与点播页同款 2026-09-25 拍板）：不传的话
@@ -138,7 +137,7 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         bottom: false,
         // 只读 error：错误时整页重试合理；loading 的响应域已下沉到网格
-        // sliver 与进度条位（分类栏/轮播区不再随之重建闪烁，对齐点播页）
+        // sliver 与进度条位（分类栏不再随之重建闪烁，对齐点播页）
         child: Obx(() {
           final error = controller.error.value;
           if (error.isNotEmpty) {
@@ -242,12 +241,87 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// 接口行标题（Stage 6：原「分类」标题位）：当前接口名 + 「切换」钮。
+  /// 点切换弹出接口列表，选后整体切换（activateProfile → _rebuildSites →
+  /// HomeSiteFeed ever → 首页自动 reload，链路与设置页 _activate 同款，
+  /// 此处不补 reload）。
+  /// Obx 自含（外层不包 Obx，与 _homeSiteEntry 同款，2026-09-20 零依赖
+  /// 回归同理）；同步段无条件读 activeProfileId + 快照 profiles（Obx
+  /// 依赖注册定式——activeProfile getter 的谓词在空列表时不执行，单用它
+  /// 有零依赖红屏风险）。接口名限宽（屏宽 35%）：Row 的 Spacer 不兜底，
+  /// 过长名省略号。
+  Widget _interfaceTitle(BuildContext context) {
+    return Obx(() {
+      final cs = Theme.of(context).colorScheme;
+      final site = SiteController.to;
+      final activeId = site.activeProfileId.value;
+      final all = site.profiles.toList();
+      final name =
+          all.firstWhereOrNull((p) => p.id == activeId)?.name ?? '不使用接口';
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.35,
+            ),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          // 「切换」钮（底色与设置页 _profileTile「当前使用」徽标同款）
+          DsFocusBox(
+            onActivate: _showProfileSheet,
+            borderRadius: 6,
+            child: GestureDetector(
+              onTap: _showProfileSheet,
+              behavior: HitTestBehavior.opaque,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: cs.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '切换',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.primary,
+                      ),
+                    ),
+                    Icon(
+                      Icons.keyboard_arrow_down,
+                      size: 14,
+                      color: cs.primary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
   /// 横屏安全边距（原型 19 安全区：内容左右留 24dp）；竖屏维持 12
   double get _hPad => isLandscapeUiForm ? 24 : 12;
 
-  /// 内容列：固定头（推荐模式 = 为你推荐行+轮播+分类 chips；分类模式 =
-  /// 分类 chips，均透明透出背景层）+ 独立滚动区（热播/网格/加载更多）。
-  /// 头部在滚动视口之外：轮播/分类常驻不穿透，且可完全透明透出背景
+  /// 内容列：固定头（接口行 + 分类 chips，均透明透出背景层）+ 独立滚动区
+  /// （热播/网格/加载更多）。头部在滚动视口之外：接口行/分类常驻不穿透，
+  /// 且可完全透明透出背景
   Widget _content(
     BuildContext context,
     BoxConstraints constraints,
@@ -256,33 +330,14 @@ class _HomePageState extends State<HomePage> {
   ) {
     return Column(
       children: [
-        // ▎为你推荐行 + 轮播——仅推荐流模式；浏览器式源整段隐藏（拍板：
-        // 文件源不需要推荐，海报流装饰不成立；轮播有 vodPic 过滤自然不出现）
-        if (recommending && !browser) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(_hPad, 8, _hPad, 0),
-            child: const SectionHeader(title: '为你推荐'),
-          ),
-          // 轮播独立 Obx 订阅 list（2026-09-12）：此处处于 LayoutBuilder
-          // builder 链，直接读 list 不注册依赖——冷启动 list 填充后轮播
-          // 区不会重建，表现为「有分类有网格但轮播不出现」
-          Obx(() {
-            final banners = controller.list
-                .where((e) => e.vodPic.isNotEmpty)
-                .take(6)
-                .toList();
-            if (banners.isEmpty) return const SizedBox.shrink();
-            return _Banner(list: banners, onTap: controller.openDetail);
-          }),
-        ],
-        // ▎分类（chips 首项「推荐」回推荐流；选中分类就地刷新网格）
+        // ▎接口行（Stage 6：原「分类」标题位改成接口切换——当前接口名 +
+        // 「切换」钮，点切换弹出接口列表，选后整体切换；分类 chips 在其下行）
         Padding(
           padding: EdgeInsets.fromLTRB(_hPad, 0, _hPad, 0),
-          // 布局切换 + 首页源入口整组恒驻此处（todo4#2）：推荐为空自动跳
-          // 分类后推荐行消失也不影响换源；不包 Obx——入口组件自含
-          //（2026-09-20 零依赖回归修复）
+          // 布局切换 + 首页源入口整组恒驻此处（todo4#2）；不包 Obx——入口
+          // 组件自含（2026-09-20 零依赖回归修复）
           child: SectionHeader(
-            title: '分类',
+            titleWidget: _interfaceTitle(context),
             trailingWidget: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -348,7 +403,7 @@ class _HomePageState extends State<HomePage> {
             child: switching ? const LinearProgressIndicator(minHeight: 2) : null,
           );
         }),
-        // 滚动区：热播横滑行 + 网格 + 加载更多（头部的轮播/分类不随之滚动）
+        // 滚动区：热播横滑行 + 网格 + 加载更多（头部的接口行/分类不随之滚动）
         Expanded(
           // 左右滑切分类（2026-10-18 用户需求）：分类栏在顶部，手腕懒得抬，
           // 内容区中下部补一条拇指横滑通道——手指左滑 = 下一个分类
@@ -559,6 +614,111 @@ class _HomePageState extends State<HomePage> {
     SmartDialog.showToast('首页源已切换为「${picked.name}」');
   }
 
+  /// 接口切换底部面板（Stage 6）：全部 profile + 顶部固定「不使用接口」；
+  /// 点一个调 activateProfile（设置页 _activate 同款文案），首页经
+  /// HomeSiteFeed ever 自动 reload。容器对齐点播布局面板
+  /// showVodLayoutPicker（showAppSheetBox + glassSheet + sheetScrollBody，
+  /// 内容定高、超了内滚）；行样式对齐设置页 _profileTile（名字 + 个数 +
+  /// 选中勾）。
+  Future<void> _showProfileSheet() async {
+    final site = SiteController.to;
+    final cs = Theme.of(context).colorScheme;
+    // 打开时一次性快照（弹层模态，打开期间 profile 不会变；选完即关，
+    // 无需响应式）
+    final rows = site.profiles
+        .map((p) => (p, site.profileSiteCount(p.id)))
+        .toList();
+    final activeId = site.activeProfileId.value;
+    final isNone = site.isNoProfileMode;
+    Widget? check(bool selected) =>
+        selected ? Icon(Icons.check, size: 18, color: cs.primary) : null;
+    Color iconColor(bool selected) =>
+        selected ? cs.primary : AppColors.text2;
+    final picked = await showAppSheetBox<String>(
+      context,
+      backgroundColor: AppBackground.sheetColor(cs.brightness),
+      builder: (context) => AppBackground.glassSheet(
+        context,
+        SafeArea(
+          child: sheetScrollBody(
+            context,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 6, 16, 8),
+                  child: Text(
+                    '切换接口',
+                    style: TextStyle(
+                      fontSize: Ds.fsHead,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: Icon(
+                    Icons.power_off_outlined,
+                    size: 22,
+                    color: iconColor(isNone),
+                  ),
+                  title:
+                      const Text('不使用接口', style: TextStyle(fontSize: 14)),
+                  subtitle: Text(
+                    '停用全部接口，仅保留手动添加与本地扫描的源',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
+                  trailing: check(isNone),
+                  onTap: () =>
+                      Navigator.pop(context, SiteController.noneProfileId),
+                ),
+                for (final (p, count) in rows)
+                  ListTile(
+                    leading: Icon(
+                      Icons.link,
+                      size: 22,
+                      color: iconColor(p.id == activeId),
+                    ),
+                    title:
+                        Text(p.name, style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(
+                      count > 0 ? '$count 个站点' : '未拉取到站点',
+                      style:
+                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    ),
+                    trailing: check(p.id == activeId),
+                    onTap: () => Navigator.pop(context, p.id),
+                  ),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                      child: Text(
+                        '暂无接口，可添加配置 URL；下方手动添加的源不受接口切换影响',
+                        style: TextStyle(fontSize: 12, color: cs.outline),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    if (picked == SiteController.noneProfileId) {
+      if (isNone) return;
+      await site.activateProfile(SiteController.noneProfileId);
+      SmartDialog.showToast('已停用接口，源列表只剩手动/本地源');
+      return;
+    }
+    if (picked == activeId) return;
+    await site.activateProfile(picked);
+    final name = site.activeProfile?.name ?? '';
+    SmartDialog.showToast('已启用 $name，源列表已整体切换');
+  }
+
   /// 全部分类底部面板：选完关面板并让 chips 行定位到选中项
   Future<void> _showCategorySheet() async {
     final classes = controller.classes;
@@ -620,381 +780,6 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// 轮播 Banner：自动 5s 轮播（交互重置计时），底部渐隐标题+remarks，圆点指示器
-class _Banner extends StatefulWidget {
-  const _Banner({required this.list, required this.onTap});
-
-  final List<T4Vod> list;
-  final ValueChanged<T4Vod> onTap;
-
-  @override
-  State<_Banner> createState() => _BannerState();
-}
-
-class _BannerState extends State<_Banner> {
-  late final PageController _pageController;
-  Timer? _timer;
-  int _current = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    // TV/横屏：全宽无缝轮播（原型 .banner 占满内容区）；竖屏维持 0.92 露边卡
-    _pageController = PageController(
-      viewportFraction: isLandscapeUiForm ? 1.0 : 0.92,
-    );
-    _restartTimer();
-  }
-
-  void _restartTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || widget.list.length < 2) return;
-      final next = (_current + 1) % widget.list.length;
-      _pageController.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _page(int delta) {
-    if (widget.list.length < 2) return;
-    final next = (_current + delta) % widget.list.length;
-    _pageController.animateToPage(
-      next,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-    );
-    // onPageChanged 内已重置计时
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tvForm = isLandscapeUiForm;
-    // 矮视口适配（TV/手机横屏 540dp 高）：TV 恒 176（原型 .banner）封顶，
-    // 更矮的手机横屏按视口 34% 收；竖屏维持 16:6 封 260 原公式
-    final viewport = MediaQuery.sizeOf(context);
-    final bannerHeight = tvForm
-        ? math.min(Ds.tvBannerHeight, viewport.height * 0.34)
-        : math.min(
-            math.min(viewport.width * 6 / 16, 260.0),
-            viewport.height * 0.32,
-          );
-    return Column(
-      children: [
-        SizedBox(height: bannerHeight, child: PageView.builder(
-            controller: _pageController,
-            itemCount: widget.list.length,
-            onPageChanged: (i) {
-              setState(() => _current = i);
-              _restartTimer(); // 交互/翻页时重置计时
-            },
-            itemBuilder: (context, i) =>
-                tvForm ? _tvBannerItem(i) : _mobileBannerItem(context, i),
-          ),
-        ),
-        // TV 档轮播点叠图右上（原型 .bdots），不再占图下独立行
-        if (!tvForm) ...[
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < widget.list.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _current ? 14 : 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: i == _current
-                        ? Theme.of(context).colorScheme.primary
-                        : AppColors.border,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 竖屏轮播项（现状形态：0.92 露边 + 底部渐隐标题）
-  Widget _mobileBannerItem(BuildContext context, int i) {
-    final vod = widget.list[i];
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: i == 0 || i == widget.list.length - 1 ? 6 : 4,
-      ),
-      child: DsFocusable(
-        onActivate: () => widget.onTap(vod),
-        child: GestureDetector(
-          onTap: () => widget.onTap(vod),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                T4Image(vod.vodPic),
-                Align(
-                  alignment: Alignment.bottomLeft,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(14, 28, 14, 10),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [Color(0xD9000000), Colors.transparent],
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          stripNameHtml(vod.vodName),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (vod.vodRemarks.isNotEmpty)
-                          Text(
-                            vod.vodRemarks,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              fontSize: 11,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// TV 轮播项（原型 01 .banner）：全宽 176、左下 tag/大标题/元信息、
-  /// 右上轮播点、右下「立即播放/详情」双按钮。图聚焦后 ←→ 翻页（原型
-  /// 「获得焦点后才响应 ←→」——不拦截时 banner 左缘按 ← 会把焦点交回
-  /// Rail），↑↓ 不拦照常移焦点
-  Widget _tvBannerItem(int i) {
-    final vod = widget.list[i];
-    final edge = i == 0 || i == widget.list.length - 1;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: edge ? 12 : 0),
-      child: DsFocusable(
-        borderRadius: 12,
-        onActivate: () => widget.onTap(vod),
-        onDirection: (dir) {
-          switch (dir) {
-            case TraversalDirection.left:
-              _page(-1);
-            case TraversalDirection.right:
-              _page(1);
-            default:
-              return false;
-          }
-          return true;
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              T4Image(vod.vodPic),
-              // 左→右渐隐遮罩（原型 .banner::before）
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        Color(0x9E000000),
-                        Color(0x2E000000),
-                        Colors.transparent,
-                      ],
-                      stops: [0, 0.52, 1],
-                    ),
-                  ),
-                ),
-              ),
-              // 左下文案（原型 .bcap）：tag + 27dp 标题 + 元信息
-              Positioned(
-                left: 24,
-                right: 150,
-                bottom: 20,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (vod.vodClass.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          vod.vodClass,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 7),
-                      child: Text(
-                        stripNameHtml(vod.vodName),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 27,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                          color: Colors.white,
-                          shadows: [
-                            Shadow(
-                              color: Color(0x66000000),
-                              blurRadius: 10,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (vod.vodRemarks.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          vod.vodRemarks,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: Colors.white.withValues(alpha: 0.88),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              // 右上轮播点（原型 .bdots：激活项拉长 18）
-              Positioned(
-                right: 22,
-                top: 18,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < widget.list.length; i++)
-                      Container(
-                        width: i == _current ? 18 : 6,
-                        height: 6,
-                        margin: const EdgeInsets.only(left: 6),
-                        decoration: BoxDecoration(
-                          color: i == _current
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              // 右下双按钮（原型 .bbtns）
-              Positioned(
-                right: 22,
-                bottom: 20,
-                child: Row(
-                  children: [
-                    _tvBannerButton(
-                      vod,
-                      label: '立即播放',
-                      icon: Icons.play_arrow_rounded,
-                      solid: true,
-                    ),
-                    const SizedBox(width: 10),
-                    _tvBannerButton(vod, label: '详情'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// TV Banner 按钮（原型 .bbtns .tbtn）：solid=主色实底，否则白底墨字
-  Widget _tvBannerButton(
-    T4Vod vod, {
-    required String label,
-    IconData? icon,
-    bool solid = false,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final fg = solid ? cs.onPrimary : AppColors.text1;
-    return DsFocusable(
-      borderRadius: 999,
-      onActivate: () => widget.onTap(vod),
-      child: GestureDetector(
-        onTap: () => widget.onTap(vod),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
-            color: solid ? cs.primary : Colors.white.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 17, color: fg),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

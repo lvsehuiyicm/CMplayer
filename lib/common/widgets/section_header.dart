@@ -8,14 +8,20 @@ import 'package:material_ui/material_ui.dart';
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
-    required this.title,
+    this.title,
+    this.titleWidget,
     this.trailing,
     this.trailingWidget,
     this.onTrailingTap,
     this.padding = const EdgeInsets.fromLTRB(2, 10, 2, 8),
-  });
+  }) : assert(title != null || titleWidget != null, 'title 与 titleWidget 二选一');
 
-  final String title;
+  /// 板块标题文案；传 [titleWidget] 时可不传（标题区完全由 titleWidget 接管）
+  final String? title;
+
+  /// 标题区自定义组件（优先于 [title]）：首页接口行用（接口名 + 「切换」钮）。
+  /// 宽度自管——过长内容须自行限宽/省略，Row 的 Spacer 不兜底。
+  final Widget? titleWidget;
 
   /// 尾部动作槽文字（如「全部」「换一批」），与 [trailingWidget] 二选一
   final String? trailing;
@@ -41,14 +47,17 @@ class SectionHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.2,
-              fontWeight: FontWeight.w700,
+          if (titleWidget != null)
+            titleWidget!
+          else
+            Text(
+              title!,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
           const Spacer(),
           if (trailingWidget != null)
             trailingWidget!
