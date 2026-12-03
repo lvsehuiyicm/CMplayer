@@ -32,7 +32,7 @@ import java.util.concurrent.Executors
  * - proxy {jar, params}：调 jar 里 com.github.catvod.spider.Proxy 的
  *   proxy(Map)，返回 {code, contentType, data(base64)}；无匹配返回 404 空体。
  * - jsonExt {jar, key, jxs, url} / jsonExtMix {jar, flag, key, name, jxs, url}：
- *   调 jar 里 Json*/Mix* 解析器（J2 解析池用），返回 JSON 字符串。
+ *   调 jar 里 Json* / Mix* 解析器（J2 解析池用），返回 JSON 字符串。
  * - clear：清掉全部 spider 实例与 DexClassLoader 缓存。
  *
  * 已知未完成（J2/J3 再做，不在本桥）：

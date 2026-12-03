@@ -5,6 +5,11 @@
 // 依赖版本与 fork 的 gradle/libs.versions.toml 一致；其中 brotli /
 // sardine / smbj / zxing / startup / juniversalchardet 在 fork 里声明了
 // 但没有任何源码 import，本模块不声明。
+// 唯一例外 okhttp：fork 用 5.5.0（其 compileSdk 是 37），本仓 compileSdk
+// 钉 36 + AGP 9.1.0（最高推荐 36），5.5.0 的 okhttp-android AAR 元数据
+// 要求 minCompileSdk=37（构建 #67 的 :app:checkReleaseAarMetadata 失败）。
+// 改用 5.4.0：同为 5.x（catvod 用的 OkHttp.VERSION 等 5.x API 都在），
+// 其 AAR 元数据 minCompileSdk=36（Maven Central 实测），正好贴合本仓。
 // AGP 9 新 DSL：android { } 旧扩展入口已弃用且为 error 级，改用
 // configure<LibraryExtension>（与 app 模块同款修法）。
 import com.android.build.api.dsl.LibraryExtension
@@ -48,8 +53,8 @@ dependencies {
     api("com.google.code.gson:gson:2.14.0")
     api("com.google.guava:guava:33.7.2-android")
     api("com.orhanobut:logger:2.2.0")
-    api("com.squareup.okhttp3:okhttp:5.5.0")
-    api("com.squareup.okhttp3:okhttp-dnsoverhttps:5.5.0")
-    api("com.squareup.okhttp3:logging-interceptor:5.5.0")
+    api("com.squareup.okhttp3:okhttp:5.4.0")
+    api("com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0")
+    api("com.squareup.okhttp3:logging-interceptor:5.4.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 }
