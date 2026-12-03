@@ -179,8 +179,8 @@ class VodController extends PagedController<T4Vod>
       // 冷启动竞态自愈：点播页常驻于 IndexedStack，loadFirst 在启动瞬间
       //（服务 autoStart 未完成）即失败并缓存错误态。后台静默退避重试
       // 3s/6s/12s，成功自动恢复。自愈在途保持加载态并清错（2026-09-29
-      // 用户拍板动图方案，覆盖 09-20「不为自愈拉长可见 loading」口径）：
-      // 首屏占位动图（LoadingDance）持续播放不拆装，错误页不抢镜；
+      // 用户拍板骨架屏占位方案，覆盖 09-20「不为自愈拉长可见 loading」口径）：
+      // 首屏骨架屏占位持续显示，错误页不抢镜；
       // 耗尽后落回下方错误态，保持可手点重试
       // 仅「服务未就绪」类错误自愈；超时/源报错立即落错误态（见 isBootTransient）
       if (!bootHealExhausted && isBootTransient(e)) {

@@ -62,7 +62,7 @@
 
 | box | 内容 | 写频 | 丢失痛度 | 现有防护 | 进备份 |
 |---|---|---|---|---|---|
-| `setting` | 全部设置（外观/背景/加载动画/导航 tab/T4 播放/弹幕及记忆/插件开关/市场来源与安装记录/服务配置 servicesRepo/agent/阅读器/音乐/凭据/`siteBackup` 快照） | 中（滑条高频） | 高 | 无 | ✅ |
+| `setting` | 全部设置（外观/背景/导航 tab/T4 播放/弹幕及记忆/插件开关/市场来源与安装记录/服务配置 servicesRepo/agent/阅读器/音乐/凭据/`siteBackup` 快照） | 中（滑条高频） | 高 | 无 | ✅ |
 | `site` | 接口配置 sites/profiles、当前源记忆、电视 liveProfiles/defaultLiveUrl/livesOverrides/liveFavs、嗅探规则 | 中 | **极高** | 三层 | ✅ |
 | `history` | 观看历史+续播（≤500 条） | **5s/次** | 高 | 两层 | ✅ |
 | `favorite` | 收藏 | 低 | 高 | **无** | ✅ |
@@ -78,7 +78,7 @@
 setting 箱混有**前缀键族**（导出时整箱 `toMap()` 自然携带，无需枚举）：
 `binaryPluginEnabled:<name>`、`profileSites:<profileId>`、`lastSiteKey:tab:<tabId>`、`market_apk_<entryId>` / `market_source_<entryId>`（市场安装记录）、`drpy3StoreSnapshot(s)`（源内 KV）。
 
-**路径类键**跨设备可能失效：`musicLocalDir`、`bgCustomPath`、`loadingAnimPaths`、servicesRepo 内 `__sdcard__` 占位路径（占位符本身跨设备安全）。策略：恢复后由消费方探测，失败回落默认，不做特殊处理（文档声明即可）。
+**路径类键**跨设备可能失效：`musicLocalDir`、`bgCustomPath`、servicesRepo 内 `__sdcard__` 占位路径（占位符本身跨设备安全）。策略：恢复后由消费方探测，失败回落默认，不做特殊处理（文档声明即可）。
 
 ### 3.3 文件系统资产
 

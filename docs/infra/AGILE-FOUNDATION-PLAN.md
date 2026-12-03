@@ -268,7 +268,7 @@ AGENTS.md 已有「改动面验证 = 只跑相关测试文件」的口径（2026
 |---|---|---|
 | plugins_page.dart 2177 | 底部 ~1050 行是 **16 张插件类型卡**（_qjsCard/_pyCard/_fjsCard/_agentCard/_binaryCard…卡与 uninstall/solidify 动作成对）+ `_showGatewayInfo` 235 行弹窗 + `_import` 126 行状态机 + 67 行内联 bindScope | 每类卡拆 widgets/ 独立文件自带动作；网关弹窗拆 gateway_info_sheet；导入流程抽 controller |
 | site_manage_tab.dart 2161 | **无 widgets/ 子目录，拆分零开始**；`build()` 单方法 560 行；`_showManualDialog` 270 行；文件内已藏着 `_TvMenuAnchor`/`_ManualSourceCard` 两个待出文件类 | 先把文件内类出文件；再按电视 profile / T4 profile / 手动站点三个 section 拆 |
-| appearance_tab.dart 1460 | 六个 settings tab 重复同一套 ListView+groupHeader+dense tile 样板（无共享 SettingsGroup/SwitchTile） | 先抽公共 settings 原语（六 tab 共用），再拆 LoadingAnim/Background/ColorSwatch 三 section |
+| appearance_tab.dart 1460 | 六个 settings tab 重复同一套 ListView+groupHeader+dense tile 样板（无共享 SettingsGroup/SwitchTile） | 先抽公共 settings 原语（六 tab 共用），再拆 Background/ColorSwatch 两 section |
 | main.dart 752 | bootstrap 260 行串装 + `qjsMain()` 独立入口 + TV 全局键处理 + 2 个 observer + `_selfTestDetail` 发真网络 | bootstrap 按序拆步骤函数；qjsMain/observer/TV 键各自出文件 |
 | debug_automation | 见 M1 | — |
 

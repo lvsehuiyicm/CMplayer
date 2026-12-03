@@ -36,7 +36,6 @@ final Map<String, (String, Object? Function())> settingsSchema = {
   'bgType': ('背景类型', () => Pref.bgType),
   'bgOpacity': ('背景不透明度', () => Pref.bgOpacity),
   'bgBlurSigma': ('背景模糊', () => Pref.bgBlurSigma),
-  'loadingAnimMode': ('加载动画模式', () => Pref.loadingAnimMode),
   // 播放器
   'playerKernel': ('播放内核 exo/mpv/ijk', () => Pref.playerKernel.name),
   'exoDecoderMode': ('Exo 解码方式 auto/hw/sw', () => Pref.exoDecoderMode),

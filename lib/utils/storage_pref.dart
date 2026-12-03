@@ -413,7 +413,9 @@ abstract final class Pref {
   static void setBgGlassOpacity(double v) =>
       _setting.put(SettingBoxKey.bgGlassOpacity, v.clamp(0.30, 0.85));
 
-  // ===== 加载动画（首页/点播占位动图，docs/ui/LOADING-ANIM-CUSTOM-DESIGN.md）=====
+  // ===== 加载动画（功能已删除，2026-12-03 下线；以下 accessor 保留——
+  // Pref 门面只增不改，API 快照更新脚本 tools/arch3/arch3_check.py
+  // 在本仓库不存在，无法同步快照，故不删；调用方已全部移除）=====
   /// off=骨架屏 / builtin=内置（按 loadingAnimBuiltin）/ custom=自定义选中项
   static String get loadingAnimMode =>
       _setting.get(SettingBoxKey.loadingAnimMode, defaultValue: 'builtin');
@@ -1629,7 +1631,7 @@ abstract final class Pref {
   //   · 免责声明确认、匿名统计标识、WebView 凭据
   //
   // 重置（= UI 状态，恢复到默认）：
-  //   · 全部外观/主题/背景/配色/密度/加载动画
+  //   · 全部外观/主题/背景/配色/密度
   //   · 底部导航开关（首页/AI/实验室回默认开，点播/电视/搜索/书架回默认关）
   //   · 自定义 tab 的 enabled 全置 false（配置保留，用户随时可再开）
   //   · 首页源模式回跟随点播源（起始网址属用户配置，保留）

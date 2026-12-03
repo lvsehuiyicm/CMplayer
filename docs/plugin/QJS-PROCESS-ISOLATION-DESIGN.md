@@ -258,7 +258,7 @@ DeathRecipient + 在途调用回收 + 重绑退避 + crash loop 冷却 + DebugAu
 
 | # | 风险 | 概率 | 缓解 |
 |---|---|---|---|
-| 1 | headless FlutterEngine 首启数百 ms，首次切 qjs 源可感知 | 中 | 懒启动 + 切源即预绑（SiteController 切源瞬间 openSession，加载动画本来亮着）；常驻会话摊销 |
+| 1 | headless FlutterEngine 首启数百 ms，首次切 qjs 源可感知 | 中 | 懒启动 + 切源即预绑（SiteController 切源瞬间 openSession，加载占位本来亮着）；常驻会话摊销 |
 | 2 | 双 FlutterEngine 内存增量（VM 元数据 ~15-25MB） | 低 | 引擎进程无 UI 栈；256MB 引擎限额 + 空闲 10min 主动释放；so 文件页两进程共享 |
 | 3 | 华为后台管控直接杀 `:qjs`（无 Activity 空进程 OOM 优先级最低） | 高 | 这正是设计要处理的场景：DeathRecipient → 重绑 → 会话重建全自动；验收清单专项覆盖 |
 | 4 | crash loop（某源一跑就崩）拖垮体验 | 中 | §3.4 退避 + 冷却 + 源 error 态，绝不无限拉锯 |

@@ -57,8 +57,7 @@ class PagedVodScrollView extends StatefulWidget {
   /// 空态占满视口剩余空间（folder 目录空态形态）
   final bool emptyFillRemaining;
 
-  /// 首屏加载占位（null = 默认骨架屏）。首页传 dance_loading 动图替代
-  /// 骨架（2026-09-29）；条件切换即销毁，其余页面不传保持骨架
+  /// 首屏加载占位（null = 默认骨架屏）；条件切换即销毁
   final Widget? loadingPlaceholder;
 
   /// 文件浏览器式源呈现（docs/ui/FOLDER-UI-REDESIGN.md）：true 时骨架/

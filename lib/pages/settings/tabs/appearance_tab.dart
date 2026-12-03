@@ -2,15 +2,11 @@ import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/pages/common/focus/tv_slider.dart';
 
 import 'dart:io' show File;
-import 'dart:ui' as ui show instantiateImageCodec;
 
 import 'package:ds_player/main.dart' show MyApp;
 import 'package:ds_player/models/common/filter_display.dart';
 import 'package:ds_player/models/common/theme/theme_color_type.dart';
 import 'package:ds_player/models/common/ui_form.dart';
-import 'package:ds_player/common/widgets/confirm.dart' show confirmAction;
-import 'package:ds_player/common/widgets/states.dart' show LoadingAnim;
-import 'package:ds_player/common/widgets/vod_grid.dart' show VodSkeletonGrid;
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
@@ -24,10 +20,7 @@ import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/wide_layout.dart' show isLandscapeUiForm;
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
@@ -54,16 +47,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
   @override
   void initState() {
     super.initState();
-    // 打开本页时清理失效路径（文件被外部删除，设计稿 §七）
-    final paths = Pref.loadingAnimPaths;
-    final valid = paths.where((f) => File(f).existsSync()).toList();
-    if (valid.length != paths.length) {
-      Pref.setLoadingAnimPaths(valid);
-      final sel = Pref.loadingAnimPath;
-      if (sel.isNotEmpty && !valid.contains(sel)) {
-        Pref.setLoadingAnimPath(valid.isEmpty ? '' : valid.first);
-      }
-    }
     _bindActions();
   }
 
@@ -73,8 +56,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
     super.dispose();
   }
 
-  /// 真机自动化 id 注册（bindScope 覆盖式，`appearance.loadanim.item/del`
-  /// 随素材列表动态生成——导入/删除后经 [_refreshAnim] 重绑覆盖）
+  /// 真机自动化 id 注册（bindScope 覆盖式）。
   void _bindActions() {
     UiActions.bindScope('appearance', {
       'bg.none': () => _applyBg(() => Pref.setBgType('none')),
@@ -101,18 +83,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       'nav.live_tab': () => _setLiveTab(!Pref.showLiveTab),
       // 自定义标签页管理页入口（docs/ui/CUSTOM-NAV-TAB-DESIGN.md §六）
       'nav.custom_tabs': () => Get.toNamed(Routes.customTabs),
-      // 加载动画（docs/ui/LOADING-ANIM-CUSTOM-DESIGN.md §6.2）
-      'appearance.loadanim.off': () => _setAnimMode('off'),
-      'appearance.loadanim.dance': () => _setAnimMode('builtin', 'dance'),
-      'appearance.loadanim.hudie': () => _setAnimMode('builtin', 'hudie'),
-      'appearance.loadanim.dance4': () => _setAnimMode('builtin', 'dance4'),
-      'appearance.loadanim.custom': () => _setAnimMode('custom'),
-      'appearance.loadanim.add': _importCustomAnim,
-      for (var i = 0; i < Pref.loadingAnimPaths.length; i++) ...{
-        'appearance.loadanim.item.$i': () => _selectCustomAnim(i),
-        // 直驱免确认（自动化通道）；UI 手势走角标/onMenu 的确认弹窗
-        'appearance.loadanim.del.$i': () => _deleteAnimAt(i),
-      },
       // 主题配色 tab 切换（focuscolor.* 仅焦点色 tab 显示时注册有效）
       'colortab.theme': () => setState(() => _showFocusColorTab = false),
       'colortab.focus': () => setState(() => _showFocusColorTab = true),
@@ -538,9 +508,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
         _groupHeader(context, '背景图'),
         _backgroundSection(context),
         const Divider(height: 24),
-        _groupHeader(context, '加载动画'),
-        _loadingAnimSection(context),
-        const Divider(height: 24),
         _groupHeader(context, '质感'),
         SwitchListTile(
           dense: true,
@@ -774,420 +741,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
     setState(() {});
   }
 
-  // ===== 加载动画（docs/ui/LOADING-ANIM-CUSTOM-DESIGN.md）=====
-
-  /// 模式/内置选张落盘 + 刷新。消费侧＝页面 build 时的 LoadingAnim.resolved()：
-  /// bumpRevision 全壳刷新链让常驻页（LazyIndexedStack 非激活短路）切回时
-  /// 重建到位；当次加载保持旧动画到结束可接受（设计稿 §七）
-  void _setAnimMode(String mode, [String? builtin]) {
-    Pref.setLoadingAnimMode(mode);
-    if (builtin != null) Pref.setLoadingAnimBuiltin(builtin);
-    _refreshAnim();
-  }
-
-  void _selectCustomAnim(int i) {
-    final paths = Pref.loadingAnimPaths;
-    if (i < 0 || i >= paths.length) return;
-    Pref.setLoadingAnimPath(paths[i]);
-    Pref.setLoadingAnimMode('custom');
-    _refreshAnim();
-    SmartDialog.showToast('已切换');
-  }
-
-  /// 刷新链：全壳 bumpRevision + 动态 id 重绑（item/del 随素材表变化）+
-  /// 本页 setState（导入/删除是异步链，State 可能已 dispose，守卫）
-  void _refreshAnim() {
-    ThemeUtils.bumpRevision();
-    _bindActions();
-    if (mounted) setState(() {});
-  }
-
-  /// 删除第 i 项（免确认核心，直驱 id 与 UI 确认弹窗共用）：
-  /// 删文件 + 移出列表；删除当前选中项 → 指针移剩余首项，
-  /// 库空回落内置 dance（设计稿 §六交互）
-  void _deleteAnimAt(int i) {
-    final paths = Pref.loadingAnimPaths;
-    if (i < 0 || i >= paths.length) return;
-    final path = paths.removeAt(i);
-    Pref.setLoadingAnimPaths(paths);
-    if (Pref.loadingAnimPath == path) {
-      Pref.setLoadingAnimPath(paths.isEmpty ? '' : paths.first);
-      if (paths.isEmpty && Pref.loadingAnimMode == 'custom') {
-        Pref.setLoadingAnimMode('builtin');
-        Pref.setLoadingAnimBuiltin('dance');
-        SmartDialog.showToast('素材库已空，回落内置动画');
-      }
-    }
-    try {
-      final f = File(path);
-      if (f.existsSync()) f.deleteSync();
-    } catch (_) {}
-    _refreshAnim();
-  }
-
-  /// UI 删除通道（触摸角标直点 / TV 菜单键 onMenu 同一确认弹窗）
-  Future<void> _confirmDeleteAnim(BuildContext context, int i) async {
-    if (i < 0 || i >= Pref.loadingAnimPaths.length) return;
-    final ok = await confirmAction(context, content: '删除该动画素材？');
-    if (!ok || !mounted) return;
-    _deleteAnimAt(i);
-  }
-
-  /// SAF 导入 gif/动图 webp → 拷入 loading_anims/（文件名带毫秒时间戳，
-  /// Flutter 图片缓存按路径键控）→ 首帧解码校验 → 选中即生效
-  Future<void> _importCustomAnim() async {
-    try {
-      final res = await FilePicker.pickFiles(type: FileType.image);
-      final src = res.singleOrNull?.path;
-      if (src == null || src.isEmpty) return;
-      final ext = p.extension(src).toLowerCase();
-      if (ext != '.gif' && ext != '.webp') {
-        SmartDialog.showToast('仅支持 GIF / 动图 WebP');
-        return;
-      }
-      final f = File(src);
-      if (f.lengthSync() > 10 * 1024 * 1024) {
-        SmartDialog.showToast('文件超过 10MB 上限');
-        return;
-      }
-      final dir = await getApplicationSupportDirectory();
-      final name = 'loading_${DateTime.now().millisecondsSinceEpoch}$ext';
-      final target = File(p.join(dir.path, 'loading_anims', name));
-      await target.parent.create(recursive: true);
-      await f.copy(target.path);
-      // 首帧解码校验：防垃圾文件进库后每帧解码报错刷屏（失败删残留）
-      try {
-        final codec = await ui.instantiateImageCodec(
-          await target.readAsBytes(),
-        );
-        codec.dispose();
-      } catch (_) {
-        try {
-          target.deleteSync();
-        } catch (_) {}
-        SmartDialog.showToast('文件无法解码');
-        return;
-      }
-      final paths = Pref.loadingAnimPaths..add(target.path);
-      Pref.setLoadingAnimPaths(paths);
-      Pref.setLoadingAnimPath(target.path);
-      Pref.setLoadingAnimMode('custom');
-      _refreshAnim();
-      SmartDialog.showToast('已添加并启用');
-    } catch (e) {
-      SmartDialog.showToast('导入失败：$e');
-    }
-  }
-
-  /// 加载动画节：实时预览条 + 4 卡选择行 + 自定义素材管理条
-  Widget _loadingAnimSection(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final mode = Pref.loadingAnimMode;
-    final paths = Pref.loadingAnimPaths;
-    final selPath = Pref.loadingAnimPath;
-    final selValid = selPath.isNotEmpty && File(selPath).existsSync();
-    final anim = LoadingAnim.resolved();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 8),
-        // 当前动画实时预览（所见即所得；关闭态 = 骨架屏示意）
-        Container(
-          height: 110,
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: ColoredBox(
-              color: cs.onSurface.withValues(alpha: 0.04),
-              child: anim == null
-                  ? VodSkeletonGrid.fromWidth(
-                      MediaQuery.sizeOf(context).width - 24,
-                    )
-                  : Center(child: anim),
-            ),
-          ),
-        ),
-        // 选择行 5 卡：关闭 / dance / hudie / dance4 / 自定义
-        SizedBox(
-          height: 64,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: 5,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
-              switch (i) {
-                case 0:
-                  return _animOption(
-                    context,
-                    selected: mode == 'off',
-                    onTap: () => _setAnimMode('off'),
-                    child: Icon(Icons.block, size: 22, color: cs.outline),
-                    label: '关闭',
-                  );
-                case 1:
-                  return _animOption(
-                    context,
-                    // builtin 值任意旧串默认回落 dance（与 resolved 一致）
-                    selected:
-                        mode == 'builtin' &&
-                        (Pref.loadingAnimBuiltin == 'dance' ||
-                            (Pref.loadingAnimBuiltin != 'hudie' &&
-                                Pref.loadingAnimBuiltin != 'dance4')),
-                    onTap: () => _setAnimMode('builtin', 'dance'),
-                    child: Image.asset(
-                      'assets/images/dance_loading.webp',
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                    ),
-                    label: 'dance',
-                  );
-                case 2:
-                  return _animOption(
-                    context,
-                    selected:
-                        mode == 'builtin' && Pref.loadingAnimBuiltin == 'hudie',
-                    onTap: () => _setAnimMode('builtin', 'hudie'),
-                    child: Image.asset(
-                      'assets/images/hudie.gif',
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                    ),
-                    label: 'hudie',
-                  );
-                case 3:
-                  return _animOption(
-                    context,
-                    selected:
-                        mode == 'builtin' &&
-                        Pref.loadingAnimBuiltin == 'dance4',
-                    onTap: () => _setAnimMode('builtin', 'dance4'),
-                    child: Image.asset(
-                      'assets/images/dance4.webp',
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      height: double.infinity,
-                    ),
-                    label: 'dance4',
-                  );
-                default:
-                  return _animOption(
-                    context,
-                    selected: mode == 'custom',
-                    onTap: () => _setAnimMode('custom'),
-                    child: selValid
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(7),
-                            child: Image.file(
-                              File(selPath),
-                              fit: BoxFit.cover,
-                              width: double.infinity,
-                              height: double.infinity,
-                              // 缩略 46dp×3 限解码，防大图全量解码
-                              cacheWidth: 46 * 3,
-                              errorBuilder: (_, _, _) => Icon(
-                                Icons.broken_image_outlined,
-                                size: 18,
-                                color: cs.outline,
-                              ),
-                            ),
-                          )
-                        : Icon(
-                            Icons.add_photo_alternate_outlined,
-                            size: 22,
-                            color: cs.onSurfaceVariant,
-                          ),
-                    label: '自定义',
-                  );
-              }
-            },
-          ),
-        ),
-        // 素材管理条（仅自定义模式展开）：缩略 + 选中描边 + 删除角标 + 添加
-        if (mode == 'custom') ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 4),
-            child: Text(
-              '我的素材 · 点选生效，点角标或菜单键删除',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-          ),
-          SizedBox(
-            height: 64,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: paths.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                if (i == paths.length) {
-                  return _animOption(
-                    context,
-                    selected: false,
-                    onTap: _importCustomAnim,
-                    child: Icon(
-                      Icons.add,
-                      size: 22,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    label: '添加',
-                  );
-                }
-                return _animAssetCard(context, i);
-              },
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 选择卡（_bgOption 同款 Column + DsFocusable 外壳）：实底 child 会
-  /// 盖住 InkWell 焦点底衬，焦点描边/光晕画外层（照 _colorSwatch 先例）
-  Widget _animOption(
-    BuildContext context, {
-    required bool selected,
-    required VoidCallback onTap,
-    required Widget child,
-    required String label,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return DsFocusable(
-      onActivate: onTap,
-      focusFill: true,
-      showBadge: false,
-      borderRadius: 10,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: selected ? AppColors.primary : Colors.transparent,
-                  width: 1.4,
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                    color: cs.outline.withValues(alpha: 0.2),
-                    width: 0.8,
-                  ),
-                ),
-                child: child,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                color: selected ? AppColors.primary : cs.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 素材条卡片：首帧缩略 + 选中描边 + 触摸删除角标（TV 删除走
-  /// DsFocusable.onMenu 菜单键，角标热区小遥控难点）
-  Widget _animAssetCard(BuildContext context, int i) {
-    final cs = Theme.of(context).colorScheme;
-    final path = Pref.loadingAnimPaths[i];
-    final selected = Pref.loadingAnimPath == path && File(path).existsSync();
-    return DsFocusable(
-      onActivate: () => _selectCustomAnim(i),
-      onMenu: () => _confirmDeleteAnim(context, i),
-      focusFill: true,
-      showBadge: false,
-      borderRadius: 10,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => _selectCustomAnim(i),
-        child: SizedBox(
-          width: 64,
-          height: 64,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: selected
-                            ? AppColors.primary
-                            : Colors.transparent,
-                        width: 1.4,
-                      ),
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(7),
-                        border: Border.all(
-                          color: cs.outline.withValues(alpha: 0.2),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(7),
-                        child: Image.file(
-                          File(path),
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                          cacheWidth: 46 * 3,
-                          errorBuilder: (_, _, _) => Icon(
-                            Icons.broken_image_outlined,
-                            size: 18,
-                            color: cs.outline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _confirmDeleteAnim(context, i),
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: cs.error,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.close, size: 10, color: cs.onError),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   /// 背景图设置：来源（无/内置渐变/内置图/自定义）+ 透明度/模糊/蒙层滑条
   /// （启用后壳子铺背景层，tab 页透明透出）
   Widget _backgroundSection(BuildContext context) {
@@ -1400,8 +953,8 @@ class _AppearanceTabState extends State<AppearanceTab> {
     required String label,
   }) {
     final cs = Theme.of(context).colorScheme;
-    // 与 _animOption 同款 DsFocusable 外壳（2026-10-07 焦点审计：本组唯
-    // 一漏包的裸 InkWell——实底 child 盖住焦点底衬，描边画外层）
+    // DsFocusable 外壳（2026-10-07 焦点审计：本组唯一漏包的裸 InkWell——
+    // 实底 child 盖住焦点底衬，描边画外层）
     return DsFocusable(
       onActivate: onTap,
       focusFill: true,

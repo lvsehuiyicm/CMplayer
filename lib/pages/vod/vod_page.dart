@@ -218,7 +218,6 @@ class _VodPageState extends State<VodPage> {
               final paged = PagedVodScrollView(
                 controller: controller,
                 onTap: _openVod,
-                loadingPlaceholder: LoadingAnim.resolved(),
                 // TV/横屏切分类/进页焦点落首行/首卡（评估拍板，竖屏 null 不参与）
                 firstCardFocusNode:
                     isLandscapeUiForm ? _vodGridFirstNode : null,

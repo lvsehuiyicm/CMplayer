@@ -163,8 +163,8 @@ class HomeController extends PagedController<T4Vod>
       return;
     }
     if (bootHealExhausted) return;
-    // 自愈等待与后续重试期间保持加载态：首屏占位动图（home_page
-    // loadingPlaceholder）不被轮次间隙拆装重挂，动画从头播即不连贯
+    // 自愈等待与后续重试期间保持加载态：首屏骨架屏占位（home_page
+    // loadingPlaceholder）不被轮次间隙拆装重挂
     // （2026-09-29 用户实锤）。三次耗尽后 super.reload 已落 false → 空态。
     loading.value = true;
     final delay = bootHealDelay();

@@ -130,7 +130,8 @@ abstract final class SettingBoxKey {
   /// 玻璃面板不透明度基准 0.3–0.85（默认 0.6；bar/卡面/渐变 α 以它为基准）
   static const String bgGlassOpacity = 'bgGlassOpacity';
 
-  // ===== 加载动画（首页/点播占位动图，docs/ui/LOADING-ANIM-CUSTOM-DESIGN.md）=====
+  // ===== 加载动画（功能已删除，键保留：storage_pref.dart 的 accessor
+  // 保留未删，见该文件节首注释）=====
   /// off=关闭走骨架屏 / builtin=内置动图（按 loadingAnimBuiltin 选张）/
   /// custom=自定义选中项
   static const String loadingAnimMode = 'loadingAnimMode';

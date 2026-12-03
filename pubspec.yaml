@@ -2,7 +2,7 @@ name: ds_player
 description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 2.0.1+201
+version: 2.0.2+202
 
 environment:
   sdk: ">=3.13.0"
@@ -260,7 +260,7 @@ flutter:
     # assets/images/ 全量入包（2026-09-29 用户拍板，推翻 09-25「存档不入包」——
     # 源侧 assets:// 图标协议随时可引用目录内任意图）。目录声明不递归
     # （同下方 drpy3/samples 实测口径），子目录必须单独声明：
-    - path: assets/images/  # 根下全图：loading.webp=缓冲动画；default_cover.webp=音乐唱片芯；app_icon.png=profile 头像+源图标 assets:// 目标；dance_loading.webp/dance4.webp=内置加载动画（q75/q65 转自原 GIF）；hudie.gif=内置加载动画
+    - path: assets/images/  # 根下全图：loading.webp=缓冲动画；default_cover.webp=音乐唱片芯；app_icon.png=profile 头像+源图标 assets:// 目标
     - path: assets/images/fileicon/  # 文件类型图标（book/collect/doc/file/folder/image/music/pdf/video/xls/zip）
     - path: assets/images/plugin_icon/  # 服务卡「主动启动中」四点 spinner（loading.png；autoStartAll 拉起不渲染）
     - path: assets/tray/  # 桌面托盘图标（Windows Shell_NotifyIcon；16/32/48 三尺寸小 ico，desktop_tray.dart 消费）

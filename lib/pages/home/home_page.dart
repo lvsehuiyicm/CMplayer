@@ -440,7 +440,6 @@ class _HomePageState extends State<HomePage> {
       controller: controller,
       onTap: controller.openDetail,
       firstCardFocusNode: _firstCardFocus,
-      loadingPlaceholder: LoadingAnim.resolved(),
       browserMode: browser,
       browseState: _browse,
       browserOnMenu: () => showBrowseSortViewSheet(context, _browse),

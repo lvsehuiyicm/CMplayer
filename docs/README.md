@@ -171,6 +171,7 @@
 | [docs/archive/market-ui-redesign-prototype.html](archive/market-ui-redesign-prototype.html) | 市场弹层 UI 重构原型（html）（Stage 5e 删除） | 背景资料 |
 | [docs/archive/MARKET-ABI-ADAPT-DESIGN.md](archive/MARKET-ABI-ADAPT-DESIGN.md) | 市场架构（ABI）适配：abis 字段 + 宿主进程 ABI 判定（Stage 5e 删除） | 背景资料 |
 | [docs/archive/MARKET-PLATFORM-ADAPT-DESIGN.md](archive/MARKET-PLATFORM-ADAPT-DESIGN.md) | 市场多架构适配 + 仓库规范化（Stage 5e 删除） | 背景资料 |
+| [docs/archive/LOADING-ANIM-CUSTOM-DESIGN.md](archive/LOADING-ANIM-CUSTOM-DESIGN.md) | 首页/点播加载动画自定义（2026-12-03 随加载动画功能删除而退役） | 背景资料 |
 
 ### music/ · 音乐播放器及其形态演进
 
@@ -210,7 +211,6 @@
 | [docs/ui/prototype/26-cast.html](ui/prototype/26-cast.html) | 原型 26：DLNA 投屏四屏（播放器顶栏投屏入口 / 设备列表态 / 远程控制面板态 / 空态引导，日夜可切；配套 player/DLNA-CAST-DESIGN.md） | 设计稿 |
 | [docs/ui/prototype/25-source-check.html](ui/prototype/25-source-check.html) | 原型 25：批量源检测与回收站七屏（源管理入口 / 配置态 / 检测中 / 失效筛选+多选批量 / 逐源明细 / 回收站 / TV 横屏，日夜可切） | 设计稿 |
 | [docs/ui/prototype/24-custom-nav-tab.html](ui/prototype/24-custom-nav-tab.html) | 原型 24：自定义标签页七屏（外观入口 / 管理页 / 编辑弹层 / tab 生效态 / 换源过滤态 / 收藏过滤态 / 横屏 Rail） | 设计稿 |
-| [docs/ui/LOADING-ANIM-CUSTOM-DESIGN.md](ui/LOADING-ANIM-CUSTOM-DESIGN.md) | 首页/点播加载动画自定义：外观选择行 4 卡（关闭→骨架屏/内置 dance/内置 hudie/自定义多素材管理）+ LoadingAnim.resolve() 分叉点唯一化 + SAF 导入校验 | 已实施（真机验收待做；小米导入链已实锤修复 324c484） |
 | [docs/ui/FOLDER-UI-REDESIGN.md](ui/FOLDER-UI-REDESIGN.md) | 文件浏览器式源（vod_tag=folder）界面重设计：路径层/工具层/内容层三层结构 + 列表默认网格为辅 + 类型色彩系统 + TV 焦点与菜单键（行为基座 t4/FOLDER-DESIGN.md） | 已实施（用户长周期自测观察中） |
 | [docs/ui/prototype/23-folder-browser.html](ui/prototype/23-folder-browser.html) | 原型 23：文件浏览器式源自适应交互稿（日/夜 · 列表/网格 · 面包屑跳级 · 排序菜单 · TV 横屏焦点态） | 设计稿 |
 | [docs/ui/AGENT-TAB-DESIGN.md](ui/AGENT-TAB-DESIGN.md) | AI 助手底栏 Tab 化：nav.agent 插入（我的前）+ 外观底部导航开关（默认开）+ AgentPane 懒建单实例 + 路由退役 + 窄屏溢出预案 | 已实施（真机验收过） |
