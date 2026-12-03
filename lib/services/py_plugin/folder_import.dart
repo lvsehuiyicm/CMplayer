@@ -98,13 +98,15 @@ abstract final class FolderImport {
         Pref.importedSourceFolders = [...folders, folderPath];
       }
       // 同步（强制重扫，绕过 15s 去重窗口）
-      final beforeKeys = SiteController.to.sites.map((s) => s.key).toSet();
+      // 报数按注册表口径（manualSiteKeys）：视图在文件夹/接口模式下是裁剪
+      // 过的，按视图算会把已入库的源报成失败（2.1.1 实锤）。
+      final beforeKeys = SiteController.to.manualSiteKeys;
       await SiteController.to.syncPyLocalSources(force: true);
       await SiteController.to.syncQjsLocalSources();
       SmartDialog.dismiss(status: SmartStatus.loading);
       // 报数：新增 / 失败（解析失败、被丢弃）/ 已存在（同名重复源）/ 跳过
       final afterSites = SiteController.to.sites;
-      final afterKeys = afterSites.map((s) => s.key).toSet();
+      final afterKeys = SiteController.to.manualSiteKeys;
       var newPy = 0, newJs = 0, existed = 0;
       String? firstNewKey;
       final failed = <String>[];

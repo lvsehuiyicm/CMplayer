@@ -196,6 +196,11 @@ class SiteController extends GetxController {
   int folderSiteCount(String folder) =>
       _manualSites.values.where((s) => siteInFolder(s, folder)).length;
 
+  /// 手动/本地源注册表 key 快照（与选中项无关、永远完整；文件夹导入报数用——
+  /// 视图 [sites] 在文件夹/接口模式下是裁剪过的，按视图报数会把已入库的源
+  /// 算成失败，见 folder_import.dart）。
+  Set<String> get manualSiteKeys => _manualSites.keys.toSet();
+
   /// 源级启用/禁用（SOURCE-CHECK-DESIGN §3.2，D7）：独立键集存 site box，
   /// **不进 T4Site**——接口源被 refreshProfile 整体覆盖、合成视图
   /// _rebuildSites 重建频繁，字段化必丢；键集按 key 存天然跨刷新稳定。
@@ -651,7 +656,15 @@ class SiteController extends GetxController {
   /// 手动刷新/导入/外部文件变化后必须传 force=true。
   Future<void> syncPyLocalSources({bool force = false, bool? storageGranted}) {
     final existing = _pySyncInflight;
-    if (existing != null) return existing;
+    if (existing != null) {
+      if (!force) return existing;
+      // force：等在途同步跑完再重扫——在途同步的扫描列表在它开始时读取，
+      // 不含刚持久化的新文件夹；直接复用它会让新导的源进不了注册表
+      //（2.1.1 导入 130 个报失败实锤）。非 force 仍复用在途结果。
+      return existing.then(
+        (_) => syncPyLocalSources(force: true, storageGranted: storageGranted),
+      );
+    }
     final last = _pyLastSyncAt;
     if (!force &&
         last != null &&
@@ -1712,6 +1725,17 @@ class SiteController extends GetxController {
     }
     sites.removeWhere((s) => s.key == site.key);
     sites.add(site);
+    // 冷启动自愈（2.1.1）：视图经本地同步入库填满、current 仍为空时补建
+    //（启动快照为空 + 同步后补是典型路径；_rebuildSites 只在启动与切换时跑，
+    // 同步的 addSite 不设 current，首页 precheck 会一直卡在「请先配置接口」）。
+    // 只在无启用 profile 时补（接口模式下 current 归 profile 刷新管），
+    // 选法与 _rebuildSites 同口径（首个未禁用源，退回首个源）。
+    if (current.value == null && activeProfile == null) {
+      setCurrent(
+        sites.firstWhereOrNull((s) => !isSiteDisabled(s.key)) ??
+            sites.firstOrNull,
+      );
+    }
     _persistSites();
   }
 

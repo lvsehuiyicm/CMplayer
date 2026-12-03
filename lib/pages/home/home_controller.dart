@@ -55,10 +55,13 @@ class HomeController extends PagedController<T4Vod>
   /// 污染新语境 → chips 错位/列表空白）
   int _homeSeq = 0;
 
+  /// 无首页源时的空态文案（precheck 与冷启动自愈共用同一份，避免两处 literal 漂移）
+  static const _noSourceHint = '请先在「我的 → 源管理」配置接口';
+
   @override
   String? precheck() {
     return SiteController.to.homeSite == null
-        ? '请先在「我的 → 源管理」配置接口'
+        ? _noSourceHint
         : null;
   }
 
@@ -69,6 +72,23 @@ class HomeController extends PagedController<T4Vod>
     // 换源 = 新语境：旧源分类/筛选无意义，清列表出骨架防「新源名+旧源卡片」
     // （ever 监听统一走 HomeSiteFeed，AUDIT §N2）
     HomeSiteFeed.instance.listen(_onHomeSiteChanged);
+    // 冷启动自愈（2.1.1）：首屏 precheck 失败后空态挂起——视图经本地同步
+    // 入库填满、homeSiteKey 指向的源进视图（byKey 按视图查）时才就绪，
+    // current/homeSiteKey 的 ever 听不到这种变化；视图变化时若正停在
+    // precheck 空态且 homeSite 已就绪，自动重拉。只在 precheck 空态触发，
+    // 加载失败态不动，不会循环。
+    ever<List<T4Site>>(
+      SiteController.to.sites,
+      (_) => _maybeHealPrecheckEmpty(),
+    );
+  }
+
+  /// precheck 空态自愈（2.1.1）：仅当界面正停在 precheck 空态文案且现在
+  /// precheck 已通过（homeSite 就绪）时重拉。
+  void _maybeHealPrecheckEmpty() {
+    if (error.value != _noSourceHint) return;
+    if (precheck() != null) return;
+    reload();
   }
 
   Future<void> _onHomeSiteChanged() async {

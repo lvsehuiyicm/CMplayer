@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
@@ -183,11 +184,31 @@ public class JarLoader extends SpiderLoader {
     // 本地 jar 路径确定性剥离 file:// scheme。不要用 Path.local()：
     // 它 replace("file:/","") 后先拼 new File(root(), path) 再回退，
     // file:/ 单斜杠与 file:// 三斜杠走不同分支，容易在共享存储路径上悄悄算错。
+    // file:// URL 的路径段是百分号编码的（中文文件夹名常见，如
+    // file:///.../%E6%9C%AC%E5%9C%B0%E5%8C%85/new.jar）：不解码就拿编码串
+    // 当文件名，文件永远找不到（2.1.1 实锤）。只解码带 scheme 的输入；
+    // 裸路径原样返回，文件名里的真 % 不受影响。
     private static File localJarFile(String jar) {
         String path = jar;
-        if (path.startsWith("file://")) path = path.substring("file://".length());
-        else if (path.startsWith("file:")) path = path.substring("file:".length());
-        return new File(path);
+        boolean hadScheme = false;
+        if (path.startsWith("file://")) {
+            path = path.substring("file://".length());
+            hadScheme = true;
+        } else if (path.startsWith("file:")) {
+            path = path.substring("file:".length());
+            hadScheme = true;
+        }
+        return new File(hadScheme ? decodeUrlPath(path) : path);
+    }
+
+    // URL 路径段 UTF-8 解码。URLDecoder 会把 + 解成空格，文件路径里的 +
+    // 是合法字符，先护住；解码失败回落原串（不比原来更差）。
+    private static String decodeUrlPath(String path) {
+        try {
+            return URLDecoder.decode(path.replace("+", "%2B"), "UTF-8");
+        } catch (Exception ignored) {
+            return path;
+        }
     }
 
     private static synchronized File copyLocalJar(String jar) {
