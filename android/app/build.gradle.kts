@@ -80,10 +80,12 @@ android {
     }
 
     defaultConfig {
-        // 身份 = 1.0.0 后继版（open）：包名与已发布的 1.0.0 一致，配合
-        // v1.0.0 同款 debug keystore 签名 ⇒ 老用户可直接覆盖安装升级、数据保留。
+        // 身份 = 2.0.0 CMplayer 全新应用：包名 com.cmplayer.tv，与旧版
+        // com.zhulong.tv 不同 ⇒ 老用户须卸载旧版重装，应用内数据不保留
+        // （/sdcard/cmplayer 下的源文件还在，重导即可）；签名仍用同一把
+        // debug keystore（指纹不变）。
         // namespace 保持 com.dsplayer.ds_player 不动（Kotlin 目录/插件桥同包名）。
-        applicationId = "com.zhulong.tv"
+        applicationId = "com.cmplayer.tv"
         // minSdk/targetSdk 显式钉死，不随 Flutter SDK 漂移（flutter.minSdkVersion=24）
         minSdk = 24
         // targetSdk 28：为「端内执行插件」（app 数据目录 dlopen/exec 下载的二进制/脚本引擎）

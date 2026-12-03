@@ -357,7 +357,7 @@ class _ShellPageState extends State<ShellPage> {
     if (!mounted) return;
     final ok = await confirmAction(
       context,
-      content: '烛龙的源文件（py/js）都存在手机存储里，要先打开「所有文件访问」权限才能读到。没开的话，导入文件夹会一个源都读不出来。\n\n这次先不开也行，下次打开还会再提醒。',
+      content: 'CMplayer 的源文件（py/js）都存在手机存储里，要先打开「所有文件访问」权限才能读到。没开的话，导入文件夹会一个源都读不出来。\n\n这次先不开也行，下次打开还会再提醒。',
       confirmText: '去开启',
     );
     if (!ok || !mounted) return;

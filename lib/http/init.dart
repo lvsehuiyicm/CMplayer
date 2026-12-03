@@ -52,7 +52,7 @@ abstract final class T4Request {
         connectTimeout: Duration(seconds: Pref.requestTimeout),
         receiveTimeout: Duration(seconds: Pref.requestTimeout),
         headers: const {
-          'user-agent': 'Zhulong/1.0',
+          'user-agent': 'CMplayer/2.0',
           'connection': 'keep-alive',
           'accept-encoding': 'br,gzip',
           'accept': 'application/json',

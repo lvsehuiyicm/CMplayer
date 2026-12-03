@@ -711,7 +711,7 @@ class Spider:
     final client = AppHttpClient.create();
     try {
       final req = await client.getUrl(Uri.parse(fetchUrl));
-      req.headers.set(HttpHeaders.userAgentHeader, 'Zhulong/1.0');
+      req.headers.set(HttpHeaders.userAgentHeader, 'CMplayer/2.0');
       final res = await req.close();
       if (res.statusCode != HttpStatus.ok) {
         throw PyPluginException('下载源脚本失败：HTTP ${res.statusCode}');

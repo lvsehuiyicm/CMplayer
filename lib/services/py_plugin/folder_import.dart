@@ -63,7 +63,7 @@ abstract final class FolderImport {
         if (!context.mounted) return false;
         final ok = await confirmAction(
           context,
-          content: '文件夹无法读取：请先在系统设置里给烛龙开「所有文件访问」权限，否则导入的源读不出来。',
+          content: '文件夹无法读取：请先在系统设置里给 CMplayer 开「所有文件访问」权限，否则导入的源读不出来。',
           confirmText: '去开启',
         );
         if (!context.mounted) return false;

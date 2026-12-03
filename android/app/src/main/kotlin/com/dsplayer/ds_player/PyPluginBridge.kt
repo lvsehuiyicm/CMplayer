@@ -20,7 +20,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.dsplayer.plugin.python.PySpiderService
-import com.zhulong.plugin.python.IPySpiderService
+import com.cmplayer.plugin.python.IPySpiderService
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors

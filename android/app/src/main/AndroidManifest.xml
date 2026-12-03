@@ -18,7 +18,7 @@
          已知代价：**release 包的 adb 自动化不再可用**（安全优先；debug 包
          用明文注册，开发/验收流程不受影响）。MCP 控制面不受影响（走进程内
          通道，不经广播）。-->
-    <!-- 权限名按 applicationId 派生：release = com.zhulong.tv
+    <!-- 权限名按 applicationId 派生：release = com.cmplayer.tv
          .permission.DEBUG_BUS；debug 用明文注册不声明本权限。
          **勿改成固定字面量**——debug/release 同签名不同包名，声明同名
          signature 权限会让第二个包 INSTALL_FAILED_DUPLICATE_PERMISSION
@@ -81,7 +81,7 @@
         android:name="android.hardware.touchscreen"
         android:required="false"/>
     <application
-        android:label="烛龙"
+        android:label="CMplayer"
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
@@ -196,15 +196,15 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
-            <!-- zhulong://sub?lang=xx&name=xx&url=xx 订阅导入深链：
+            <!-- cmplayer://sub?lang=xx&name=xx&url=xx 订阅导入深链：
                  校验 → 确认 → 下载 → 落盘 sdcard/cmplayer 对应 lang 目录
                  （json/jx 专属，其余 spider/<lang>）；完成即终结回来源。
-                 烛龙版用 zhulong://sub（原 dsplayer://sub 已改名）。 -->
+                 CMplayer 版用 cmplayer://sub（原 zhulong://sub 已改名）。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="zhulong" android:host="sub"/>
+                <data android:scheme="cmplayer" android:host="sub"/>
             </intent-filter>
         </activity>
         <!-- Web 源多开挂机窗口（docs/web/WEB-WINDOW-DESIGN.md）：独立
@@ -278,7 +278,7 @@
             android:process=":py"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.zhulong.plugin.python.BIND_PY_SPIDER" />
+                <action android:name="com.cmplayer.plugin.python.BIND_PY_SPIDER" />
             </intent-filter>
         </service>
     </application>

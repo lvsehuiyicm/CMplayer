@@ -12,7 +12,7 @@ import java.security.MessageDigest
  * ## 为什么必须有
  * 插件 so 由 `System.load` / `PathClassLoader` 加载进**主进程**，与本体同 uid、
  * 同 SELinux 域。此前的判定条件只有 `getPackageInfo(pkg, 0)`——包存在即可信。
- * 也就是说：任何人装一个包名为 `com.zhulong.plugin.ffmpeg` 的 APK（任意签名），
+ * 也就是说：任何人装一个包名为 `com.cmplayer.plugin.ffmpeg` 的 APK（任意签名），
  * 他的 so 就会被链进本项目进程，在 `JNI_OnLoad` 里继承本体的全部权限
  * （网络 / 全部文件 / 悬浮窗 / 安装包），直接读私有目录里的授权码原文。
  *
@@ -43,11 +43,11 @@ object PluginTrust {
     /**
      * 允许加载的插件签名证书 SHA-256（小写 hex，无冒号）。
      *
-     * 该值不是秘密：就是本 APK 自己的证书（xu 的 keystore，CN=烛龙）。
+     * 该值不是秘密：就是本 APK 自己的证书（xu 的 keystore）。
      * 放在 dex 里不带出新的可攻击面。
      */
     private val PINNED = setOf(
-        // 烛龙签名（xu 的 keystore，CN=烛龙；主程序与插件同签）
+        // CMplayer 签名（xu 的 keystore；主程序与插件同签）
         "b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d",
     )
 

@@ -8,7 +8,7 @@ import android.os.Process
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
-import com.zhulong.plugin.python.IPySpiderService
+import com.cmplayer.plugin.python.IPySpiderService
 import java.io.File
 import java.security.MessageDigest
 

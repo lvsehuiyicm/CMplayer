@@ -689,7 +689,7 @@ abstract final class Pref {
 
   /// 弹幕接口 base（dandanplay v2 协议兼容）。
   ///
-  /// 默认指向**网上的 danmu_api**（Netlify 部署，上个烛龙 0.1.130 同款，
+  /// 默认指向**网上的 danmu_api**（Netlify 部署，旧壳 0.1.130 同款，
   /// 2026-12-03 run18）：打开视频自动出弹幕，不用装任何东西。官方
   /// `api.dandanplay.net` 的 v2 端点需客户端签名，裸调不可达（等于没配）。
   /// 用户仍可在设置里改回官方或自建。

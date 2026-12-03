@@ -153,7 +153,7 @@ abstract final class SubLinkImport {
     final client = AppHttpClient.create();
     try {
       final req = await client.getUrl(Uri.parse(url));
-      req.headers.set(HttpHeaders.userAgentHeader, 'Zhulong/1.0');
+      req.headers.set(HttpHeaders.userAgentHeader, 'CMplayer/2.0');
       final res = await req.close().timeout(const Duration(seconds: 30));
       if (res.statusCode != HttpStatus.ok) {
         throw Exception('HTTP ${res.statusCode}');

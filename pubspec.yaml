@@ -1,8 +1,8 @@
 name: ds_player
-description: "烛龙 - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
+description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 1.1.4+114
+version: 2.0.0+200
 
 environment:
   sdk: ">=3.13.0"

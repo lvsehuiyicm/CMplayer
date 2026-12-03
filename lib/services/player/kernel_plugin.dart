@@ -49,7 +49,7 @@ abstract final class KernelPluginManager {
     'com.dsplayer/kernel_plugin',
   );
 
-  /// 主程序自己的包名（release com.zhulong.tv；debug 带 .debug 后缀）——
+  /// 主程序自己的包名（release com.cmplayer.tv；debug 带 .debug 后缀）——
   /// 内置形态下 so 探测改查本包（PackageInfo 读实际包名，debug 亦可用）；
   /// 本包证书即 PINNED 证书，queryNativeLibDir 的信任校验直接通过。
   static String? _hostPackage;

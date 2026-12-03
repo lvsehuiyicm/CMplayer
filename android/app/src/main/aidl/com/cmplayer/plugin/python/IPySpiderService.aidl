@@ -1,6 +1,6 @@
 // AIDL 契约（docs/plugin/PY-PLUGIN-DESIGN.md §五）：与 plugin_python 工程同名同包，
 // 两端各持一份（仅 String/ParcelFileDescriptor 基础类型，无自定义 parcelable）。
-package com.zhulong.plugin.python;
+package com.cmplayer.plugin.python;
 
 interface IPySpiderService {
     String ping();
