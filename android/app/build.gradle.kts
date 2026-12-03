@@ -1,3 +1,8 @@
+// AGP 9 新 DSL：android { } 旧扩展入口（BaseAppModuleExtension）已弃用且为 error 级，
+// 改用 configure<ApplicationExtension>（AGP 9.0 release notes「The `android` DSL
+// classes now only implement the new public interfaces」）。
+import com.android.build.api.dsl.ApplicationExtension
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -42,7 +47,7 @@ dependencies {
 // 不引入独立 release keystore——open 版无授权校验，签名无安全意义，维护
 // 可覆盖升级优先。这样任何构建环境（有没有 key.properties）签名都一致。
 
-android {
+configure<ApplicationExtension> {
     namespace = "com.dsplayer.ds_player"
     compileSdk = 36
 
@@ -84,7 +89,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
         //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
-        coreLibraryDesugaringEnabled = true
+        // AGP 9 新 DSL：旧属性名（不带 is 前缀）已无法解析，
+        // 新 DSL 的 CompileOptions 属性是 isCoreLibraryDesugaringEnabled。
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    // 资源语言限定（docs/infra/APK-SIZE-20MB.md §4.3 微优化）
+    // AGP 9 新 DSL：defaultConfig 里的旧语言限定写法已弃用，改用
+    // androidResources.localeFilters（行为不变：只留 zh/en）。
+    androidResources {
+        localeFilters += setOf("zh", "en")
     }
 
     defaultConfig {
@@ -108,8 +122,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // 资源语言限定（docs/infra/APK-SIZE-20MB.md §4.3 微优化）
-        resourceConfigurations += setOf("zh", "en")
         // 只留 arm64-v8a：Flutter 引擎、MPV、QJS、host jniLibs 全是 arm64；
         // IJK 的 ex_so AAR 自带 5 个 ABI，不加这行会把 armeabi-v7a/x86_64
         // 的 IJK/FFmpeg so 也打进包（白白变大，armeabi-v7a 的 FFmpeg

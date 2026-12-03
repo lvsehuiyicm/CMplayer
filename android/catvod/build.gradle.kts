@@ -5,11 +5,15 @@
 // 依赖版本与 fork 的 gradle/libs.versions.toml 一致；其中 brotli /
 // sardine / smbj / zxing / startup / juniversalchardet 在 fork 里声明了
 // 但没有任何源码 import，本模块不声明。
+// AGP 9 新 DSL：android { } 旧扩展入口已弃用且为 error 级，改用
+// configure<LibraryExtension>（与 app 模块同款修法）。
+import com.android.build.api.dsl.LibraryExtension
+
 plugins {
     id("com.android.library")
 }
 
-android {
+configure<LibraryExtension> {
     namespace = "com.github.catvod.crawler"
     compileSdk = 36
 
@@ -26,7 +30,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         // Download.java 用了 java.time / java.nio.file（API 26+），minSdk 24
         // 必须脱糖；与 app 模块同开（fork 的 catvod 模块也开着）。
-        coreLibraryDesugaringEnabled = true
+        // AGP 9 新 DSL：旧属性名（不带 is 前缀）已无法解析，
+        // 新 DSL 的 CompileOptions 属性是 isCoreLibraryDesugaringEnabled。
+        isCoreLibraryDesugaringEnabled = true
     }
 }
 
