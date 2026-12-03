@@ -34,9 +34,18 @@ subprojects {
                 androidExtension.namespace = project.group.toString()
             }
 
+            // :catvod 自带 Java 21 语法（Prefers.java:77 的 switch 模式匹配），
+            // 本模块自己定的是 21；根文件 afterEvaluate 跑在模块脚本之后，
+            // 在此统一盖 17 会把 :catvod 的 21 盖掉，javac 仍拿 -source 17
+            // （构建 #66 复现）。只对 :catvod 分流到 21，其余子工程保持 17；
+            // 命名空间兜底、Kotlin jvmTarget、compileSdk 提升三项对 :catvod
+            // 不变（它 compileSdk 已是 36、无 Kotlin 源码，均为空操作）。
+            val javaVersion =
+                if (project.name == "catvod") JavaVersion.VERSION_21
+                else JavaVersion.VERSION_17
             androidExtension.compileOptions {
-                sourceCompatibility = JavaVersion.VERSION_17
-                targetCompatibility = JavaVersion.VERSION_17
+                sourceCompatibility = javaVersion
+                targetCompatibility = javaVersion
             }
 
             project.tasks.withType<KotlinCompile>().configureEach {
