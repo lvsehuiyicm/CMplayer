@@ -4,7 +4,7 @@ import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/services/media/net_speed.dart';
 import 'package:ds_player/utils/duration_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
-import 'package:get/get.dart' show Obx, RxBool;
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 播放器屏显 OSD 开关状态（2.1.6）：总开关 + 五个分项，全部默认开。
