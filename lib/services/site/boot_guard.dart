@@ -88,7 +88,7 @@ abstract final class BootGuard {
       // services 不能 import，此处按名删；改名需同步）。
       final tmp = await getTemporaryDirectory();
       final dir = Directory('${tmp.path}/home_snap_v1');
-      if (await dir.exists()) await dir.delete(recursive: true);
+      if (dir.existsSync()) await dir.delete(recursive: true);
     } catch (_) {
       // 静默：同上。
     }
