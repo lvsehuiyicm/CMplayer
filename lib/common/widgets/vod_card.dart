@@ -70,6 +70,7 @@ class VodCard extends StatelessWidget {
     this.subtitle,
     this.focusNode,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -78,6 +79,9 @@ class VodCard extends StatelessWidget {
 
   /// 外部焦点节点（网格首卡抢焦用，TV/横屏进分类后落首卡）
   final FocusNode? focusNode;
+
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
 
   /// 副标题（11px 三级灰字），空则不显示
   final String? subtitle;
@@ -106,6 +110,7 @@ class VodCard extends StatelessWidget {
       onTap: () => _open(context),
       onLongPress: onLongPress,
       focusNode: focusNode,
+      onFocusChange: onFocusChange,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -195,6 +200,7 @@ class _PressableCard extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.focusNode,
+    this.onFocusChange,
   });
 
   final Widget child;
@@ -203,6 +209,9 @@ class _PressableCard extends StatefulWidget {
 
   /// 外部焦点节点（网格首卡抢焦用），透传 DsFocusable
   final FocusNode? focusNode;
+
+  /// 焦点进出回调（详情预取：首页焦点海报停留即预取详情），透传 DsFocusable
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   State<_PressableCard> createState() => _PressableCardState();
@@ -224,6 +233,7 @@ class _PressableCardState extends State<_PressableCard> {
     return DsFocusable(
       onActivate: widget.onTap,
       onLongPressActivate: widget.onLongPress,
+      onFocusChange: widget.onFocusChange,
       borderRadius: Ds.r3,
       focusNode: widget.focusNode,
       child: Listener(
@@ -266,6 +276,7 @@ class VodCardCompactItem extends StatelessWidget {
     this.onLongPress,
     this.subtitle,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -278,6 +289,9 @@ class VodCardCompactItem extends StatelessWidget {
   /// 标题跑马灯开关（false = 静态截断；搜索结果卡片关闭）
   final bool marquee;
 
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -287,6 +301,7 @@ class VodCardCompactItem extends StatelessWidget {
     return _PressableCard(
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocusChange: onFocusChange,
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: Row(
@@ -356,6 +371,7 @@ class VodCardStillItem extends StatelessWidget {
     this.onLongPress,
     this.subtitle,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -368,11 +384,15 @@ class VodCardStillItem extends StatelessWidget {
   /// 标题跑马灯开关（false = 静态截断；搜索结果卡片关闭）
   final bool marquee;
 
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
     return _PressableCard(
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocusChange: onFocusChange,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -444,6 +464,7 @@ class VodCardWideItem extends StatelessWidget {
     this.onLongPress,
     this.subtitle,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -456,6 +477,9 @@ class VodCardWideItem extends StatelessWidget {
   /// 标题跑马灯开关（false = 静态截断；搜索结果卡片关闭）
   final bool marquee;
 
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
     final sub = (subtitle != null && subtitle!.isNotEmpty)
@@ -464,6 +488,7 @@ class VodCardWideItem extends StatelessWidget {
     return _PressableCard(
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocusChange: onFocusChange,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -539,6 +564,7 @@ class VodCardListItem extends StatelessWidget {
     this.subtitle,
     this.titleSpans,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -554,6 +580,9 @@ class VodCardListItem extends StatelessWidget {
   /// 标题富文本片段（搜索结果的关键词高亮用）；null = 纯文本标题
   final List<InlineSpan>? titleSpans;
 
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -563,6 +592,7 @@ class VodCardListItem extends StatelessWidget {
     return _PressableCard(
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocusChange: onFocusChange,
       child: SizedBox(
         height: 108,
         child: Row(
@@ -658,6 +688,7 @@ class VodCardTextItem extends StatelessWidget {
     this.onLongPress,
     this.subtitle,
     this.marquee = true,
+    this.onFocusChange,
   });
 
   final T4Vod vod;
@@ -670,6 +701,9 @@ class VodCardTextItem extends StatelessWidget {
   /// 标题跑马灯开关（false = 静态截断；搜索结果卡片关闭）
   final bool marquee;
 
+  /// 焦点进出回调（详情预取用），透传 _PressableCard
+  final ValueChanged<bool>? onFocusChange;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -679,6 +713,7 @@ class VodCardTextItem extends StatelessWidget {
     return _PressableCard(
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocusChange: onFocusChange,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: Ds.sp5,

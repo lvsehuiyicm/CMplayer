@@ -25,6 +25,7 @@ import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_view.dart';
 import 'package:ds_player/services/player/background_play.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
+import 'package:ds_player/services/site/detail_cache.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart'
     show clearDrpy3SegCache;
@@ -470,11 +471,17 @@ class DetailController extends GetxController {
       // 串行会先渲染单集再被合并线路覆盖（UI 跳变，真机验收实锤）
       final mergeLine =
           merging ? _loadMergedLine() : Future<T4PlayLine?>.value();
-      final detail = await client.detail(vod.vodId);
+      // 详情缓存（2.1.4）：首页焦点预取 / 上次打开已缓存 → 零引擎调用；
+      // 未命中再调引擎，新拉到的详情顺手进缓存（供下次点开/预取命中）。
+      final cached = await DetailCache.get(site.key, vod.vodId);
+      final detail = cached ?? await client.detail(vod.vodId);
       if (detail == null) {
         loading.value = false;
         error.value = '获取详情失败';
         return;
+      }
+      if (cached == null) {
+        unawaited(DetailCache.put(site.key, vod.vodId, detail));
       }
       // 入口名兜底：push_agent 等源 detail 不回 vod_name，覆盖前保存
       // （推送内容实锤：不兜底则详情标题/历史记录片名空白）

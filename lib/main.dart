@@ -25,6 +25,7 @@ import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/log/log_overlay_host.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
+import 'package:ds_player/services/site/boot_guard.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/web/web_window_bridge.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
@@ -349,6 +350,10 @@ Future<void> _bootstrap() async {
 
   T4Request.init();
 
+  // 启动崩溃守卫（2.1.4）：上次启动死在首页源加载中时，摘掉该源再进首页；
+  // 连续两次则清临时缓存。必须在 SiteController 注册后、首页拉取前跑。
+  await BootGuard.checkStartup();
+
   // Web 多开窗口桥（docs/web/WEB-WINDOW-DESIGN.md v2）：原生 WebWindowActivity
   // 的 ds 桥信封转发到本引擎处理（req/store/openVod/播放全能力保留）
   WebWindowBridge.init();
@@ -446,6 +451,14 @@ Future<void> _bootstrap() async {
   }
 
   runApp(const MyApp());
+
+  // 崩溃守卫处理过残留标记（连续两次）时，第一帧后弹一句短提示。
+  final bootNotice = BootGuard.startupNotice;
+  if (bootNotice != null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SmartDialog.showToast(bootNotice);
+    });
+  }
 
   // 自测钩子：DS_SELFTEST=detail 启动后自动进「首个分类 → 首个影片 → 播放」，
   // 用于发布前端到端验证（正常使用不受影响）。

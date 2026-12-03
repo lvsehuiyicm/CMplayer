@@ -108,6 +108,40 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             });
   }
 
+  // ---- 缓冲档位（2.1.4，MarcoMovie 播放缓冲调优；fork 专属）----
+
+  private static final String LOAD_CONTROL_CHANNEL_NAME =
+      "io.flutter.plugins.videoplayer/load_control";
+
+  /**
+   * 起播/重缓冲档位：1=fast（WiFi/有线：起播 500ms、重缓冲 1400ms），
+   * 0=standard（蜂窝/未知：Media3 默认 2500/5000ms）。进程级，Dart 侧每次
+   * setDataSource 前按当前联网类型下发；未下发时默认 fast（新默认）。
+   * Texture/PlatformView 两路工厂建 player 时读取。
+   */
+  public static volatile int loadControlProfile = 1;
+
+  /** Dart→native：下发缓冲档位（0=standard，1=fast；其它值按 fast 计）。 */
+  static void setLoadControlProfile(int profile) {
+    loadControlProfile = profile == 0 ? 0 : 1;
+  }
+
+  private static void setupLoadControlChannel(BinaryMessenger messenger) {
+    new MethodChannel(messenger, LOAD_CONTROL_CHANNEL_NAME)
+        .setMethodCallHandler(
+            (call, result) -> {
+              if (call.method.equals("setLoadControlProfile")) {
+                setLoadControlProfile(
+                    call.arguments instanceof Integer
+                        ? (Integer) call.arguments
+                        : 1);
+                result.success(null);
+              } else {
+                result.notImplemented();
+              }
+            });
+  }
+
   // ---- D5 内嵌字幕轨通道（docs/player/EXO-EMBEDDED-SUBTITLE-DESIGN.md §三，
   // fork 专属；旁路官方 video_player Dart 层，壳内 Dart 直连 setMethodCallHandler）----
 
@@ -203,6 +237,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             binding.getTextureRegistry());
     flutterState.startListening(this, binding.getBinaryMessenger());
     setupDecoderChannel(binding.getBinaryMessenger());
+    setupLoadControlChannel(binding.getBinaryMessenger());
     setupSubsChannel(binding.getBinaryMessenger());
 
     binding

@@ -101,7 +101,11 @@ Widget vodGridCardOf(
   FocusNode? focusNode,
   bool marquee = true,
   VoidCallback? onLongPress,
+  // 焦点海报回调（详情预取：焦点落到卡片上时触发；null = 不预取）
+  ValueChanged<T4Vod>? onFocusCard,
 }) {
+  // 局部定格后闭包内可提升（直接捕获可空参数调 onFocusCard 会报空安全）
+  final focusCard = onFocusCard;
   return switch (layout) {
     VodCardLayout.still => VodCardStillItem(
       vod: vod,
@@ -109,6 +113,11 @@ Widget vodGridCardOf(
       onTap: () => onTap(vod),
       onLongPress: onLongPress,
       marquee: marquee,
+      onFocusChange: focusCard == null
+          ? null
+          : (focused) {
+              if (focused) focusCard(vod);
+            },
     ),
     _ => VodCard(
       vod: vod,
@@ -117,6 +126,11 @@ Widget vodGridCardOf(
       onLongPress: onLongPress,
       focusNode: focusNode,
       marquee: marquee,
+      onFocusChange: focusCard == null
+          ? null
+          : (focused) {
+              if (focused) focusCard(vod);
+            },
     ),
   };
 }
@@ -129,7 +143,16 @@ Widget vodListCardOf(
   String? subtitle,
   bool marquee = true,
   VoidCallback? onLongPress,
+  // 焦点海报回调（详情预取：焦点落到卡片上时触发；null = 不预取）
+  ValueChanged<T4Vod>? onFocusCard,
 }) {
+  // 局部定格后闭包内可提升（直接捕获可空参数调 onFocusCard 会报空安全）
+  final focusCard = onFocusCard;
+  final ValueChanged<bool>? focusChange = focusCard == null
+      ? null
+      : (focused) {
+          if (focused) focusCard(vod);
+        };
   return switch (layout) {
     VodCardLayout.compact => VodCardCompactItem(
       vod: vod,
@@ -137,6 +160,7 @@ Widget vodListCardOf(
       onTap: () => onTap(vod),
       onLongPress: onLongPress,
       marquee: marquee,
+      onFocusChange: focusChange,
     ),
     VodCardLayout.wide => VodCardWideItem(
       vod: vod,
@@ -144,6 +168,7 @@ Widget vodListCardOf(
       onTap: () => onTap(vod),
       onLongPress: onLongPress,
       marquee: marquee,
+      onFocusChange: focusChange,
     ),
     VodCardLayout.text => VodCardTextItem(
       vod: vod,
@@ -151,6 +176,7 @@ Widget vodListCardOf(
       onTap: () => onTap(vod),
       onLongPress: onLongPress,
       marquee: marquee,
+      onFocusChange: focusChange,
     ),
     _ => VodCardListItem(
       vod: vod,
@@ -158,6 +184,7 @@ Widget vodListCardOf(
       onTap: () => onTap(vod),
       onLongPress: onLongPress,
       marquee: marquee,
+      onFocusChange: focusChange,
     ),
   };
 }
@@ -189,6 +216,7 @@ class VodGridSliver extends StatelessWidget {
     this.subtitleOf,
     this.padding = const EdgeInsets.all(8),
     this.firstCardFocusNode,
+    this.onFocusCard,
   });
 
   final List<T4Vod> items;
@@ -201,6 +229,9 @@ class VodGridSliver extends StatelessWidget {
   /// 首卡外部焦点节点（TV/横屏进分类后焦点落首卡而非筛选左栏，2026-09-25
   /// 评估拍板）；null 不透传。仅 VodCard 主分支消费（列表流/Still 忽略）
   final FocusNode? firstCardFocusNode;
+
+  /// 焦点海报回调（详情预取：焦点落到卡片上时触发；null = 不预取）
+  final ValueChanged<T4Vod>? onFocusCard;
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +262,7 @@ class VodGridSliver extends StatelessWidget {
                 },
                 subtitle: subtitleOf?.call(vod),
                 focusNode: i == 0 ? firstCardFocusNode : null,
+                onFocusCard: onFocusCard,
               );
             },
           ),
@@ -253,6 +285,7 @@ class VodGridSliver extends StatelessWidget {
                     onTap(v);
                   },
                   subtitle: subtitleOf?.call(vod),
+                  onFocusCard: onFocusCard,
                 ),
               );
             },

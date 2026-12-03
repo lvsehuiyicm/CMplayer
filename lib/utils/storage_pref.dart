@@ -601,12 +601,20 @@ abstract final class Pref {
   static double get bufferSize =>
       _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
 
-  static Map<String, String> initBuffer([double playbackSpeed = 1.0]) {
-    final bufSec = Pref.bufferSec * playbackSpeed;
+  static Map<String, String> initBuffer([
+    double playbackSpeed = 1.0,
+    {bool fastStart = false},
+  ]) {
+    // 快起步档（2.1.4，WiFi/有线）：首播缓存 4s、预读 0.5s——demuxer 初始
+    // 预取目标从 16s 降到 4s（cache-secs 覆盖 readahead 取大者），首帧更快；
+    // 保守档（蜂窝/未知，默认）：沿用 bufferSec/bufferSize 旧值（16s/4MB）
+    // 与 mpv 默认预读 1s，弱网不降质。
+    final bufSec = (fastStart ? 4.0 : Pref.bufferSec) * playbackSpeed;
     final bufSiz = (Pref.bufferSize * 0x100000).toStringAsFixed(0);
     return {
       'cache': 'yes',
       'cache-secs': bufSec.toStringAsFixed(3),
+      'demuxer-readahead-secs': (fastStart ? 0.5 : 1.0).toStringAsFixed(3),
       'demuxer-hysteresis-secs': (bufSec / 1.5).toStringAsFixed(3),
       'demuxer-max-bytes': bufSiz,
       'demuxer-max-back-bytes': bufSiz,
@@ -811,6 +819,26 @@ abstract final class Pref {
 
   static set showSearchTab(bool v) =>
       _setting.put(SettingBoxKey.showSearchTab, v);
+
+  /// 启动崩溃守卫：上次启动正在加载的首页源 key（2.1.4，MarcoMovie 机制 5）；
+  /// null = 上次启动没有未完成的首页加载。
+  static String? get bootGuardSiteKey =>
+      _setting.get(SettingBoxKey.bootGuardSiteKey)?.toString();
+
+  static set bootGuardSiteKey(String? v) {
+    if (v == null || v.isEmpty) {
+      _setting.delete(SettingBoxKey.bootGuardSiteKey);
+    } else {
+      _setting.put(SettingBoxKey.bootGuardSiteKey, v);
+    }
+  }
+
+  /// 启动崩溃守卫：连续崩溃次数（2.1.4）；干净启动后清零。
+  static int get bootGuardCrashes =>
+      _setting.get(SettingBoxKey.bootGuardCrashes, defaultValue: 0);
+
+  static set bootGuardCrashes(int v) =>
+      _setting.put(SettingBoxKey.bootGuardCrashes, v);
 
   /// 底部导航常驻首页 tab（默认开）
   static bool get showHomeTab =>

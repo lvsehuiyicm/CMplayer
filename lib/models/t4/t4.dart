@@ -343,6 +343,26 @@ class T4Vod {
     );
   }
 
+  /// 序列化（与 fromJson 同键，供 DetailCache 磁盘快照；与
+  /// HomeSiteFeed._vodToMap 同形——改字段时两处同改）。
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'vod_id': vodId,
+        'vod_name': vodName,
+        'vod_pic': vodPic,
+        'vod_remarks': vodRemarks,
+        'vod_content': content,
+        'vod_year': year,
+        'vod_area': area,
+        'vod_lang': lang,
+        'vod_actor': actor,
+        'vod_director': director,
+        'vod_class': vodClass,
+        'vod_score': score,
+        'vod_play_from': playFrom,
+        'vod_play_url': playUrl,
+        'vod_tag': vodTag,
+      };
+
   /// no_data 哨兵条目过滤（协议通用约定）。
   /// 注意：部分源 detail 时不回传 vod_id，不能因 id 为空误杀条目。
   bool get isValid => (vodId.isNotEmpty || vodName.isNotEmpty) &&

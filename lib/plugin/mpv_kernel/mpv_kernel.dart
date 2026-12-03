@@ -24,6 +24,7 @@ import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/log/log_settings.dart';
 import 'package:ds_player/services/subtitle/sub_entry.dart';
 import 'package:ds_player/utils/asset_utils.dart' show AssetUtils;
+import 'package:ds_player/utils/network_tier.dart';
 import 'package:ds_player/utils/path_utils.dart'
     show PathUtils, appSupportDirPath;
 import 'package:ds_player/utils/platform_utils.dart';
@@ -305,6 +306,12 @@ class MpvKernel extends PlayerKernel with AudioNormalizationMixin {
       }
       PlayDiag.event('url.into.mpv', 'tail=${_tailOf(video)}');
 
+      // 缓冲档位（2.1.4，WiFi/有线=快起步、其余=保守）：点播才分档，
+      // 直播走 initLiveBuffer 不变；本地文件 cache=no 不变。
+      // 档位判断 300ms 超时回落保守档，绝不拖起播。
+      final fastStart = !isLive && dataSource is! FileSource
+          ? await NetworkTier.isFastStart()
+          : false;
       // 双流源（视频+独立音频）：mpv EDL 串联（字节长度声明供 demuxer 定界）
       final extras = <String, String>{
         if (dataSource is FileSource)
@@ -312,7 +319,7 @@ class MpvKernel extends PlayerKernel with AudioNormalizationMixin {
         else if (isLive)
           ...Pref.initLiveBuffer()
         else
-          ...Pref.initBuffer(speed),
+          ...Pref.initBuffer(speed, fastStart: fastStart),
       };
       if (dataSource.audioSource case final rawAudio? when rawAudio.isNotEmpty) {
         final audio = stripUrlFragment(rawAudio);

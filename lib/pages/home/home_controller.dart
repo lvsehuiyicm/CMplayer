@@ -10,6 +10,7 @@ import 'package:ds_player/common/widgets/paged.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/site/boot_guard.dart';
 import 'package:ds_player/services/site/engine_prewarmer.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
@@ -179,6 +180,9 @@ class HomeController extends PagedController<T4Vod>
         }
       }
       // force：首屏/下拉刷新不吃 TTL 快照（快照复用让给搜索热搜）
+      // 启动崩溃守卫（2.1.4）：在途标记——进程死在本次拉取中途，下次启动
+      // 跳过该源。只覆盖真实拉取（磁盘快照读取是本地毫秒级，不纳入窗口）。
+      BootGuard.markLoading(site);
       try {
         final res = await HomeSiteFeed.instance.snapshot(site, force: true);
         // 快照期间语境已切换（换源联动）：旧源分类/筛选不得污染新语境
@@ -196,6 +200,8 @@ class HomeController extends PagedController<T4Vod>
       } catch (_) {
         if (appliedDisk) _clearDiskApplied();
         rethrow;
+      } finally {
+        BootGuard.clearMark(site);
       }
     }
     final res = await client.category(tid: '', pg: page);

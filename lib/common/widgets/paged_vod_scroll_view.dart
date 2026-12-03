@@ -33,12 +33,16 @@ class PagedVodScrollView extends StatefulWidget {
     this.browserMode = false,
     this.browseState,
     this.browserOnMenu,
+    this.onFocusCard,
   });
 
   final PagedController<T4Vod> controller;
 
   /// 网格条目点击
   final ValueChanged<T4Vod>? onTap;
+
+  /// 焦点海报回调（详情预取：焦点落到卡片上时触发；null = 不预取）
+  final ValueChanged<T4Vod>? onFocusCard;
 
   /// 首卡焦点节点（TV/横屏专用：切分类/筛选/首次进页焦点落网格首卡而非
   /// 筛选左栏首 chip——OK 误改筛选且到网格绕 10+ 键，2026-09-25 评估拍板）。
@@ -332,6 +336,7 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
                           firstCardFocusNode: widget.firstCardFocusNode,
                           items: controller.list,
                           onTap: widget.onTap ?? (_) {},
+                          onFocusCard: widget.onFocusCard,
                         );
                       }),
                       Obx(

@@ -304,6 +304,10 @@ abstract final class SettingBoxKey {
   static const String customUserAgent = 'customUserAgent';
   /// 底部导航常驻搜索 tab（默认关）
   static const String showSearchTab = 'showSearchTab';
+  /// 启动崩溃守卫：上次启动正在加载的首页源 key（2.1.4，MarcoMovie 机制 5）
+  static const String bootGuardSiteKey = 'bootGuardSiteKey';
+  /// 启动崩溃守卫：连续崩溃次数（2.1.4）
+  static const String bootGuardCrashes = 'bootGuardCrashes';
   /// 底部导航常驻首页 tab（默认开）
   static const String showHomeTab = 'showHomeTab';
   /// 底部导航常驻点播 tab（默认关；2026-10-20 起点播/电视降为可关项）

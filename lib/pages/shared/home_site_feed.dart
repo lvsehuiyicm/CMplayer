@@ -219,6 +219,14 @@ class HomeSiteFeed {
     _snapshot = null;
   }
 
+  /// 清空磁盘快照（启动崩溃守卫连续崩溃时调用；快照只是加速手段，可重建）。
+  Future<void> clearDiskSnapshots() async {
+    try {
+      final dir = await _snapDir();
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+
   /// 首页源 ever 监听统一（原 home/search 控制器各写一遍，AUDIT §N2）：
   /// 首页源 key 变化，或（跟随模式）点播换源且未单独配置首页源时触发
   void listen(void Function() onChanged) {

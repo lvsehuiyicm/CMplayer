@@ -81,6 +81,17 @@ public class PlatformViewVideoPlayer extends VideoPlayer {
                     : DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
           }
           ExoPlayer.Builder builder = new ExoPlayer.Builder(context, renderersFactory);
+          // 缓冲档位（2.1.4，MarcoMovie 播放缓冲调优）：起播/重缓冲时长按网络
+          // 分档（Dart 侧 setDataSource 前按联网类型下发，未下发默认 fast）；
+          // fast = 500/1400ms（WiFi/有线），standard = Media3 默认 2500/5000ms
+          // （蜂窝/未知）；min/max 缓冲目标维持 Media3 默认 50s 不动。
+          DefaultLoadControl.Builder loadControlBuilder =
+              new DefaultLoadControl.Builder();
+          if (VideoPlayerPlugin.loadControlProfile == 0) {
+            loadControlBuilder.setBufferDurationsMs(50000, 50000, 2500, 5000);
+          } else {
+            loadControlBuilder.setBufferDurationsMs(50000, 50000, 500, 1400);
+          }
           if (options.backBufferDurationMs != null) {
             if (options.backBufferDurationMs < 0) {
               throw new IllegalArgumentException("backBufferDurationMs must be at least 0");
@@ -90,13 +101,11 @@ public class PlatformViewVideoPlayer extends VideoPlayer {
               // DefaultLoadControl.
               int backBufferInt =
                   (int) Math.min(options.backBufferDurationMs.longValue(), Integer.MAX_VALUE);
-              DefaultLoadControl loadControl =
-                  new DefaultLoadControl.Builder()
-                      .setBackBuffer(backBufferInt, /* retainBackBufferFromKeyframe= */ true)
-                      .build();
-              builder.setLoadControl(loadControl);
+              loadControlBuilder.setBackBuffer(
+                  backBufferInt, /* retainBackBufferFromKeyframe= */ true);
             }
           }
+          builder.setLoadControl(loadControlBuilder.build());
           androidx.media3.exoplayer.trackselection.DefaultTrackSelector trackSelector =
               new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
           builder

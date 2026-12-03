@@ -27,6 +27,7 @@ import 'package:ds_player/pages/home/home_controller.dart';
 import 'package:ds_player/pages/web/web_pane.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/site/detail_prefetcher.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -457,6 +458,7 @@ class _HomePageState extends State<HomePage> {
     return PagedVodScrollView(
       controller: controller,
       onTap: controller.openDetail,
+      onFocusCard: _onFocusCard,
       firstCardFocusNode: _firstCardFocus,
       browserMode: browser,
       browseState: _browse,
@@ -824,6 +826,14 @@ class _HomePageState extends State<HomePage> {
     go();
   }
 
+  /// 焦点海报详情预取（2.1.4）：焦点落在某海报上即通知预取器（停留 400ms
+  /// 后后台拉详情进缓存）；浏览器式源（文件行）不走海报网格，不触发。
+  void _onFocusCard(T4Vod vod) {
+    final site = SiteController.to.homeSite;
+    if (site == null) return;
+    DetailPrefetcher.onFocusedPoster(site, vod);
+  }
+
   /// 搜索入口：进搜索页（与点播页「搜索」按钮同款目的地）。
   void _openSearch() => _navDebored(() => Get.toNamed(Routes.search));
 
@@ -864,6 +874,9 @@ class _HomePageState extends State<HomePage> {
               onTap: () {
                 DetailSourceQueue.register(_hotPool);
                 controller.openDetail(vod);
+              },
+              onFocusChange: (focused) {
+                if (focused) _onFocusCard(vod);
               },
             ),
           );

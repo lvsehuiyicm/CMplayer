@@ -17,6 +17,7 @@ import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/t4/play_resolver.dart' show probeStream;
 import 'package:ds_player/services/subtitle/sub_entry.dart';
 import 'package:ds_player/utils/local_path.dart';
+import 'package:ds_player/utils/network_tier.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -103,6 +104,23 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
   //（onVideoDecoder）。偏好是 native 进程级静态，首播前无条件下发（幂等）。
   static const MethodChannel _decoderChannel =
       MethodChannel('io.flutter.plugins.videoplayer/exo_decoder');
+
+  // ---- 缓冲档位（2.1.4，MarcoMovie 播放缓冲调优）：起播/重缓冲时长按网络
+  // 分档（WiFi/有线=fast 500/1400ms，其余=standard 2500/5000ms）；native
+  // 侧进程级静态，Dart 每次 setDataSource 前下发（未下发默认 fast）。
+  // 通道异常不炸播放——下发失败时 native 侧按默认 fast 档建 player。
+  static const MethodChannel _loadControlChannel =
+      MethodChannel('io.flutter.plugins.videoplayer/load_control');
+
+  static Future<void> _pushLoadControlProfile() async {
+    try {
+      final fast = await NetworkTier.isFastStart();
+      await _loadControlChannel.invokeMethod<void>(
+          'setLoadControlProfile', fast ? 1 : 0);
+    } catch (_) {
+      // 通道异常不炸播放：native 侧默认 fast 档
+    }
+  }
   static bool _decoderBridgeReady = false;
 
   static void _ensureDecoderBridge() {
@@ -226,6 +244,10 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
   bool _formatRetried = false;
   int _stallTicks = 0;
   Future<void> Function()? _formatRetry;
+
+  /// 起播前快速失败已落 error 面的幂等标志（2.1.4）：首帧未出即 hasError
+  /// 只报一次；换集/setDataSource 重置
+  bool _preFrameErrorSurfaced = false;
 
   static ExoKernel? _instance;
   int _playerCount = 0;
@@ -376,6 +398,7 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
     _releaseHold();
     _clearEndConfirm();
     _completedNotified = false;
+    _preFrameErrorSurfaced = false;
     danmakuController?.clear();
     // E1 解码方式：新会话重置实况 + 下发偏好（native static 幂等；切换后
     // 需重建 controller 才生效，故每次 setDataSource 都要推）
@@ -515,6 +538,10 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
       return true;
     }
 
+    // 缓冲档位下发（2.1.4）：必须在 buildAndInit（initialize 建 native
+    // player）之前完成——档位是建 player 时的静态参数，建好改不了。
+    await _pushLoadControlProfile();
+
     // 初始化（含播放启动）：任何异常按失败处理，由下方统一决定 HLS 重试
     var ok = false;
     var lastErr = '';
@@ -599,6 +626,20 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
   void _onTick() {
     final v = _vc?.value;
     if (v == null) return;
+    // 起播前快速失败（2.1.4，MarcoMovie ResilientLoadErrorPolicy）：首帧未出
+    // 且 controller 已报 hasError（点播 VOD）→ 直接落 error 面，不原地转圈。
+    // 初始化失败已由 formatRetry 重试一次（仅一次），此处不再重试；直播除外
+    // （BehindLiveWindow 等瞬时错误 Exo 会自愈，误杀代价大）。
+    if (!_preFrameErrorSurfaced &&
+        firstFrameAt == null &&
+        !isLive &&
+        v.hasError) {
+      _preFrameErrorSurfaced = true;
+      dataStatus.value = DataStatus.error;
+      PlayDiag.sessionEnd('error');
+      LogBus.instance.log(LogLevel.warn, 'exo',
+          'Exo 起播前失败（首帧未出即 hasError）：${v.errorDescription ?? ''}');
+    }
     position.value = v.position.inSeconds;
     // 位置事件必须广播：宿主 positionListeners 驱动弹幕逐秒 emit / 每 5s
     // 进度记忆 / 跳片尾到点续播——漏发即三功能全哑（MPV 在 position 流
