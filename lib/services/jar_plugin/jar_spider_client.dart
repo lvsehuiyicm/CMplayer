@@ -90,6 +90,10 @@ class JarSpiderClient {
     _loaded.add(site.key);
   }
 
+  /// 预热（2.1.2）：首次调用装载 jar，后续直接走桥侧缓存的 spider 实例。
+  /// 与 [_ensureLoaded] 同体（合流 + 已加载短路），失败不记入，下次重试。
+  Future<void> warmup() => _ensureLoaded();
+
   /// 桥 call 直调：返回 JSON 字符串；空串 = 无数据（null）；桥失败 =
   /// PlatformException(JAR_FAILED) → JarSpiderException。
   /// [limitMethod] 是 LocalSourceLimits 档位名（home/homeVod/category/

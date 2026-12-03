@@ -1,6 +1,15 @@
+import 'dart:async' show unawaited;
+import 'dart:convert' show utf8;
+import 'dart:io' show Directory, File;
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
+
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
+import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
+import 'package:ds_player/utils/json_utils.dart';
 import 'package:get/get.dart';
 
 /// 首页源 home 接口 TTL 快照（AUDIT §N2/M17 附带）：home/vod/search 三处
@@ -65,8 +74,144 @@ class HomeSiteFeed {
     _key = site.key;
     _snapshot = res;
     _fetchedAt = DateTime.now();
+    // 磁盘快照（2.1.2）：成功拉到就落一份，供下次冷启动先画；空结果不写
+    if (res != null) unawaited(_writeDiskSnapshot(site, res));
     return res;
   }
+
+  // ===== 磁盘快照（2.1.2，MarcoMovie home_snap_v1 同款思路）=====
+  // 首页每次成功拉到后落一份到应用缓存目录（非用户可见存储），冷启动先画
+  // 上次的、再后台刷新——首页不再等网络。5 分钟有效，按源 key 分文件；
+  // 快照只是加速手段，读写任何失败都静默回落正常拉取。
+
+  static const _diskTtl = Duration(minutes: 5);
+  static const _diskDirName = 'home_snap_v1';
+
+  Future<Directory> _snapDir({bool create = false}) async {
+    final tmp = await getTemporaryDirectory();
+    final dir = Directory('${tmp.path}/$_diskDirName');
+    if (create && !dir.existsSync()) dir.createSync(recursive: true);
+    return dir;
+  }
+
+  Future<File> _snapFile(T4Site site) async {
+    final dir = await _snapDir();
+    final name = sha256.convert(utf8.encode(site.key)).toString();
+    return File('${dir.path}/$name.json');
+  }
+
+  /// 磁盘快照读：命中返回上次的首页结果（调用方先画它，再正常拉取覆盖）；
+  /// 文件缺失/过期/损坏/key 不符/空结果一律返回 null，不抛异常。
+  Future<HomeResult?> readDiskSnapshot(T4Site site) async {
+    try {
+      final file = await _snapFile(site);
+      if (!file.existsSync()) return null;
+      final map = JsonUtils.parseMap(await file.readAsString());
+      if (map == null) return null;
+      if (map['siteKey']?.toString() != site.key) return null;
+      final atMs = toIntOrNull(map['fetchedAt']);
+      if (atMs == null) return null;
+      if (DateTime.now().difference(
+              DateTime.fromMillisecondsSinceEpoch(atMs)) >
+          _diskTtl) {
+        return null;
+      }
+      final classes = _parseCategories(map['classes']);
+      final filters = _parseFilters(map['filters']);
+      final list = _parseVodList(map['list']);
+      if (classes.isEmpty && list.isEmpty) return null;
+      return (classes: classes, filters: filters, list: list);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 磁盘快照写：临时文件 + rename 落盘；空结果不写（脏空快照会固化空态，
+  /// 同 PyResultCache 口径）；任何失败静默。
+  Future<void> _writeDiskSnapshot(T4Site site, HomeResult res) async {
+    try {
+      if (res.classes.isEmpty && res.list.isEmpty) return;
+      final dir = await _snapDir(create: true);
+      final name = sha256.convert(utf8.encode(site.key)).toString();
+      final file = File('${dir.path}/$name.json');
+      final payload = JsonUtils.encode(<String, dynamic>{
+        'siteKey': site.key,
+        'fetchedAt': DateTime.now().millisecondsSinceEpoch,
+        'classes': [
+          for (final c in res.classes)
+            {'type_id': c.typeId, 'type_name': c.name},
+        ],
+        'filters': {
+          for (final e in res.filters.entries)
+            e.key: [
+              for (final g in e.value)
+                {
+                  'key': g.key,
+                  'name': g.name,
+                  'value': [
+                    for (final o in g.options) {'v': o.value, 'n': o.label},
+                  ],
+                },
+            ],
+        },
+        'list': [for (final v in res.list) _vodToMap(v)],
+      });
+      final tmpFile = File('${file.path}.tmp');
+      await tmpFile.writeAsString(payload);
+      await tmpFile.rename(file.path);
+    } catch (_) {
+      // 静默：快照写失败不影响首页
+    }
+  }
+
+  static List<T4Category> _parseCategories(dynamic raw) {
+    if (raw is! List) return [];
+    return [
+      for (final e in raw)
+        if (e is Map) T4Category.fromJson(Map<String, dynamic>.from(e)),
+    ];
+  }
+
+  static Map<String, List<T4FilterGroup>> _parseFilters(dynamic raw) {
+    if (raw is! Map) return {};
+    final out = <String, List<T4FilterGroup>>{};
+    raw.forEach((k, groups) {
+      if (groups is List) {
+        out[k.toString()] = [
+          for (final g in groups)
+            if (g is Map)
+              T4FilterGroup.fromJson(Map<String, dynamic>.from(g)),
+        ];
+      }
+    });
+    return out;
+  }
+
+  static List<T4Vod> _parseVodList(dynamic raw) {
+    if (raw is! List) return [];
+    return [
+      for (final e in raw)
+        if (e is Map) T4Vod.fromJson(Map<String, dynamic>.from(e)),
+    ].where((v) => v.isValid).toList();
+  }
+
+  static Map<String, dynamic> _vodToMap(T4Vod v) => <String, dynamic>{
+        'vod_id': v.vodId,
+        'vod_name': v.vodName,
+        'vod_pic': v.vodPic,
+        'vod_remarks': v.vodRemarks,
+        'vod_content': v.content,
+        'vod_year': v.year,
+        'vod_area': v.area,
+        'vod_lang': v.lang,
+        'vod_actor': v.actor,
+        'vod_director': v.director,
+        'vod_class': v.vodClass,
+        'vod_score': v.score,
+        'vod_play_from': v.playFrom,
+        'vod_play_url': v.playUrl,
+        'vod_tag': v.vodTag,
+      };
 
   /// 首页源变更（或插件重载等）后主动失效
   void invalidate() {

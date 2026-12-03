@@ -58,6 +58,22 @@ class QjsSpiderClient {
         () => _pool.playerContent(site, flag, url),
       );
 
+  /// 预热（2.1.2）：拉起该源的 QJS worker（IPC 路拉起 :qjs 引擎进程 +
+  /// 开会话；进程内路 spawn + init worker），不发任何爬虫调用。
+  /// IPC 不可用时同 [_dispatch] 口径回落进程内；失败上抛由调用方静默。
+  Future<void> warmup() async {
+    if (!QjsBackend.useIpc || QjsBackend.ipcUnavailable) {
+      await _pool.init(site);
+      return;
+    }
+    try {
+      await _ipc.open(site);
+    } on QjsIpcUnavailable catch (e) {
+      QjsBackend.markIpcUnavailable('$e');
+      await _pool.init(site);
+    }
+  }
+
   /// 首页：home(filter) + homeVod() 并行，list 缺失时用 homeVod 补。
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
           List<T4Vod> list})>

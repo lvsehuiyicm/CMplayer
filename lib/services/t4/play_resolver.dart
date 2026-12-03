@@ -132,6 +132,18 @@ class PlayResolver {
       );
     }
 
+    // 直链快路径（2.1.2，MarcoMovie 机制 3）：集地址本身就是 http(s) 视频
+    // 直链（已知媒体后缀，与 jx 升级判定共用 _mediaSuffixRe）时直接进
+    // 播放器，跳过爬虫 playerContent 那一次调用（py 首调还要等 Python
+    // 起床）。music://、webview://、push:// 与本地文件不走这里；
+    // 直播失败走既有播放错误链（含解析按钮），不比原来更差。
+    if (_isDirectPlayUrl(playUrl)) {
+      return applyPlayRewrites(
+        T4PlayResult(type: PlayType.direct, url: playUrl),
+        client.site.api,
+      );
+    }
+
     final json = await client.playRaw(playUrl: playUrl, flag: flag);
     if (json == null) {
       return T4PlayResult(type: PlayType.direct, url: playUrl);
@@ -289,6 +301,15 @@ class PlayResolver {
       ),
       client.site.api,
     );
+  }
+
+  /// 直链快路径判定：http(s) + 已知媒体后缀。复用 [_mediaSuffixRe]
+  /// （jx 升级判定同款「可直接播放的流地址」定义，不另起口径）。
+  static bool _isDirectPlayUrl(String url) {
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return false;
+    }
+    return _mediaSuffixRe.hasMatch(url);
   }
 
   /// 需网页嗅探的显式前缀（源作者直接把网页地址塞给播放器）：剥前缀后的

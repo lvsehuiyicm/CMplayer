@@ -1,3 +1,7 @@
+import 'dart:async' show unawaited;
+
+import 'package:flutter/widgets.dart' show WidgetsBinding;
+
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/action/self_search_page.dart';
 import 'package:ds_player/pages/shared/category_filter.dart';
@@ -6,6 +10,7 @@ import 'package:ds_player/common/widgets/paged.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/site/engine_prewarmer.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/storage_pref.dart' show Pref;
@@ -81,6 +86,31 @@ class HomeController extends PagedController<T4Vod>
       SiteController.to.sites,
       (_) => _maybeHealPrecheckEmpty(),
     );
+    // 引擎预热（2.1.2）：首帧画出后，后台把当前源的引擎热好（Python 起床 /
+    // QJS worker 拉起 / jar 装载），点播时直接用热的；失败静默。
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _prewarmCurrentEngine(),
+    );
+  }
+
+  /// 当前源引擎后台预热（2.1.2，MarcoMovie 机制 2）：只预热当前点播源
+  /// （无则退首页源），只做该源需要的引擎；失败静默（调用方正常拉取时
+  /// 会再初始化一次）。每源只预热一次。
+  final _prewarmedKeys = <String>{};
+
+  void _prewarmCurrentEngine() {
+    final site = SiteController.to.current.value ?? SiteController.to.homeSite;
+    if (site == null) return;
+    if (!_prewarmedKeys.add(site.key)) return;
+    unawaited(SiteEnginePrewarmer.prewarm(site));
+  }
+
+  /// 撤掉已画的磁盘快照（拉取失败 / 语境切换时）：恢复「彻底空」，
+  /// 让既有失败链（错误态 + 自愈退避）按原样工作。
+  void _clearDiskApplied() {
+    list.clear();
+    classes.clear();
+    filterCache.clear();
   }
 
   /// precheck 空态自愈（2.1.1）：仅当界面正停在 precheck 空态文案且现在
@@ -89,6 +119,8 @@ class HomeController extends PagedController<T4Vod>
     if (error.value != _noSourceHint) return;
     if (precheck() != null) return;
     reload();
+    // 源刚就绪（冷启动竞态）：onReady 时 current 还为空没预热上，这里补一次
+    _prewarmCurrentEngine();
   }
 
   Future<void> _onHomeSiteChanged() async {
@@ -101,6 +133,8 @@ class HomeController extends PagedController<T4Vod>
     // 仅分类态换源坏、推荐流换源正常，「动不动」即此）
     selectedCat.value = null;
     _homeSeq++; // 语境切换：在途旧源快照链的 classes/filterCache 写入失效
+    // 新源引擎后台预热（2.1.2）：与首页拉取并行跑，浏览新源时引擎已热
+    _prewarmCurrentEngine();
     await reload();
   }
 
@@ -125,18 +159,44 @@ class HomeController extends PagedController<T4Vod>
     if (page == 1) {
       final site = SiteController.to.homeSite;
       if (site == null) return const PagedResult([]);
-      // force：首屏/下拉刷新不吃 TTL 快照（快照复用让给搜索热搜）
       final seq = _homeSeq;
-      final res = await HomeSiteFeed.instance.snapshot(site, force: true);
-      // 快照期间语境已切换（换源联动）：旧源分类/筛选不得污染新语境
-      if (seq != _homeSeq) return const PagedResult([]);
-      classes.value = res?.classes ?? [];
-      filterCache
-        ..clear()
-        ..addAll(res?.filters ?? {});
-      final items = res?.list ?? <T4Vod>[];
-      // 首页推荐多数源支持 ac=category 同参数翻页；不可翻页时由空页终止
-      return PagedResult(items, hasNext: items.isNotEmpty);
+      // 磁盘快照先行（2.1.2）：冷启动（推荐流 + 列表/分类双空）时若有
+      // 5 分钟内的快照，先画上次的首页，真实拉取随后覆盖；快照与源 key
+      // 绑定，换源不串。拉取失败或语境切换时撤掉快照，走既有失败链
+      // （错误态 + 自愈退避），不让旧快照把「空态」伪装成「有内容」。
+      var appliedDisk = false;
+      if (list.isEmpty && classes.isEmpty) {
+        final disk = await HomeSiteFeed.instance.readDiskSnapshot(site);
+        if (disk != null &&
+            seq == _homeSeq &&
+            SiteController.to.homeSite?.key == site.key) {
+          classes.value = disk.classes;
+          filterCache
+            ..clear()
+            ..addAll(disk.filters);
+          list.value = List<T4Vod>.of(disk.list);
+          appliedDisk = true;
+        }
+      }
+      // force：首屏/下拉刷新不吃 TTL 快照（快照复用让给搜索热搜）
+      try {
+        final res = await HomeSiteFeed.instance.snapshot(site, force: true);
+        // 快照期间语境已切换（换源联动）：旧源分类/筛选不得污染新语境
+        if (seq != _homeSeq) {
+          if (appliedDisk) _clearDiskApplied();
+          return const PagedResult([]);
+        }
+        classes.value = res?.classes ?? [];
+        filterCache
+          ..clear()
+          ..addAll(res?.filters ?? {});
+        final items = res?.list ?? <T4Vod>[];
+        // 首页推荐多数源支持 ac=category 同参数翻页；不可翻页时由空页终止
+        return PagedResult(items, hasNext: items.isNotEmpty);
+      } catch (_) {
+        if (appliedDisk) _clearDiskApplied();
+        rethrow;
+      }
     }
     final res = await client.category(tid: '', pg: page);
     return PagedResult(res.list, hasNext: res.hasNext);
