@@ -26,8 +26,12 @@ configure<LibraryExtension> {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        // J1 搬入时照 app 模块抄了 17，但 FongMi 原版 catvod 模块自己就是
+        // 21（fork 的 catvod/build.gradle：source/targetCompatibility 均为
+        // VERSION_21；Prefers.java:77 的 switch 模式匹配需要 -source 21）。
+        // 只升本模块，app 模块保持 17 不动；CI 用 JDK 24，编 21 没问题。
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
         // Download.java 用了 java.time / java.nio.file（API 26+），minSdk 24
         // 必须脱糖；与 app 模块同开（fork 的 catvod 模块也开着）。
         // AGP 9 新 DSL：旧属性名（不带 is 前缀）已无法解析，
