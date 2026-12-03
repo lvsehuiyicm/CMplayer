@@ -1,7 +1,7 @@
 name: Publish release
 
 # Creates a GitHub Release for a verified build, without needing a Codespace.
-# Downloads the zhulong-apks artifact of the given build run, publishes the
+# Downloads the cmplayer-apks artifact of the given build run, publishes the
 # single arm64 APK as the release asset, then re-downloads it and checks its
 # sha256. Only trigger this AFTER the build run passes (static gate 0 issues
 # + fingerprint check).
@@ -53,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/apk /tmp/release
-          gh run download "$RUN_ID" -n zhulong-apks -D /tmp/apk --repo lvsehuiyicm/OpenDsPlayer
+          gh run download "$RUN_ID" -n cmplayer-apks -D /tmp/apk --repo lvsehuiyicm/CMplayer
           echo "--- artifact contents ---"
           find /tmp/apk -type f | sort
 
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in \
-            "zhulong-${VERSION}-arm64.apk"; do
+            "cmplayer-${VERSION}-arm64.apk"; do
             f=$(find /tmp/apk -name "$name" | head -n 1)
             if [ -z "$f" ]; then
               echo "::error::missing expected APK in artifact: $name"
@@ -85,7 +85,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           set -euo pipefail
-          SHA=$(gh api "repos/lvsehuiyicm/OpenDsPlayer/actions/runs/$RUN_ID" --jq .head_sha)
+          SHA=$(gh api "repos/lvsehuiyicm/CMplayer/actions/runs/$RUN_ID" --jq .head_sha)
           echo "HEAD_SHA=$SHA" >> "$GITHUB_ENV"
           echo "build commit: $SHA"
 
@@ -99,11 +99,11 @@ jobs:
           printf '%b' "$NOTES" > /tmp/release/body.md
           echo "--- release body ---"
           cat /tmp/release/body.md
-          gh release create "v${VERSION}" --repo lvsehuiyicm/OpenDsPlayer \
+          gh release create "v${VERSION}" --repo lvsehuiyicm/CMplayer \
             --target "$HEAD_SHA" \
             --title "${VERSION}" \
             --notes-file /tmp/release/body.md \
-            /tmp/release/zhulong-${VERSION}-arm64.apk
+            /tmp/release/cmplayer-${VERSION}-arm64.apk
           echo "release v${VERSION} created"
 
       - name: Verify release + re-download published assets
@@ -113,10 +113,10 @@ jobs:
         run: |
           set -euo pipefail
           echo "--- release as seen via API ---"
-          gh release view "v${VERSION}" --repo lvsehuiyicm/OpenDsPlayer --json tagName,targetCommitish,assets,body --jq '{tag: .tagName, target: .targetCommitish, body_head: (.body | split("\n")[0]), assets: [.assets[] | {name: .name, size: .size}]}'
+          gh release view "v${VERSION}" --repo lvsehuiyicm/CMplayer --json tagName,targetCommitish,assets,body --jq '{tag: .tagName, target: .targetCommitish, body_head: (.body | split("\n")[0]), assets: [.assets[] | {name: .name, size: .size}]}'
           echo "--- re-download published assets and re-check sha256 ---"
           mkdir -p /tmp/recheck
-          gh release download "v${VERSION}" -D /tmp/recheck --repo lvsehuiyicm/OpenDsPlayer
+          gh release download "v${VERSION}" -D /tmp/recheck --repo lvsehuiyicm/CMplayer
           ls -la /tmp/recheck/
           cd /tmp/recheck && sha256sum -c /tmp/release/sha256.txt
           echo "PUBLISH VERIFIED: the published asset sha256 matches the built APK"

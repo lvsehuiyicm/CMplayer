@@ -167,12 +167,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/zhulong-${VER}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/cmplayer-${VER}-arm64.apk"
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: zhulong-apks
+          name: cmplayer-apks
           path: dist/
           if-no-files-found: error
           retention-days: 30
