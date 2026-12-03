@@ -45,11 +45,12 @@ String shellT4EngOf(T4Site s) {
   if (s.isPy) return 'PY';
   if (s.isQjs) return 'JS';
   if (s.isDrpy3) return 'dr3';
+  if (s.isJar) return 'JAR';
   if (s.isCms) return 'CMS';
   return 'T4';
 }
 
-const _kEngOrder = ['T4', 'JS', 'dr3', 'PY', 'CMS', 'Web'];
+const _kEngOrder = ['T4', 'JS', 'dr3', 'JAR', 'PY', 'CMS', 'Web'];
 
 class _ShellT4SitePicker extends StatefulWidget {
   const _ShellT4SitePicker({required this.initialSelected});

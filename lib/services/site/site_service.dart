@@ -1460,6 +1460,29 @@ class SiteController extends GetxController {
     return null;
   }
 
+  /// 配置顶层 spider 字段（jar 位置串）：TVBox 规范是 `spider`，个别配置
+  /// 用顶层 `jar`——spider 为空时回落 jar；两者都空返回 ''（调用方不填）。
+  static String _topSpiderJar(Map json) {
+    final spider = json['spider']?.toString().trim() ?? '';
+    if (spider.isNotEmpty) return spider;
+    return json['jar']?.toString().trim() ?? '';
+  }
+
+  /// jar 位置串归一：远程 `url;md5;hash` 与 http(s):// 原样透传（J1
+  /// JarLoader 拆 md5 校验下载）；file:// 与手机绝对路径原样；其余相对串
+  /// 以配置 URL 为基座归一（FongMi 0.1.110 修的相对 jar 解析同语义）。
+  static String _normalizeJarLocation(String jar, String configUrl) {
+    final raw = jar.trim();
+    if (raw.isEmpty ||
+        raw.startsWith('http://') ||
+        raw.startsWith('https://') ||
+        raw.startsWith('file://') ||
+        raw.startsWith('/')) {
+      return raw;
+    }
+    return normalizeRelativeUrl(raw, [configUrl]);
+  }
+
   /// Map 直入重载（PERF B1-4）：refreshProfile 已持有解析后的 Map，省掉
   /// jsonEncode → 再 parse 的全量往返（大配置 1-2MB ≈10-50ms 主 isolate）
   static List<T4Site>? _parseConfigMap(Map json, String configUrl) {
@@ -1478,7 +1501,8 @@ class SiteController extends GetxController {
       //（drpy3 API 独有，cat/dr2 源不会有；http 配置不嗅探，避免导入期
       // 批量下载脚本）；其余是 QuickJS 可执行的 TVBox 爬虫源
       //（cat 直连型/drpy2 引擎型）；type=0/1 是 CMS 资源站（t0 XML/t1 JSON，
-      // docs/t4/CMS-ADAPTER-DESIGN.md）；其余（.jar 等）维持现状跳过
+      // docs/t4/CMS-ADAPTER-DESIGN.md）；type=3 + api 为 csp_XXX 是 jar 爬虫源
+      //（DexClassLoader 加载 jar 执行，J3 放行；api 是 jar 里的类名不是地址）
       final isPy = typeStr == '3' && api.contains('.py');
       final isJs =
           typeStr == '3' &&
@@ -1489,6 +1513,13 @@ class SiteController extends GetxController {
       // type=3 再判 html 形态（web:// 前缀或 .html/.htm 后缀）
       final isWeb = typeStr == '3' && !isPy && !isJs && isWebApi(api);
       final isCms = typeStr == '0' || typeStr == '1';
+      // jar 爬虫源（type=3 + api 为 csp_XXX 爬虫类名）：api 不是文件/URL，
+      // 是 jar 里的类名；jar 位置串在本站 jar 字段或配置顶层 spider 字段
+      final isJar = typeStr == '3' &&
+          !isPy &&
+          !isJs &&
+          !isWeb &&
+          api.toLowerCase().startsWith('csp_');
       var isDr3 = false;
       if (isJs) {
         final na = normalizeRelativeUrl(api, [configUrl]);
@@ -1497,7 +1528,9 @@ class SiteController extends GetxController {
           isDr3 = sniffDrpy3File(na);
         }
       }
-      if (!isPy && !isJs && !isCms && !isWeb && typeStr != '4') continue;
+      if (!isPy && !isJs && !isCms && !isWeb && !isJar && typeStr != '4') {
+        continue;
+      }
       final site = T4Site.fromJson(map);
       if (site.key.isEmpty || site.api.isEmpty) continue;
       // 相对 api/icon 以配置 URL 为基座归一（isPy/isJs 的判定已在上面对
@@ -1537,6 +1570,19 @@ class SiteController extends GetxController {
         // Web 源（html 分支）：api 即 HTML 页面地址原样保留（在线直载 /
         // file:// 经网关加载 / web:// 剥前缀），WebView 渲染 + ds 桥
         site.sourceType = 'web';
+        if (site.category.isEmpty) site.category = '影视';
+      } else if (isJar) {
+        // jar 爬虫源：api 即爬虫类名（csp_XXX）——上面归一会把它拼成配置
+        // 目录下的文件地址，这里恢复原始串（桥 call 的 api 参数原样要它）；
+        // jar 位置串：本站 jar 字段优先（fromJson 已读），空则继承配置顶层
+        // spider（FongMi Site.objectFrom 同语义）；相对路径以配置 URL 为
+        // 基座归一，远程 url;md5;hash 与绝对路径原样透传（J1 JarLoader 处理）
+        site.sourceType = 'jar-online';
+        site.api = api.trim();
+        if (site.jar.isEmpty) site.jar = _topSpiderJar(json);
+        if (site.jar.isNotEmpty) {
+          site.jar = _normalizeJarLocation(site.jar, configUrl);
+        }
         if (site.category.isEmpty) site.category = '影视';
       }
       list.add(site);

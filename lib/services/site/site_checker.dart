@@ -166,7 +166,7 @@ class SiteCheckStep {
 class SiteCheckResult {
   final String siteKey;
   final String siteName;
-  final String siteType; // typeBadgeOf 快照（t4/cms0/cms1/py/qjs/dr3/dr2）
+  final String siteType; // typeBadgeOf 快照（t4/cms0/cms1/py/qjs/dr3/jar/dr2）
   final String verdict; // SiteVerdict 六态（checking/pending 仅运行态）
   final int okSteps;
   final int totalSteps;
@@ -312,6 +312,8 @@ String typeBadgeOf(T4Site s) {
     case 'drpy3-online':
     case 'drpy3-local':
       return 'dr3';
+    case 'jar-online':
+      return 'jar';
   }
   return s.sourceType;
 }
@@ -332,9 +334,10 @@ bool scopeMatches(T4Site s, SiteCheckScope scope) {
   }
 }
 
-/// 分桶判定（D6）：py/qjs/drpy3（含 dr2local——sourceType 即 qjs-online）
+/// 分桶判定（D6）：py/qjs/drpy3/jar（含 dr2local——sourceType 即 qjs-online）
 /// 走引擎桶恒串行，其余（t4/cms）走 HTTP 桶
-bool isEngineBucket(T4Site s) => s.isPy || s.isQjs || s.isDrpy3;
+bool isEngineBucket(T4Site s) =>
+    s.isPy || s.isQjs || s.isDrpy3 || s.isJar;
 
 /// 引擎可用性前置（D3）：不可用返回用户可读原因（→ not_supported 秒回
 /// 不烧超时），可用返回 null。qjs 系（qjs/dr3/dr2）同闸
@@ -808,6 +811,7 @@ class SiteChecker {
     final pySites = [for (final s in engineSites) if (s.isPy) s];
     final qjsSites = [for (final s in engineSites) if (s.isQjs) s];
     final dr3Sites = [for (final s in engineSites) if (s.isDrpy3) s];
+    final jarSites = [for (final s in engineSites) if (s.isJar) s];
 
     /// 引擎桶执行：[parallel]=1 顺序单流；>1 滑动窗口并发（py/qjs 桶）
     /// ——与 HTTP 桶 worker 同款 cursor 模型
@@ -855,6 +859,9 @@ class SiteChecker {
         // 打死引擎进程时 IPC 自愈重绑（其余在跑源标失败重试，可接受）
         engineLoop(qjsSites, parallel: Pref.qjsEngineConcurrency),
         engineLoop(dr3Sites),
+        // jar 桶并发 4：桥侧 JarSpiderBridge 是固定 4 线程池，超了也在
+        // 桥侧排队；并行 4 与池子对齐，不额外积压
+        engineLoop(jarSites, parallel: 4),
       ]);
     } finally {
       if (seq == _seq) {

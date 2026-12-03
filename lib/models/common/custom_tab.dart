@@ -33,7 +33,7 @@ class CustomTabConfig {
   /// 类别过滤（归一化类别字面，空 = 不限）
   final List<String> categories;
 
-  /// 源类型过滤（家族 tag：web/ds/dr2/dr3/py/hipy/cat，判定 =
+  /// 源类型过滤（家族 tag：web/ds/dr2/dr3/py/hipy/cat/jar，判定 =
   /// [matchSiteFamilyTag]；空 = 不限。2026-10-13 加维）
   final List<String> types;
 
@@ -136,7 +136,7 @@ class CustomTabConfig {
 /// 不限，否则 OR 会被空维度短路恒真），任一参与维度命中即收录。三维全空
 /// = 匹配全部源。2026-10-03 用户拍板由交集改并集：显式勾选的源不被类别
 /// 条件收窄（勾 26 个源 + 选短剧类 → 26 个全保留 + 短剧类补充）；
-/// 2026-10-13 加源类型维（web/ds/dr2/dr3/py/hipy/cat，同并集语义）
+/// 2026-10-13 加源类型维（web/ds/dr2/dr3/py/hipy/cat/jar，同并集语义）
 bool matchCustomTab(CustomTabConfig cfg, T4Site site) {
   final hasCat = cfg.categories.isNotEmpty;
   final hasTypes = cfg.types.isNotEmpty;

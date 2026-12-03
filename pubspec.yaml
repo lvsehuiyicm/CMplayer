@@ -2,7 +2,7 @@ name: ds_player
 description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 2.0.2+202
+version: 2.1.0+210
 
 environment:
   sdk: ">=3.13.0"

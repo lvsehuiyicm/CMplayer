@@ -109,6 +109,7 @@ class SearchController extends GetxController {
   int _pyActive = 0;
   var _qjsActive = 0;
   var _drpy3Active = 0;
+  var _jarActive = 0;
   final List<SiteSearchState> _queue = [];
 
   /// 可搜索源（勾选面板与生效源计算共用）。
@@ -235,11 +236,15 @@ class SearchController extends GetxController {
     // drpy3 维持 1：Drpy3Service 是单 worker isolate（内含多 host 池），
     // 同步消息循环天然串行——多源涌入即排队超时（多 worker 化是二期）
     const maxDrpy3Concurrency = 1;
+    // jar 维持 4：桥侧 JarSpiderBridge 是固定 4 线程池，超了也在桥侧排队；
+    // 并行 4 与池子对齐，不额外积压
+    const maxJarConcurrency = 4;
     while (_active < maxConcurrency && _queue.isNotEmpty) {
       // 名额已满的源跳过，让后续可跑的源先行；全部满则等待下次 _pump
       var idx = 0;
       while (idx < _queue.length &&
-          !_canRun(_queue[idx].site, maxPyConcurrency, maxQjsConcurrency, maxDrpy3Concurrency)) {
+          !_canRun(_queue[idx].site, maxPyConcurrency, maxQjsConcurrency,
+              maxDrpy3Concurrency, maxJarConcurrency)) {
         idx++;
       }
       if (idx >= _queue.length) break;
@@ -247,15 +252,17 @@ class SearchController extends GetxController {
       if (state.site.isPy) _pyActive++;
       if (state.site.isQjs) _qjsActive++;
       if (state.site.isDrpy3) _drpy3Active++;
+      if (state.site.isJar) _jarActive++;
       _active++;
       _run(state);
     }
   }
 
-  bool _canRun(T4Site site, int maxPy, int maxQjs, int maxDrpy3) {
+  bool _canRun(T4Site site, int maxPy, int maxQjs, int maxDrpy3, int maxJar) {
     if (site.isPy && _pyActive >= maxPy) return false;
     if (site.isQjs && _qjsActive >= maxQjs) return false;
     if (site.isDrpy3 && _drpy3Active >= maxDrpy3) return false;
+    if (site.isJar && _jarActive >= maxJar) return false;
     return true;
   }
 
@@ -289,6 +296,7 @@ class SearchController extends GetxController {
     if (state.site.isPy) _pyActive--;
     if (state.site.isQjs) _qjsActive--;
     if (state.site.isDrpy3) _drpy3Active--;
+    if (state.site.isJar) _jarActive--;
     _pump();
   }
 

@@ -166,6 +166,8 @@ class _SiteManageTabState extends State<SiteManageTab> {
         return 'DR3';
       case 'drpy3-local':
         return 'DR3·本地';
+      case 'jar-online':
+        return 'JAR';
     }
     if (s.key.startsWith('dr2local_')) return 'DR2·本地';
     return s.sourceType.toUpperCase();

@@ -144,11 +144,12 @@ void main() {
         }
       });
 
-      test('引擎桶：py/qjs/drpy3（含 dr2local_ 前缀）串行；t4/cms 走 HTTP 桶', () {
+      test('引擎桶：py/qjs/drpy3/jar（含 dr2local_ 前缀）串行；t4/cms 走 HTTP 桶', () {
         expect(isEngineBucket(siteOf('a', 'py-online')), isTrue);
         expect(isEngineBucket(siteOf('b', 'py-local')), isTrue);
         expect(isEngineBucket(siteOf('c', 'qjs-online')), isTrue);
         expect(isEngineBucket(siteOf('d', 'drpy3-local')), isTrue);
+        expect(isEngineBucket(siteOf('h', 'jar-online')), isTrue);
         // dr2local_ key 的源 sourceType 是 qjs-online（Dr2SourceStore 建站）
         expect(isEngineBucket(siteOf('dr2local_rule', 'qjs-online')), isTrue);
         expect(isEngineBucket(siteOf('e', 't4')), isFalse);
@@ -162,6 +163,7 @@ void main() {
         expect(typeBadgeOf(siteOf('b', 'py-local')), 'py');
         expect(typeBadgeOf(siteOf('c', 'qjs-local')), 'qjs');
         expect(typeBadgeOf(siteOf('d', 'cms1')), 'cms1');
+        expect(typeBadgeOf(siteOf('e', 'jar-online')), 'jar');
       });
     });
 

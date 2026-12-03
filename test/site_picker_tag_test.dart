@@ -8,8 +8,9 @@ import 'package:ds_player/pages/shared/site_picker_sheet.dart'
 import 'package:ds_player/utils/site_family.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-T4Site _site(String key, String api, {String name = '测试源'}) =>
-    T4Site(key: key, name: name, api: api);
+T4Site _site(String key, String api,
+        {String name = '测试源', String sourceType = 't4'}) =>
+    T4Site(key: key, name: name, api: api, sourceType: sourceType);
 
 void main() {
   group('ds 家族', () {
@@ -194,9 +195,31 @@ void main() {
     });
   });
 
-  test('固定家族 tag 顺序（2026-10-13 用户拍板：cat 紧跟 dr3、php 殿后 hipy）', () {
+  test('固定家族 tag 顺序（2026-10-13 用户拍板：cat 紧跟 dr3、php 殿后 hipy；jar 为 J3 追加在末尾）', () {
     expect(kSitePickerFixedTags,
-        ['ds', 'dr2', 'dr3', 'cat', 'py', 'hipy', 'php', 'web']);
+        ['ds', 'dr2', 'dr3', 'cat', 'py', 'hipy', 'php', 'web', 'jar']);
+  });
+
+  group('jar 家族（J3 解析放行：api 即 csp_XXX 类名）', () {
+    test('sourceType jar-online 命中', () {
+      expect(
+          matchSiteFamilyTag(
+              _site('wogg', 'csp_Wogg', sourceType: 'jar-online'), 'jar'),
+          isTrue);
+    });
+    test('api csp_ 前缀命中（sourceType 兜底信号）', () {
+      expect(matchSiteFamilyTag(_site('wogg', 'csp_Wogg'), 'jar'), isTrue);
+    });
+    test('名称 (JAR) 标记命中', () {
+      expect(
+          matchSiteFamilyTag(
+              _site('x1', 'https://h/api', name: '某源(JAR)'), 'jar'),
+          isTrue);
+    });
+    test('普通 t4 源不命中', () {
+      expect(matchSiteFamilyTag(_site('normal', 'https://h/api'), 'jar'),
+          isFalse);
+    });
   });
 
   group('打开自动定位：布局主轴步长 sitePickerItemStride（与 build 内 delegate 常量对账）', () {

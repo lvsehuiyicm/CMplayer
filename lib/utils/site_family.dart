@@ -14,6 +14,7 @@ const List<String> kSitePickerFixedTags = [
   'hipy',
   'php',
   'web',
+  'jar',
 ];
 
 /// 固定家族 tag → 源匹配判定（纯函数，供弹层过滤与单测共用）。
@@ -70,6 +71,10 @@ bool matchSiteFamilyTag(T4Site s, String tag) {
           key.startsWith('local_web') ||
           key.startsWith('web_') ||
           name.contains('(web)');
+    case 'jar':
+      // jar 爬虫源家族（J3 解析放行后 api 即 csp_XXX 类名）：sourceType
+      // 判定为准，api 的 csp_ 前缀与名称 (JAR) 标记双保险
+      return s.isJar || api.startsWith('csp_') || name.contains('(jar)');
   }
   return false;
 }
