@@ -319,7 +319,7 @@ class MpvKernel extends PlayerKernel with AudioNormalizationMixin {
         else if (isLive)
           ...Pref.initLiveBuffer()
         else
-          ...Pref.initBuffer(speed, fastStart: fastStart),
+          ...Pref.initBuffer(playbackSpeed: speed, fastStart: fastStart),
       };
       if (dataSource.audioSource case final rawAudio? when rawAudio.isNotEmpty) {
         final audio = stripUrlFragment(rawAudio);

@@ -639,7 +639,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
 
   static Map<String, String> initBuffer(
-      [double playbackSpeed = 1.0], {bool fastStart = false}) {
+      {double playbackSpeed = 1.0, bool fastStart = false}) {
     // 快起步档（2.1.4，WiFi/有线）：首播缓存 4s、预读 0.5s——demuxer 初始
     // 预取目标从 16s 降到 4s（cache-secs 覆盖 readahead 取大者），首帧更快；
     // 保守档（蜂窝/未知，默认）：沿用 bufferSec/bufferSize 旧值（16s/4MB）
