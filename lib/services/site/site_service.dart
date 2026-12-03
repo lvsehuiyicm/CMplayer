@@ -1577,8 +1577,10 @@ class SiteController extends GetxController {
         // jar 位置串：本站 jar 字段优先（fromJson 已读），空则继承配置顶层
         // spider（FongMi Site.objectFrom 同语义）；相对路径以配置 URL 为
         // 基座归一，远程 url;md5;hash 与绝对路径原样透传（J1 JarLoader 处理）
-        site.sourceType = 'jar-online';
-        site.api = api.trim();
+        // 两条连续赋值改 cascade：cascade_invocations（#65 静态门，1581:9）
+        site
+          ..sourceType = 'jar-online'
+          ..api = api.trim();
         if (site.jar.isEmpty) site.jar = _topSpiderJar(json);
         if (site.jar.isNotEmpty) {
           site.jar = _normalizeJarLocation(site.jar, configUrl);
