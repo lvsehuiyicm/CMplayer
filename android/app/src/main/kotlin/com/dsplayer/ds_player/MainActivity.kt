@@ -150,6 +150,9 @@ class MainActivity : FlutterActivity() {
         qjsEngineBridge.attach(flutterEngine.dartExecutor.binaryMessenger)
         // Python 爬虫插件桥（docs/plugin/PY-PLUGIN-DESIGN.md §6.1）：探测/权限/绑定/AIDL 转发
         PyPluginBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Jar 爬虫桥（J1，jar-plan.md）：主进程 DexClassLoader 加载 jar →
+        // 反射实例化 csp_ spider → 调六方法；Dart 侧 J2 再接 JarSpiderClient。
+        JarSpiderBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
         // 通用文件/目录选择桥（services/path_picker.dart）：SAF 选择器 + 厂商兼容
         PathPickerBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
         // 桥接式内核宿主（docs/player/BRIDGE-KERNEL-DESIGN.md）：

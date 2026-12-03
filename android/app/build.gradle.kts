@@ -28,6 +28,11 @@ configurations.all {
 dependencies {
     implementation("io.github.carguo:gsyijkjava:1.0.0")
     implementation("io.github.carguo:gsyvideoplayer-ex_so:13.2.1")
+    // J1 jar 加载：TVBox spider 运行时支持库（:catvod 模块，FongMi fork 原样搬入）。
+    implementation(project(":catvod"))
+    // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
+    //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 }
 
 
@@ -77,6 +82,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
+        //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
+        coreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {

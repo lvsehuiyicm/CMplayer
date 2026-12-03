@@ -20,7 +20,10 @@ pluginManagement {
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.1.0" apply false
+    id("com.android.library") version "9.1.0" apply false
     id("org.jetbrains.kotlin.android") version "2.4.0" apply false
 }
 
 include(":app")
+// J1 jar 加载：:catvod 是 TVBox spider 运行时支持库（FongMi fork 原样搬入）。
+include(":catvod")
