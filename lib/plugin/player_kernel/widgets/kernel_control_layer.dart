@@ -12,6 +12,7 @@ import 'package:ds_player/plugin/player_kernel/player_scene.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_bottom_bar.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_icons.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_info_overlay.dart';
+import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_progress_bar.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_top_bar.dart';
 import 'package:ds_player/services/subtitle/external_sub_controller.dart';
@@ -450,6 +451,8 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
       'player.episodes': () => widget.onShowEpisodes?.call(),
       'player.repeat': () => widget.onCycleRepeat?.call(),
       'player.danmu': () => toggleDanmakuOf(k),
+      // 屏显 OSD 总开关（顶栏快捷钮同源；UiActions 泛化 tap 覆盖）
+      'player.osd': PlayerOsd.toggleEnabled,
       'player.pip': () => widget.onEnterPip?.call(),
       // DLNA 投屏入口（sheets.showCast 可空：null 时顶栏不渲染按钮，
       // UiActions 同口径不注册——tap 提示不存在属预期）
@@ -645,6 +648,17 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                 ),
               );
             }),
+          ),
+          // 屏显 OSD（2.1.6）：与控制层平级（不进上面 AnimatedOpacity），
+          // 控制栏自动隐藏后仍在；显隐只认屏显开关。IgnorePointer：四角
+          // 文字不参与命中，手势仍归视频层与控制层
+          Positioned.fill(
+            child: IgnorePointer(
+              child: KernelOsdOverlay(
+                kernel: widget.kernel,
+                title: widget.title,
+              ),
+            ),
           ),
           // 临时倍速 OSD（YouTube TV 式）：按住 OK 期间中央常显当前倍速
           // （longPressStatus Rx 驱动），松开恢复原速即消失；纯提示。

@@ -180,6 +180,14 @@ abstract final class SettingBoxKey {
   static const String showFSActionItem = 'showFSActionItem';
   static const String showFsLockBtn = 'showFsLockBtn';
   static const String showFsScreenshotBtn = 'showFsScreenshotBtn';
+  // 播放器屏显 OSD（2.1.6）：总开关 + 左上标题/分辨率、右上时钟、
+  // 左下进度时间、右下网速五个分项
+  static const String osdEnabled = 'osdEnabled';
+  static const String osdShowTitle = 'osdShowTitle';
+  static const String osdShowResolution = 'osdShowResolution';
+  static const String osdShowClock = 'osdShowClock';
+  static const String osdShowProgress = 'osdShowProgress';
+  static const String osdShowSpeed = 'osdShowSpeed';
   static const String enableShrinkVideoSize = 'enableShrinkVideoSize';
   static const String darkVideoPage = 'darkVideoPage';
   static const String showWindowTitleBar = 'showWindowTitleBar';

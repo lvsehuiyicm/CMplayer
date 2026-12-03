@@ -9,6 +9,7 @@ import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/models/common/super_resolution_type.dart';
 import 'package:ds_player/plugin/player_kernel/models/video_fit_type.dart';
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
+import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart';
 import 'package:ds_player/services/player/background_play.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
@@ -219,8 +220,91 @@ List<Widget> buildPlayerSection(
         },
       ),
     ]),
+
+    // 屏显 OSD（2.1.6）：总开关 + 五个分项各一行开关；总开关关时分项
+    // 置灰不可点（开总开关才生效）。开关即时写 Pref + Rx，画面上浮层
+    // 同步变；面板内刷新靠 refresh()
+    SwitchListTile(
+      dense: true,
+      title: const Text('屏显', style: TextStyle(fontSize: 14)),
+      subtitle: const Text(
+        '画面四角常显标题 / 分辨率 / 时钟 / 进度 / 网速，控制栏隐藏时仍在',
+        style: TextStyle(fontSize: 12),
+      ),
+      value: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setEnabled(on);
+        refresh();
+      },
+    ),
+    _osdItemRow(
+      title: '标题',
+      subtitle: '左上角第一行',
+      value: PlayerOsd.showTitle.value,
+      masterOn: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setShowTitle(on);
+        refresh();
+      },
+    ),
+    _osdItemRow(
+      title: '分辨率',
+      subtitle: '左上角第二行，如 1920 x 798',
+      value: PlayerOsd.showResolution.value,
+      masterOn: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setShowResolution(on);
+        refresh();
+      },
+    ),
+    _osdItemRow(
+      title: '时钟',
+      subtitle: '右上角，如 21:55:02',
+      value: PlayerOsd.showClock.value,
+      masterOn: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setShowClock(on);
+        refresh();
+      },
+    ),
+    _osdItemRow(
+      title: '进度时间',
+      subtitle: '左下角，如 01:39 / 13:09',
+      value: PlayerOsd.showProgress.value,
+      masterOn: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setShowProgress(on);
+        refresh();
+      },
+    ),
+    _osdItemRow(
+      title: '网速',
+      subtitle: '右下角，如 6.3 MB/s',
+      value: PlayerOsd.showSpeed.value,
+      masterOn: PlayerOsd.enabled.value,
+      onChanged: (on) {
+        PlayerOsd.setShowSpeed(on);
+        refresh();
+      },
+    ),
   ];
 }
+
+/// 屏显分项开关行（总开关关时置灰不可点）
+Widget _osdItemRow({
+  required String title,
+  required String subtitle,
+  required bool value,
+  required bool masterOn,
+  required ValueChanged<bool> onChanged,
+}) =>
+    SwitchListTile(
+      dense: true,
+      title: Text(title, style: const TextStyle(fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      value: value,
+      onChanged: masterOn ? onChanged : null,
+    );
 
 /// 通用枚举选择对话框（SimpleDialog，当前值高亮主题色）
 Future<T?> showEnumDialog<T>(

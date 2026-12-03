@@ -7,6 +7,7 @@ import 'package:ds_player/common/widgets/custom_icon.dart'
     show CustomIcons;
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_icons.dart';
+import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/subtitle/external_sub_controller.dart';
 import 'package:ds_player/utils/platform_utils.dart';
@@ -219,6 +220,21 @@ class _KernelTopBarState extends State<KernelTopBar> {
                     );
                   },
                 ),
+              // 屏显 OSD 总开关（2.1.6）：字幕钮同款 _ibtn + 激活态着色，
+              // 常驻（不依赖字幕/弹幕源）；点一下开关整个屏显
+              Obx(
+                () => _ibtn(
+                  'player.osd',
+                  Icon(
+                    Icons.info_outline,
+                    size: 19,
+                    color: PlayerOsd.enabled.value
+                        ? _kMockupBlue
+                        : Colors.white,
+                  ),
+                  PlayerOsd.toggleEnabled,
+                ),
+              ),
               if (hasDanmaku && fullScreen) ...[
                 _ibtn(
                   'player.danmu_list',

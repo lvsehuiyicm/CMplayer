@@ -502,6 +502,43 @@ abstract final class Pref {
   static bool get showFsScreenshotBtn =>
       _setting.get(SettingBoxKey.showFsScreenshotBtn, defaultValue: true);
 
+  /// 播放器屏显 OSD（2.1.6）：总开关 + 五个分项，默认全开
+  static bool get osdEnabled =>
+      _setting.get(SettingBoxKey.osdEnabled, defaultValue: true);
+
+  static set osdEnabled(bool v) =>
+      _setting.put(SettingBoxKey.osdEnabled, v);
+
+  static bool get osdShowTitle =>
+      _setting.get(SettingBoxKey.osdShowTitle, defaultValue: true);
+
+  static set osdShowTitle(bool v) =>
+      _setting.put(SettingBoxKey.osdShowTitle, v);
+
+  static bool get osdShowResolution =>
+      _setting.get(SettingBoxKey.osdShowResolution, defaultValue: true);
+
+  static set osdShowResolution(bool v) =>
+      _setting.put(SettingBoxKey.osdShowResolution, v);
+
+  static bool get osdShowClock =>
+      _setting.get(SettingBoxKey.osdShowClock, defaultValue: true);
+
+  static set osdShowClock(bool v) =>
+      _setting.put(SettingBoxKey.osdShowClock, v);
+
+  static bool get osdShowProgress =>
+      _setting.get(SettingBoxKey.osdShowProgress, defaultValue: true);
+
+  static set osdShowProgress(bool v) =>
+      _setting.put(SettingBoxKey.osdShowProgress, v);
+
+  static bool get osdShowSpeed =>
+      _setting.get(SettingBoxKey.osdShowSpeed, defaultValue: true);
+
+  static set osdShowSpeed(bool v) =>
+      _setting.put(SettingBoxKey.osdShowSpeed, v);
+
   static bool get enableShrinkVideoSize =>
       _setting.get(SettingBoxKey.enableShrinkVideoSize, defaultValue: true);
 
