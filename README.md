@@ -59,7 +59,7 @@ CMplayer 是一个**通用的规则聚合与运行环境管理工具**：以「�
 
 ## 快速开始（获取）
 
-预编译产物见 [Releases](https://github.com/lvsehuiyicm/OpenDsPlayer/releases)（推 tag 自动构建发布）：
+预编译产物见 [Releases](https://github.com/lvsehuiyicm/CMplayer/releases)（推 tag 自动构建发布）：
 
 - **Android 本体**：arm64（主发）/ arm32（老设备）/ x86_64（模拟器），含 ExoPlayer 内核
 - **MPV 内核插件 APK**：安装后可在播放器设置中切换 MPV 内核
@@ -120,7 +120,7 @@ flutter build windows --release   # 产物 build/windows/x64/runner/Release/
 ## 项目结构
 
 ```
-OpenDsPlayer/
+CMplayer/
 ├── lib/                         # 业务代码（Dart）
 │   ├── main.dart                # 启动：binding → GStorage → 服务装配 → GetMaterialApp
 │   ├── router/  http/           # 路由表 / 网络层（dio：http2 / 重试 / gzip+br）

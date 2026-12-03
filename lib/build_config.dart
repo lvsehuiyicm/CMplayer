@@ -16,5 +16,5 @@ abstract final class BuildConfig {
 
   /// Releases 页（插件分发渠道，docs/plugin/PLUGIN-DISTRIBUTION.md §一）
   static const String releasesUrl =
-      'https://github.com/lvsehuiyicm/OpenDsPlayer/releases';
+      'https://github.com/lvsehuiyicm/CMplayer/releases';
 }
