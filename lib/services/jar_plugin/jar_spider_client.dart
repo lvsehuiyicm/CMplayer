@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert' show base64;
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'package:ds_player/models/t4/t4.dart';
@@ -94,6 +94,21 @@ class JarSpiderClient {
   /// 与 [_ensureLoaded] 同体（合流 + 已加载短路），失败不记入，下次重试。
   Future<void> warmup() => _ensureLoaded();
 
+  /// 被动读（首页/分类）前的装载探针：jar 装载失败返回 false，调用方按
+  /// 空结果处理，不抛。装载成功返回 true。只拦 JarSpiderException
+  /// （文件缺失/不可加载/类缺失/超时/未配置 jar 这一类装载失败）；
+  /// 其它异常仍上抛。失败不记入 _loaded，下次重拉再试（用户补齐文件
+  /// 后刷新即恢复）；在途装载经 _warming 合流复用，不重复 loadJar。
+  Future<bool> _loadOkForPassiveRead() async {
+    try {
+      await _ensureLoaded();
+      return true;
+    } on JarSpiderException catch (e) {
+      debugPrint('[jar] ${site.key} 被动读跳过（jar 装载失败）：$e');
+      return false;
+    }
+  }
+
   /// 桥 call 直调：返回 JSON 字符串；空串 = 无数据（null）；桥失败 =
   /// PlatformException(JAR_FAILED) → JarSpiderException。
   /// [limitMethod] 是 LocalSourceLimits 档位名（home/homeVod/category/
@@ -138,6 +153,13 @@ class JarSpiderClient {
   /// 首页：homeContent(class+filters) + homeVideoContent(list) 并行；
   /// 结果缓存 5min（PyResultCache，命中零桥调用）。空结果不进缓存
   /// （上游偶发空一旦落缓存，自愈重拉会撞脏缓存秒回空，py 同款教训）
+  ///
+  /// jar 装载失败时按空结果处理，不抛：两个 _invoke 都从 _ensureLoaded
+  /// 起步，装载失败会让记录 .wait 攒出 ParallelWaitError 拖垮整页
+  /// （2.1.5 实锤：帧享影视 xm817.png 文件缺失 → 首页整页报错）。
+  /// 降级只限被动首页拉取——主动点开/播放仍经 detail/play 走
+  /// _ensureLoaded 抛错提示；装载成功后的方法调用失败仍上抛（源可达
+  /// 但方法报错，是另一类失败，不在此处吞掉）。
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
           List<T4Vod> list})?>
       home() async {
@@ -154,6 +176,7 @@ class JarSpiderClient {
         list: List<T4Vod>.of(rec.list),
       );
     }
+    if (!await _loadOkForPassiveRead()) return null;
     final (content, vod) = await (
       _invoke('homeContent', {'filter': true}, 'home'),
       _invoke('homeVideoContent', {}, 'homeVod'),
@@ -185,7 +208,11 @@ class JarSpiderClient {
   }
 
   /// 分类：结果缓存 60s；空页仅在已到底时缓存（「空页+还有下一页」是
-  /// 上游异常信号，落缓存会把空态固化到自愈重拉，py 同款教训）
+  /// 上游异常信号，落缓存会把空态固化到自愈重拉，py 同款教训）。
+  ///
+  /// jar 装载失败时按空页处理（与 home() 同口径：首页分类浏览也不
+  /// 进报错页）。降级返回的空页不进缓存（提前返回，跳过 put），
+  /// 用户补齐文件后刷新即恢复；主动点开/播放不受影响。
   Future<T4Page> category({
     required String tid,
     int pg = 1,
@@ -196,6 +223,9 @@ class JarSpiderClient {
     if (hit is T4Page) {
       return T4Page(
           list: List.of(hit.list), page: hit.page, hasNext: hit.hasNext);
+    }
+    if (!await _loadOkForPassiveRead()) {
+      return T4Page(list: [], page: pg, hasNext: false);
     }
     final json = await _invoke('categoryContent',
         {'tid': tid, 'pg': '$pg', 'filter': true, 'extend': ext}, 'category');
