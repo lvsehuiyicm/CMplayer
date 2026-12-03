@@ -25,6 +25,7 @@ import 'package:ds_player/common/widgets/vod_card_layout_controller.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/home/home_controller.dart';
 import 'package:ds_player/pages/web/web_pane.dart';
+import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -345,6 +346,23 @@ class _HomePageState extends State<HomePage> {
             trailingWidget: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // 搜索入口（2.1.3）：与点播页同款——进搜索页（默认搜当前接口下
+                // 所有可搜源；指定搜索源里可只搜当前源）。图标与布局按钮同款。
+                DsFocusBox(
+                  onActivate: _openSearch,
+                  borderRadius: 6,
+                  child: IconButton(
+                    tooltip: '搜索',
+                    iconSize: 18,
+                    constraints:
+                        const BoxConstraints(minWidth: 30, minHeight: 30),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.search),
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: _openSearch,
+                  ),
+                ),
+                const SizedBox(width: 4),
                 // 卡片布局切换（与点播页同款面板）
                 DsFocusBox(
                   onActivate: _pickCardLayout,
@@ -795,6 +813,19 @@ class _HomePageState extends State<HomePage> {
     }
     CategoryChipsBar.ensureChipVisible('home', picked);
   }
+
+  /// 路由跳转防抖（与点播页 _navDebored 同款，100ms）：连点只进一次搜索页。
+  DateTime _lastNavTap = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _navDebored(VoidCallback go) {
+    final now = DateTime.now();
+    if (now.difference(_lastNavTap) < const Duration(milliseconds: 100)) return;
+    _lastNavTap = now;
+    go();
+  }
+
+  /// 搜索入口：进搜索页（与点播页「搜索」按钮同款目的地）。
+  void _openSearch() => _navDebored(() => Get.toNamed(Routes.search));
 
   /// 卡片布局切换（与点播页共享面板，7 种布局）
   Future<void> _pickCardLayout() async {
