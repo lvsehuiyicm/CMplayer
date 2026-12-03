@@ -7,6 +7,7 @@ import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/drpy3/drpy3_spider_client.dart';
+import 'package:ds_player/services/jar_plugin/jar_spider_client.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/py_plugin/py_spider_client.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
@@ -467,6 +468,9 @@ class LocalGateway {
     } else if (site.isPy) {
       final result = await _callPyProxy(req, site);
       await _writeProxyResult(req, result);
+    } else if (site.isJar) {
+      final result = await _callJarProxy(req, site);
+      await _writeProxyResult(req, result);
     } else if (site.isDrpy3) {
       // drpy3 源代理：引擎内源 proxy 钩子（五元组，如央视频 wasm 解密链路）
       final segUrl = req.uri.queryParameters['url'] ?? '';
@@ -579,6 +583,19 @@ class LocalGateway {
           .proxyRaw(_proxyParams(req), PySourceStore.envFor(site));
     } catch (e) {
       debugPrint('[gateway] py proxy failed: $e');
+      return null;
+    }
+  }
+
+  /// jar 源代理：经 MethodChannel 走 jar 内 Proxy 类（FongMi
+  /// BaseLoader.proxy → JarLoader.proxy 同语义），返回三元组
+  /// [status, contentType, bodyBytes] 供 [_writeProxyResult] 直写。
+  Future<List?> _callJarProxy(HttpRequest req, T4Site site) async {
+    try {
+      // 超时由内层 LocalSourceLimits 档位表裁决（proxy 档 60s）
+      return await JarSpiderClient(site).proxyRaw(_proxyParams(req));
+    } catch (e) {
+      debugPrint('[gateway] jar proxy failed: $e');
       return null;
     }
   }

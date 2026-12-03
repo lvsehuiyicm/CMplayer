@@ -9,6 +9,7 @@ import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/log/log_settings.dart';
 import 'package:ds_player/services/py_plugin/py_spider_client.dart';
 import 'package:ds_player/services/drpy3/drpy3_spider_client.dart';
+import 'package:ds_player/services/jar_plugin/jar_spider_client.dart';
 import 'package:ds_player/services/web/web_resolvers.dart' show WebVodRegistry;
 import 'package:ds_player/services/qjs_plugin/qjs_spider_client.dart';
 import 'package:ds_player/services/t4/cms_client.dart';
@@ -35,6 +36,9 @@ class T4Client {
   Drpy3SpiderClient? _drpy3;
   Drpy3SpiderClient get drpy3 => _drpy3 ??= Drpy3SpiderClient(site);
 
+  JarSpiderClient? _jar;
+  JarSpiderClient get jar => _jar ??= JarSpiderClient(site);
+
   CmsClient? _cms;
   CmsClient get cms => _cms ??= CmsClient(site);
 
@@ -42,7 +46,7 @@ class T4Client {
   static const _slowMs = 5000;
 
   String get _srcLabel =>
-      '${site.name}${site.isPy ? '[py]' : site.isQjs ? '[qjs]' : site.isDrpy3 ? '[drpy3]' : site.isCms ? '[cms${site.cmsType}]' : ''}';
+      '${site.name}${site.isPy ? '[py]' : site.isQjs ? '[qjs]' : site.isDrpy3 ? '[drpy3]' : site.isJar ? '[jar]' : site.isCms ? '[cms${site.cmsType}]' : ''}';
 
   /// 接口计时+日志包装（成功 I / 失败 E / >5s W；traceId 由 LogBus 快照
   /// 自动关联当前操作链）。所有源类型（http/py Binder/qjs 引擎）的耗时
@@ -160,6 +164,7 @@ class T4Client {
     if (site.isPy) return py.home();
     if (site.isQjs) return qjs.home();
     if (site.isDrpy3) return drpy3.home();
+    if (site.isJar) return jar.home();
     if (site.isCms) return cms.home();
     // Web 源无协议层（UI 即源，docs/web/WEB-SOURCE-DESIGN.md）：内容区
     // 整体让位 WebPane，协议方法短路空页防误调（切源竞态窗口的 home 拉取）。
@@ -214,6 +219,7 @@ class T4Client {
     if (site.isPy) return py.category(tid: tid, pg: pg, ext: ext);
     if (site.isQjs) return qjs.category(tid: tid, pg: pg, ext: ext);
     if (site.isDrpy3) return drpy3.category(tid: tid, pg: pg, ext: ext);
+    if (site.isJar) return jar.category(tid: tid, pg: pg, ext: ext);
     if (site.isCms) return cms.category(tid: tid, pg: pg, ext: ext);
     if (site.isWeb) return T4Page(list: <T4Vod>[], page: pg, hasNext: false);
     final params = <String, String>{
@@ -290,6 +296,7 @@ class T4Client {
     if (site.isPy) return py.detail(vodId);
     if (site.isQjs) return qjs.detail(vodId);
     if (site.isDrpy3) return drpy3.detail(vodId);
+    if (site.isJar) return jar.detail(vodId);
     if (site.isCms) return cms.detail(vodId);
     // Web 源：详情 = ds.openVod 推入的静态数据（WebVodRegistry，无协议层）
     if (site.isWeb) return WebVodRegistry.lookup(site.key, vodId);
@@ -319,6 +326,7 @@ class T4Client {
     if (site.isPy) return py.search(keyword, pg: pg);
     if (site.isQjs) return qjs.search(keyword, pg: pg);
     if (site.isDrpy3) return drpy3.search(keyword, pg: pg);
+    if (site.isJar) return jar.search(keyword, pg: pg);
     if (site.isCms) return cms.search(keyword, pg: pg);
     if (site.isWeb) return T4Page(list: <T4Vod>[], page: pg, hasNext: false);
     final json = await _get({'wd': keyword, 'pg': '$pg'});
@@ -347,6 +355,7 @@ class T4Client {
     if (site.isPy) return py.playRaw(playUrl: playUrl, flag: flag);
     if (site.isQjs) return qjs.playRaw(playUrl: playUrl, flag: flag);
     if (site.isDrpy3) return drpy3.playRaw(playUrl: playUrl, flag: flag);
+    if (site.isJar) return jar.playRaw(playUrl: playUrl, flag: flag);
     // Web 源：直链集（电视 HLS/FLV 等无 resolve 标记）无 play 协议——
     // null → PlayResolver 直链兜底；webresolve:// 哨兵在 resolver 前置拦截
     if (site.isWeb) return Future.value(null);
@@ -372,22 +381,16 @@ class T4Client {
     if (site.isPy) return py.action(action: action, value: value);
     if (site.isQjs) return qjs.action(action);
     if (site.isDrpy3) return drpy3.action(action, value: value);
+    if (site.isJar) return jar.action(action: action, value: value);
     return T4Request.get(_uri({'ac': 'action', 'action': action, 'value': value}).toString());
   }
 
   /// 测活：detail ids=1 空跑
   Future<bool> ping() async {
-    if (site.isQjs) {
-      try {
-        final r = await home();
-        return r != null && (r.list.isNotEmpty || r.classes.isNotEmpty);
-      } catch (_) {
-        return false;
-      }
-    }
-    if (site.isDrpy3) {
-      // dr3 测活：home 非空即活（与 qjs 同口径；HTTP ac=detail 分支对
-      // file:// api 源恒失败——此前 dr3 源测活永远红）
+    if (site.isQjs || site.isDrpy3 || site.isJar) {
+      // qjs/drpy3/jar 测活：home 非空即活（与 qjs 同口径；HTTP ac=detail 分支对
+      // file:// api 源恒失败——此前 dr3 源测活永远红；jar 源的 detail('1')
+      // 对网盘爬虫无意义，同样走 home）
       try {
         final r = await home();
         return r != null && (r.list.isNotEmpty || r.classes.isNotEmpty);

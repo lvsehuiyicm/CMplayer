@@ -56,13 +56,19 @@ class T4Site {
   /// 源声明静态动作（more.actions，全局动作弹窗聚合用；无声明 = 空）
   List<SiteActionDecl> moreActions;
 
+  /// jar 爬虫源的 jar 位置串（J2 模型字段，J3 解析层填写）：远程
+  /// `url;md5;hash` / 本地路径 / file:// / assets；空串 = 未配置。
+  /// 无 jar 的站继承配置顶层 spider（J3），解析层负责回填。
+  String jar;
+
   /// 站点来源协议（docs/plugin/PY-PLUGIN-DESIGN.md §6.3）：
   /// 't4'=drpyS JS 源（HTTP 直连，默认）；'py-online'=在线 py 源（接口 type=3
   /// 条目，api 存原始脚本 URL，本体下载缓存后由插件执行）；'py-local'=sdcard
   /// 本地 py 源（api 为空，直接读 /sdcard/cmplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
   /// 'qjs-online'=在线 JS 爬虫源（type=3 api 含 .js，QuickJS 插件执行，
   /// docs/plugin/QJS-PLUGIN-DESIGN.md §6.1）；'qjs-local'=sdcard 本地 JS 源；
-  /// 'cms0'=CMS XML 资源站 / 'cms1'=CMS JSON 资源站（接口 type=0/1 条目，
+  /// 'jar-online'=jar 爬虫源（type=3 api 为 csp_XXX，DexClassLoader 加载
+  /// jar 执行，J2 客户端 + J3 解析放行）；'cms0'=CMS XML 资源站 / 'cms1'=CMS JSON 资源站（接口 type=0/1 条目，
   /// MacCMS 采集协议直连，docs/t4/CMS-ADAPTER-DESIGN.md）；
   /// 'web'=Web 源（type=3 家族 html 分支，api 指向一个 HTML 页面——在线
   /// https?:// / 本地 file:// / web:// 任意网页；WebView 渲染 + ds 桥调用
@@ -75,6 +81,7 @@ class T4Site {
     required this.name,
     required this.api,
     this.ext = '',
+    this.jar = '',
     this.searchable = 1,
     this.quickSearch = 0,
     this.filterable = 1,
@@ -100,13 +107,17 @@ class T4Site {
   /// T4Client 据此把 home/category/detail/search 转发给 CmsClient
   bool get isCms => sourceType == 'cms0' || sourceType == 'cms1';
 
+  /// jar 源（csp_XXX，api 为爬虫类名）——T4Client 据此把六方法转发给
+  /// JarSpiderClient
+  bool get isJar => sourceType == 'jar-online';
+
   /// Web 源（type=3 家族 html 分支，docs/web/WEB-SOURCE-DESIGN.md）——
   /// 首页/点播内容区整体让位 WebPane（WebView），播放链经 webresolve:// 惰性
   /// 解析；无协议层六方法（detail 走 WebVodRegistry 静态数据）
   bool get isWeb => sourceType == 'web';
 
   /// 反解为 TVBox 配置 type 数字（源配置查看/导出口径，2026-10-11 换源
-  /// 长按菜单）：cms0→0 / cms1→1 / type=3 家族（py/qjs/drpy3/web）→ 3 / t4→4
+  /// 长按菜单）：cms0→0 / cms1→1 / type=3 家族（py/qjs/drpy3/jar/web）→ 3 / t4→4
   int get tvboxType => switch (sourceType) {
         'cms0' => 0,
         'cms1' => 1,
@@ -116,6 +127,7 @@ class T4Site {
         'qjs-local' ||
         'drpy3-online' ||
         'drpy3-local' ||
+        'jar-online' ||
         'web' => 3,
         _ => 4,
       };
@@ -127,11 +139,12 @@ class T4Site {
           ? 1
           : -1;
 
-  /// 搜索/分类等请求是否走通用 HTTP api 地址。引擎类源（py/qjs/drpy3/cms/web）
+  /// 搜索/分类等请求是否走通用 HTTP api 地址。引擎类源（py/qjs/drpy3/jar/cms/web）
   /// 由 T4Client 分发给各自通道执行、不消费 api 地址（py-local 的 api 恒空串，
   /// web 的 api 是 HTML 页面地址），
   /// 入口过滤（如聚合搜索「可搜索源」）不得拿 api 空否挡它们。
-  bool get usesHttpApi => !isPy && !isQjs && !isDrpy3 && !isCms && !isWeb;
+  bool get usesHttpApi =>
+      !isPy && !isQjs && !isDrpy3 && !isJar && !isCms && !isWeb;
 
   factory T4Site.fromJson(Map<String, dynamic> json) {
     final ext = json['ext'];
@@ -140,6 +153,7 @@ class T4Site {
       name: json['name']?.toString() ?? '',
       api: json['api']?.toString() ?? '',
       ext: ext is Map ? jsonEncode(ext) : ext?.toString() ?? '',
+      jar: json['jar']?.toString() ?? '',
       searchable: _toInt(json['searchable'], 1),
       quickSearch: _toInt(json['quickSearch'], 0),
       filterable: _toInt(json['filterable'], 1),
@@ -175,6 +189,7 @@ class T4Site {
     'name': name,
     'api': api,
     'ext': ext,
+    'jar': jar,
     'searchable': searchable,
     'quickSearch': quickSearch,
     'filterable': filterable,

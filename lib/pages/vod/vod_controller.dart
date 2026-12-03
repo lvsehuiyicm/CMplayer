@@ -64,10 +64,11 @@ class VodController extends PagedController<T4Vod>
 
   @override
   Future<void> reload() async {
-    // 数据重置场景（切分类/切筛选/下拉刷新）强制 py 结果缓存过期重拉
-    // （docs/infra/IMAGE-PY-PERF-DEV-PLAN.md T15 失效路径）
+    // 数据重置场景（切分类/切筛选/下拉刷新）强制 py/jar 结果缓存过期重拉
+    // （docs/infra/IMAGE-PY-PERF-DEV-PLAN.md T15 失效路径；jar 复用
+    // 同一 PyResultCache）
     final cur = currentSite;
-    if (cur != null && cur.isPy) PyResultCache.invalidate(cur.key);
+    if (cur != null && (cur.isPy || cur.isJar)) PyResultCache.invalidate(cur.key);
     await super.reload();
     // 分类重建补漏（2026-09-20 冷启动竞态实锤）：翻页链不重建 classes——
     // 首拉失败后用户下拉刷新，推荐数据（category(tid='')）能出来但分类

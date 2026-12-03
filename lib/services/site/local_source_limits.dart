@@ -111,11 +111,11 @@ abstract final class LocalSourceLimits {
 
   // ===== 站点级：本地引擎适用档位，HTTP 源按调用方语境 =====
 
-  /// 是否走本地引擎的源（py / qjs(dr2·cat) / drpy3）。
+  /// 是否走本地引擎的源（py / qjs(dr2·cat) / drpy3 / jar）。
   /// 档位表只辖它们；t4/cms 等 HTTP 源的超时在 HTTP 层
   /// （`Pref.requestTimeout`），不归本表管。
   static bool isLocalEngineSite(T4Site site) =>
-      site.isPy || site.isQjs || site.isDrpy3;
+      site.isPy || site.isQjs || site.isDrpy3 || site.isJar;
 
   /// 站点级超时：
   /// - 本地引擎源 → 档位表 [timeoutOf]；

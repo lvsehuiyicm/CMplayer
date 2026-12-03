@@ -1,0 +1,400 @@
+import 'dart:async';
+import 'dart:convert' show base64;
+
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/py_plugin/py_result_cache.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
+    show LocalGatewayPort;
+import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
+import 'package:ds_player/utils/json_utils.dart';
+
+/// 大响应 isolate 解析（与 PySpiderClient 同口径：>256KB 走 compute）
+Map<String, dynamic>? _decodeMap(String raw) => JsonUtils.parseMap(raw);
+
+/// jar 源调用失败（桥侧 JAR_FAILED 透传的类名+消息原样保留，诊断用；
+/// 调用方按「异常 = 失败、null = 空数据」区分，不吞成空列表）
+class JarSpiderException implements Exception {
+  final String message;
+  const JarSpiderException(this.message);
+  @override
+  String toString() => 'JarSpiderException: $message';
+}
+
+/// jar 源客户端：与 T4Client/PySpiderClient/QjsSpiderClient 六方法同构
+/// （对外返回同构结构，调用点无感）。实际执行在主进程 DexClassLoader
+/// 加载的 jar 爬虫里，经 MethodChannel `com.dsplayer/jar_spider`
+///（J1 JarSpiderBridge）调用；spider 调用是同步阻塞网络，桥侧已切
+/// 后台线程池，Dart 侧只做档位限时与结果解析。
+///
+/// 超时与缓存（复用 py 通道口径）：方法级超时走 LocalSourceLimits 档位表
+/// （读 15s / play 20s / action·proxy 60s，性能档）；首次调用的 jar
+/// 装载（下载/拷贝 + DexClassLoader + spider 实例化 + init）走
+/// coldStartLimit（性能档 45s）；home 5min / category 60s 结果缓存
+/// 复用 PyResultCache（按 site.key 隔离，与 py 源同库；空结果不进缓存）。
+class JarSpiderClient {
+  JarSpiderClient(this.site);
+  final T4Site site;
+
+  static const _channel = MethodChannel('com.dsplayer/jar_spider');
+  static const _bigResp = 256 * 1024;
+
+  /// 已预热（loadJar 成功）的源 key；jar 内容变化时桥侧 parseJar 按
+  /// md5/长度/修改时间逐出重载，Dart 侧无需跟版本号。失败不记入，
+  /// 下次调用重试。
+  static final _loaded = <String>{};
+
+  /// 在途装载（按源 key 合流，跨 client 实例共享；与 Drpy3SpiderClient
+  /// 的 _loading 同款竞态防护——首页并行 + 切源并发时不重复 loadJar）
+  static final _warming = <String, Future<void>>{};
+
+  /// 源失效（下拉刷新/源内容变化）：清预热标记 + 结果缓存；桥侧
+  /// DexClassLoader 缓存不清（多源共享，逐出由 bridge 的 clear 管）
+  static void invalidate(String key) {
+    _loaded.remove(key);
+    _warming.remove(key);
+    PyResultCache.invalidate(key);
+  }
+
+  /// 首次调用装载 jar（远程 url;md5;hash 下载 / 本地拷贝 / assets），
+  /// 后续调用直接走桥侧缓存的 spider 实例。jar 未配置 = 明确失败，
+  /// 不进调用。
+  Future<void> _ensureLoaded() {
+    if (_loaded.contains(site.key)) return Future.value();
+    final existing = _warming[site.key];
+    if (existing != null) return existing;
+    final fut = _loadJar().whenComplete(() {
+      _warming.remove(site.key);
+    });
+    _warming[site.key] = fut;
+    return fut;
+  }
+
+  Future<void> _loadJar() async {
+    if (site.jar.isEmpty) {
+      throw const JarSpiderException('该源未配置 jar');
+    }
+    try {
+      await LocalSourceLimits.run(
+        _channel.invokeMethod('loadJar', {'jar': site.jar}),
+        'init',
+        limitOverride: LocalSourceLimits.coldStartLimit,
+        onTimeout: () => throw const JarSpiderException('jar 加载超时'),
+      );
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? 'jar 加载失败');
+    }
+    _loaded.add(site.key);
+  }
+
+  /// 桥 call 直调：返回 JSON 字符串；空串 = 无数据（null）；桥失败 =
+  /// PlatformException(JAR_FAILED) → JarSpiderException。
+  /// [limitMethod] 是 LocalSourceLimits 档位名（home/homeVod/category/
+  /// search/detail/play/action），与 spider 方法名不是同一个词。
+  Future<String?> _callRaw(
+    String method,
+    Map<String, dynamic> args,
+    String limitMethod,
+  ) async {
+    await _ensureLoaded();
+    try {
+      return await LocalSourceLimits.run(
+        _channel.invokeMethod<String>('call', {
+          'jar': site.jar,
+          'key': site.key,
+          'api': site.api,
+          'ext': site.ext,
+          'method': method,
+          'args': args,
+        }),
+        limitMethod,
+        onTimeout: () => throw const JarSpiderException('引擎调用超时'),
+      );
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? 'jar 调用失败');
+    }
+  }
+
+  /// call + JSON 解析（大响应走 isolate，与 PySpiderClient 同口径）
+  Future<Map<String, dynamic>?> _invoke(
+    String method,
+    Map<String, dynamic> args,
+    String limitMethod,
+  ) async {
+    final raw = await _callRaw(method, args, limitMethod);
+    if (raw == null || raw.isEmpty) return null;
+    return raw.length > _bigResp ? compute(_decodeMap, raw) : _decodeMap(raw);
+  }
+
+  // ============ T4Client 同构六方法 ============
+
+  /// 首页：homeContent(class+filters) + homeVideoContent(list) 并行；
+  /// 结果缓存 5min（PyResultCache，命中零桥调用）。空结果不进缓存
+  /// （上游偶发空一旦落缓存，自愈重拉会撞脏缓存秒回空，py 同款教训）
+  Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
+          List<T4Vod> list})?>
+      home() async {
+    final ck = PyResultCache.keyOf(site.key, 'home', ['1']);
+    final hit = PyResultCache.get(ck, isHome: true);
+    if (hit != null) {
+      final rec = hit as ({List<T4Category> classes,
+          Map<String, List<T4FilterGroup>> filters, List<T4Vod> list});
+      // 拷贝出队：防调用方改动污染缓存
+      return (
+        classes: List<T4Category>.of(rec.classes),
+        filters: rec.filters
+            .map((k, v) => MapEntry(k, List<T4FilterGroup>.of(v))),
+        list: List<T4Vod>.of(rec.list),
+      );
+    }
+    final (content, vod) = await (
+      _invoke('homeContent', {'filter': true}, 'home'),
+      _invoke('homeVideoContent', {}, 'homeVod'),
+    ).wait;
+    if (content == null) return null;
+    final classes = (content['class'] as List? ?? [])
+        .map((e) => T4Category.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final filters = <String, List<T4FilterGroup>>{};
+    final rawFilters = content['filters'];
+    if (rawFilters is Map) {
+      rawFilters.forEach((tid, groups) {
+        if (groups is List) {
+          filters[tid.toString()] = groups
+              .map((g) => T4FilterGroup.fromJson(Map<String, dynamic>.from(g as Map)))
+              .toList();
+        }
+      });
+    }
+    final result = (
+      classes: classes,
+      filters: filters,
+      list: _parseVodList(vod?['list']),
+    );
+    if (result.classes.isNotEmpty || result.list.isNotEmpty) {
+      PyResultCache.put(site.key, ck, result);
+    }
+    return result;
+  }
+
+  /// 分类：结果缓存 60s；空页仅在已到底时缓存（「空页+还有下一页」是
+  /// 上游异常信号，落缓存会把空态固化到自愈重拉，py 同款教训）
+  Future<T4Page> category({
+    required String tid,
+    int pg = 1,
+    Map<String, String> ext = const {},
+  }) async {
+    final ck = PyResultCache.keyOf(site.key, 'category', [tid, pg, 1, ext]);
+    final hit = PyResultCache.get(ck);
+    if (hit is T4Page) {
+      return T4Page(
+          list: List.of(hit.list), page: hit.page, hasNext: hit.hasNext);
+    }
+    final json = await _invoke('categoryContent',
+        {'tid': tid, 'pg': '$pg', 'filter': true, 'extend': ext}, 'category');
+    final list = _parseVodList(json?['list']);
+    final page =
+        T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    if (page.list.isNotEmpty || !page.hasNext) {
+      PyResultCache.put(site.key, ck, page);
+    }
+    return page;
+  }
+
+  /// 详情：ids 按 spider 语义传数组；回显缺 vod_id 时用请求参数回填
+  Future<T4Vod?> detail(String vodId) async {
+    final json =
+        await _invoke('detailContent', {'ids': [vodId]}, 'detail');
+    final rawList = json?['list'];
+    if (rawList is List) {
+      for (final raw in rawList) {
+        if (raw is Map && (raw['vod_id'] == null || raw['vod_id'] == '')) {
+          raw['vod_id'] = vodId;
+        }
+      }
+    }
+    final list = _parseVodList(rawList);
+    for (final vod in list) {
+      if (vod.vodId == vodId) return vod;
+    }
+    return list.isEmpty ? null : list.first;
+  }
+
+  /// 搜索：quick 恒 false（quickSearch 站点开关只影响是否参与全局聚合）
+  Future<T4Page> search(String keyword, {int pg = 1}) async {
+    final json = await _invoke('searchContent',
+        {'key': keyword, 'quick': false, 'pg': '$pg'}, 'search');
+    final list = _parseVodList(json?['list']);
+    return T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+  }
+
+  /// 播放：返回与 T4 playRaw 同构的原始 JSON（进既有 PlayResolver 管线，
+  /// parse/jx/header 字段原样透传）。proxy:// 播放地址按 FongMi 语义
+  /// 改写为本地网关 /api 代理地址（网关未启动时原样透传，播放器侧失败；
+  /// 网关 _handleProxy 的 jar 分支接管后由 spider Proxy 类供流）。
+  Future<Map<String, dynamic>?> playRaw({
+    required String playUrl,
+    String flag = '',
+  }) async {
+    final json = await _invoke('playerContent',
+        {'flag': flag, 'id': playUrl, 'vipFlags': const <String>[]}, 'play');
+    if (json == null) return null;
+    final url = json['url']?.toString() ?? '';
+    if (url.startsWith('proxy://')) {
+      final base = LocalGatewayPort.proxyBase(site.key);
+      if (base != null) {
+        json['url'] = '$base?${url.substring('proxy://'.length)}';
+      }
+    }
+    return json;
+  }
+
+  /// 源内动作透传（响应可能为对象或纯文本，同 T4Client.action 语义）。
+  /// value 透传给桥（spider.action 是单参协议，桥侧只取 action；带值
+  /// 的源把值拼进 action 串，catvod 约定如此）
+  Future<dynamic> action({required String action, String value = ''}) async {
+    final raw = await _callRaw(
+        'action', {'action': action, 'value': value}, 'action');
+    if (raw == null || raw.isEmpty) return null;
+    return JsonUtils.parse(raw) ?? raw;
+  }
+
+  // ============ 代理与解析（网关 /proxy、解析池用） ============
+
+  /// 源 proxy 调用（本地网关 /proxy 转发，PySpiderClient.proxyRaw 同构）。
+  /// 返回三元组 [status, contentType, bodyBytes] 供 _writeProxyResult
+  /// 直写；桥侧 data 是 base64，这里解成字节（toBytes=1 的 base64Url
+  /// 解码与桥的标注 base64 不兼容，不走那条路）。
+  Future<List?> proxyRaw(Map<String, String> params) async {
+    await _ensureLoaded();
+    try {
+      final res = await LocalSourceLimits.run(
+        _channel.invokeMapMethod<String, dynamic>('proxy', {
+          'jar': site.jar,
+          'params': params,
+        }),
+        'proxy',
+        onTimeout: () => throw const JarSpiderException('代理调用超时'),
+      );
+      if (res == null) throw const JarSpiderException('代理无响应');
+      final code = (res['code'] as num?)?.toInt() ?? 502;
+      final contentType =
+          res['contentType']?.toString() ?? 'application/octet-stream';
+      final data = res['data']?.toString() ?? '';
+      var bytes = <int>[];
+      if (data.isNotEmpty) {
+        try {
+          bytes = base64.decode(data);
+        } catch (_) {
+          bytes = <int>[];
+        }
+      }
+      return [code, contentType, bytes];
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? '代理调用失败');
+    }
+  }
+
+  /// 解析池用（FongMi ParseJob.jsonExtend 同语义）：jar 内 Json* 解析器
+  /// 对 parses 表 + 待解析 URL 做解析；返回原始 JSON（J3 解析池接线时消费）
+  Future<Map<String, dynamic>?> jsonExt(
+    Map<String, String> jxs,
+    String url,
+  ) async {
+    await _ensureLoaded();
+    try {
+      final raw = await LocalSourceLimits.run(
+        _channel.invokeMethod<String>('jsonExt', {
+          'jar': site.jar,
+          'key': site.key,
+          'jxs': jxs,
+          'url': url,
+        }),
+        'proxy',
+        onTimeout: () => throw const JarSpiderException('解析调用超时'),
+      );
+      if (raw == null || raw.isEmpty) return null;
+      return _decodeMap(raw);
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? '解析调用失败');
+    }
+  }
+
+  /// 解析池用（FongMi ParseJob.jsonExtendMix 同语义）：混合解析器
+  Future<Map<String, dynamic>?> jsonExtMix(
+    String flag,
+    String name,
+    Map<String, Map<String, String>> jxs,
+    String url,
+  ) async {
+    await _ensureLoaded();
+    try {
+      final raw = await LocalSourceLimits.run(
+        _channel.invokeMethod<String>('jsonExtMix', {
+          'jar': site.jar,
+          'flag': flag,
+          'key': site.key,
+          'name': name,
+          'jxs': jxs,
+          'url': url,
+        }),
+        'proxy',
+        onTimeout: () => throw const JarSpiderException('解析调用超时'),
+      );
+      if (raw == null || raw.isEmpty) return null;
+      return _decodeMap(raw);
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? '解析调用失败');
+    }
+  }
+
+  /// 列出 jar 内的 spider 类（csp_XXX 形态；J3 源检测/校验用）
+  Future<List<String>> listSpiders() async {
+    await _ensureLoaded();
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>(
+          'listSpiders', {'jar': site.jar});
+      final list = res?['spiders'];
+      if (list is List) return list.map((e) => e.toString()).toList();
+      return const [];
+    } on PlatformException catch (e) {
+      throw JarSpiderException(e.message ?? '列出爬虫失败');
+    }
+  }
+
+  /// 桥测活（不触 jar 加载）
+  Future<bool> ping() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<String, dynamic>('ping', {});
+      return res?['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ============ 内部 ============
+
+  List<T4Vod> _parseVodList(dynamic raw) {
+    if (raw is! List) return [];
+    return raw
+        .map((e) => T4Vod.fromJson(Map<String, dynamic>.from(e as Map)))
+        .where((v) => v.isValid)
+        .toList();
+  }
+
+  bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) {
+    if (json == null) return false;
+    final pagecount =
+        toIntOrNull(json['pagecount']) ?? toIntOrNull(json['totalPages']);
+    if (pagecount != null) return pg < pagecount;
+    if (list.isEmpty) return false;
+    final total = toIntOrNull(json['total']) ?? toIntOrNull(json['recordcount']);
+    final limit = toIntOrNull(json['limit']) ?? toIntOrNull(json['pagesize']);
+    if (total != null && limit != null && limit > 0) return pg * limit < total;
+    return true;
+  }
+}
