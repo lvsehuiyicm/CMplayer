@@ -1,6 +1,8 @@
 import 'package:ds_player/common/density.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/app_sheet.dart';
+import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/shared/site_actions_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/common/widgets/pill_button.dart';
@@ -11,6 +13,7 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/site_family.dart';
 import 'package:ds_player/utils/storage_pref.dart';
+import 'package:ds_player/utils/wide_layout.dart';
 // material_ui fork 的 Theme 是独立 InheritedWidget：flutter/material 的
 // Theme.of 拿不到主题会回落 M3 默认紫，主题相关组件必须走 material_ui
 import 'package:material_ui/material_ui.dart';
@@ -283,6 +286,149 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
       SiteController.to.setCurrent(s);
     }
     Navigator.of(context).pop(s);
+  }
+
+  /// 改名（2.1.7，列表布局行尾铅笔）：只改名字；本地文件源连磁盘文件
+  /// 一起改名，接口源只记覆盖表（配置文件不动）。
+  Future<void> _renameSite(T4Site s) async {
+    final nameCtrl = TextEditingController(text: s.name);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('改名', style: TextStyle(fontSize: 16)),
+        content: ClearableTextField(
+          controller: nameCtrl,
+          // TV 语义下才 autofocus（readOnly 接管后不弹 IME）
+          autofocus: isTvKeyboardSemantics,
+          decoration: const InputDecoration(labelText: '源名称'),
+        ),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Get.back<void>(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v = nameCtrl.text.trim();
+                if (v.isEmpty) {
+                  SmartDialog.showToast('名称不能为空');
+                  return;
+                }
+                if (v.contains(RegExp(r'[/\\:*?"<>|]'))) {
+                  SmartDialog.showToast('名称不能包含 / \\ : * ? " < > |');
+                  return;
+                }
+                Get.back<String>(result: v);
+              },
+              child: const Text('保存'),
+            ),
+          ]),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    if (newName == null || !mounted) return;
+    final err = await SiteController.to.renameSite(s, newName);
+    if (!mounted) return;
+    if (err != null) {
+      SmartDialog.showToast(err);
+      return;
+    }
+    SmartDialog.showToast('已改名');
+    setState(() {});
+  }
+
+  /// 删除（2.1.7，列表布局行尾 ×）：弹两个选项——「删除列表源」（只从
+  /// 列表拿掉，刷新后还能回来）/「删除列表和文件源」（连本地文件夹里的
+  /// 源文件一起删，删了就没了；仅文件源有此项，删文件前再确认一次）。
+  /// 删正在用的源 → 自动切到被删源的下一个（末尾则切上一个，删空关弹窗）。
+  Future<void> _deleteSite(
+    T4Site s,
+    List<T4Site> visible,
+    int index,
+  ) async {
+    final ctl = SiteController.to;
+    final fileBacked = SiteController.isFileBackedLocalSite(s);
+    final isManual = s.key.startsWith('manual_');
+    final content = fileBacked
+        ? '「删除列表源」只从列表拿掉，刷新后还能回来；「删除列表和文件源」会同时删除手机上的源文件，删了就没了。'
+        : isManual
+            ? '只从列表拿掉，可在回收站里恢复。'
+            : '只从列表拿掉，刷新后会重新出现。';
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          '删除「${s.name}」？',
+          style: const TextStyle(fontSize: 16),
+        ),
+        content: Text(content),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Get.back<void>(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Get.back<int>(result: 0),
+              child: const Text('删除列表源'),
+            ),
+            if (fileBacked)
+              FilledButton(
+                onPressed: () => Get.back<int>(result: 1),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                  foregroundColor: Theme.of(ctx).colorScheme.onError,
+                ),
+                child: const Text('删除列表和文件源'),
+              ),
+          ]),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    // 先算下一个源（删之前按当前可见列表）
+    T4Site? next;
+    if (index + 1 < visible.length) {
+      next = visible[index + 1];
+    } else if (index - 1 >= 0) {
+      next = visible[index - 1];
+    }
+    final effectiveCurrentKey =
+        widget.currentSiteKey ?? ctl.current.value?.key;
+    final wasCurrent = effectiveCurrentKey == s.key;
+    if (choice == 1) {
+      final ok = await confirmAction(
+        context,
+        content: '删除「${s.name}」？会同时删除手机上的源文件，确定吗？',
+        confirmText: '删除',
+      );
+      if (!ok || !mounted) return;
+      final err = await ctl.deleteSiteWithFile(s);
+      if (!mounted) return;
+      if (err != null) {
+        SmartDialog.showToast(err);
+        return;
+      }
+    } else {
+      await ctl.deleteListOnly(s);
+      if (!mounted) return;
+    }
+    if (wasCurrent) {
+      if (widget.currentSiteKey != null) {
+        ctl.setHomeSiteKey(next?.key);
+      } else {
+        ctl.setCurrent(next);
+      }
+    }
+    if (ctl.sites.isEmpty) {
+      // 删空了 → 关弹窗（烛龙同款）
+      Navigator.of(context).pop();
+      return;
+    }
+    SmartDialog.showToast('已删除');
+    setState(() {});
   }
 
   void _selectTag(String tag) {
@@ -772,6 +918,45 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                                         ),
                                       ),
                                     ),
+                                  // 2.1.7：列表布局才有的铅笔（改名）+ ×（删除），
+                                  // 行尾小图标；点图标不触发行切换（IconButton
+                                  // 自己吃掉手势）。网格/紧凑/纯图标三个分支
+                                  // 不画这两个图标。
+                                  const SizedBox(width: 4),
+                                  SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: IconButton(
+                                      tooltip: '改名',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      iconSize: 20,
+                                      icon: const Icon(Icons.edit),
+                                      onPressed: () => _renameSite(s),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: IconButton(
+                                      tooltip: '删除',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      iconSize: 20,
+                                      icon: Icon(
+                                        Icons.close,
+                                        color: cs.error,
+                                      ),
+                                      onPressed: () =>
+                                          _deleteSite(s, sites, i),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

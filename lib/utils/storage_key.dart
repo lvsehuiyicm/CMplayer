@@ -567,6 +567,10 @@ abstract final class SiteBoxKey {
   /// 站点自定义嗅探正则规则（`Map<siteKey, List<RegExp>>`）
   static const String sniffRules = 'sniffRules';
 
+  /// 接口源改名覆盖表（`Map<siteKey, 显示名>`，FongMi site_names 同款）：
+  /// 接口配置文件本身不动，改名只记在这里，`_loadProfileSites` 加载时套用。
+  static const String siteNameOverrides = 'siteNameOverrides';
+
   /// 全局嗅探规则（`List<Map>`：hosts/include/exclude/script，
   /// 按域名匹配不绑源，FongMi RuleConfig 对齐，2026-10-12）
   static const String sniffGlobalRules = 'sniffGlobalRules';

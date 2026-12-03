@@ -1,5 +1,5 @@
 import 'dart:convert' show JsonEncoder, jsonEncode;
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, FileSystemEntity, FileSystemEntityType;
 import 'dart:async' show unawaited;
 
 import 'package:ds_player/utils/json_utils.dart';
@@ -781,11 +781,27 @@ class SiteController extends GetxController {
   List<T4Site> _loadProfileSites(String id) {
     final raw = GStorage.site.get(_profileSitesKey(id));
     if (raw is List) {
-      return raw
-          .map((e) => T4Site.fromDbMap(Map<String, dynamic>.from(e as Map)))
-          .toList();
+      // 接口源改名覆盖表（2.1.7）：改名只记覆盖表，配置文件本身不动，
+      // 这里加载时套用——刷新重载配置也不会丢改名。
+      final overrides = _siteNameOverrides();
+      return raw.map((e) {
+        final s = T4Site.fromDbMap(Map<String, dynamic>.from(e as Map));
+        final renamed = overrides[s.key];
+        if (renamed != null) s.name = renamed;
+        return s;
+      }).toList();
     }
     return [];
+  }
+
+  /// 接口源改名覆盖表（`Map<key, 显示名>`，FongMi site_names 同款）
+  Map<String, String> _siteNameOverrides() {
+    final raw = GStorage.site.get(SiteBoxKey.siteNameOverrides) as Map? ?? {};
+    return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+  }
+
+  void _saveSiteNameOverrides(Map<String, String> overrides) {
+    GStorage.site.put(SiteBoxKey.siteNameOverrides, overrides);
   }
 
   /// 回收站恢复接口源 → 回写活跃 profile 的持久层（R1-B 补链，2026-10-15
@@ -1807,6 +1823,264 @@ class SiteController extends GetxController {
         setCurrent(site);
       }
     }
+  }
+
+  // ============ 换源弹窗删除/改名（2.1.7） ============
+
+  /// 文件源判定（换源弹窗「删除列表和文件源」选项与改名文件联动只对
+  /// 这五类本地文件源出现）：key 前缀归五家本地 store 管。
+  static bool isFileBackedLocalSite(T4Site s) =>
+      s.key.startsWith(PySourceStore.localKeyPrefix) ||
+      s.key.startsWith(QjsSourceStore.localKeyPrefix) ||
+      s.key.startsWith(Drpy3SourceStore.localKeyPrefix) ||
+      s.key.startsWith(Dr2SourceStore.localKeyPrefix) ||
+      s.key.startsWith(WebSourceStore.localKeyPrefix);
+
+  /// 本地文件源的 key 前缀（改名时新 key = 前缀 + 新 stem）
+  static String? _localKeyPrefixOf(T4Site s) {
+    for (final p in [
+      PySourceStore.localKeyPrefix,
+      QjsSourceStore.localKeyPrefix,
+      Drpy3SourceStore.localKeyPrefix,
+      Dr2SourceStore.localKeyPrefix,
+      WebSourceStore.localKeyPrefix,
+    ]) {
+      if (s.key.startsWith(p)) return p;
+    }
+    return null;
+  }
+
+  /// 本地文件源的显示名后缀（改名时从新名尾部剥掉它得文件 stem）：
+  /// 各 store 的 displayNameSuffix 同款。
+  static String? _localDisplaySuffix(T4Site s) {
+    final key = s.key;
+    if (key.startsWith(PySourceStore.localKeyPrefix)) {
+      return PySourceStore.displayNameSuffix;
+    }
+    if (key.startsWith(QjsSourceStore.localKeyPrefix)) {
+      return QjsSourceStore.displayNameSuffix;
+    }
+    if (key.startsWith(Drpy3SourceStore.localKeyPrefix)) {
+      return Drpy3SourceStore.displayNameSuffix;
+    }
+    if (key.startsWith(Dr2SourceStore.localKeyPrefix)) {
+      return Dr2SourceStore.displayNameSuffix;
+    }
+    if (key.startsWith(WebSourceStore.localKeyPrefix)) {
+      return WebSourceStore.displayNameSuffix;
+    }
+    return null;
+  }
+
+  /// 本地文件源的磁盘路径（改名/连文件删除用）：py 走 PySourceStore
+  /// （子目录 + 三形态解析）；qjs/drpy3 的 api 就是绝对路径；dr2 的
+  /// ext 是 `file://绝对路径`；web 的 api 是文件或目录绝对路径。
+  /// 非文件源返回 null。
+  static String? _localFilePath(T4Site s) {
+    final key = s.key;
+    if (key.startsWith(PySourceStore.localKeyPrefix)) {
+      return PySourceStore.localSourcePath(key);
+    }
+    if (key.startsWith(QjsSourceStore.localKeyPrefix) ||
+        key.startsWith(Drpy3SourceStore.localKeyPrefix) ||
+        key.startsWith(WebSourceStore.localKeyPrefix)) {
+      return s.api.isEmpty ? null : s.api;
+    }
+    if (key.startsWith(Dr2SourceStore.localKeyPrefix)) {
+      final ext = s.ext;
+      return ext.startsWith('file://') ? ext.substring(7) : null;
+    }
+    return null;
+  }
+
+  /// 改名后其余字段原样带走的新条目（api/ext 按新文件路径回填）
+  T4Site _renamedSite(
+    T4Site site,
+    String newKey,
+    String newName,
+    String newPath,
+  ) {
+    var api = site.api;
+    var ext = site.ext;
+    if (site.key.startsWith(QjsSourceStore.localKeyPrefix) ||
+        site.key.startsWith(Drpy3SourceStore.localKeyPrefix) ||
+        site.key.startsWith(WebSourceStore.localKeyPrefix)) {
+      api = newPath;
+    } else if (site.key.startsWith(Dr2SourceStore.localKeyPrefix)) {
+      ext = 'file://$newPath';
+    }
+    // py-local 的 api 恒空，不动
+    return T4Site(
+      key: newKey,
+      name: newName,
+      api: api,
+      ext: ext,
+      jar: site.jar,
+      searchable: site.searchable,
+      quickSearch: site.quickSearch,
+      filterable: site.filterable,
+      mergeList: site.mergeList,
+      icon: site.icon,
+      category: site.category,
+      fromProfile: site.fromProfile,
+      sourceType: site.sourceType,
+      moreActions: site.moreActions,
+    );
+  }
+
+  /// 只改名的新条目（key 不变，手动/接口源改名用）
+  T4Site _withName(T4Site site, String newName) => T4Site(
+        key: site.key,
+        name: newName,
+        api: site.api,
+        ext: site.ext,
+        jar: site.jar,
+        searchable: site.searchable,
+        quickSearch: site.quickSearch,
+        filterable: site.filterable,
+        mergeList: site.mergeList,
+        icon: site.icon,
+        category: site.category,
+        fromProfile: site.fromProfile,
+        sourceType: site.sourceType,
+        moreActions: site.moreActions,
+      );
+
+  /// 改名（换源弹窗铅笔入口，2.1.7）：只改名字。
+  /// - 本地文件源：磁盘文件同步改名（同目录、新 stem、原后缀），key 跟随
+  ///   新文件；py 改名后触发一次强制同步收敛路径索引与 sha 基线。
+  /// - 手动源：只改记录名。
+  /// - 接口源：写入名称覆盖表（配置文件本身不动）。
+  /// 返回 null = 成功；非 null = 失败原因文案（调用方 toast）。
+  Future<String?> renameSite(T4Site site, String newName) async {
+    final name = newName.trim();
+    if (name.isEmpty) return '名称不能为空';
+    if (name.contains(RegExp(r'[/\\:*?"<>|]'))) {
+      return '名称不能包含 / \\ : * ? " < > |';
+    }
+    if (name == site.name) return null;
+    // 接口源：只记覆盖表（配置文件不动），视图当场改名
+    if (!isManualOrLocalSite(site)) {
+      final overrides = _siteNameOverrides();
+      overrides[site.key] = name;
+      _saveSiteNameOverrides(overrides);
+      updateSite(_withName(site, name));
+      return null;
+    }
+    // 手动源：只改记录名
+    if (site.key.startsWith('manual_')) {
+      updateSite(_withName(site, name));
+      return null;
+    }
+    // 本地文件源：文件改名 + key 跟随
+    if (!isFileBackedLocalSite(site)) {
+      // 兜底：本地源但无文件路径可循（键异常）——只改记录名，
+      // 下次同步可能按磁盘名刷回
+      updateSite(_withName(site, name));
+      return null;
+    }
+    final prefix = _localKeyPrefixOf(site);
+    if (prefix == null) return '该源不支持改名';
+    final suffix = _localDisplaySuffix(site) ?? '';
+    var stem = name;
+    if (suffix.isNotEmpty && stem.endsWith(suffix)) {
+      stem = stem.substring(0, stem.length - suffix.length).trim();
+    }
+    if (stem.isEmpty) return '名称不能为空';
+    final newKey = '$prefix$stem';
+    if (newKey == site.key) return null;
+    if (byKey(newKey) != null || _manualSites.containsKey(newKey)) {
+      return '已有同名源';
+    }
+    final oldPath = _localFilePath(site);
+    if (oldPath == null ||
+        FileSystemEntity.typeSync(oldPath) ==
+            FileSystemEntityType.notFound) {
+      return '源文件不存在，无法改名';
+    }
+    final isDir =
+        FileSystemEntity.typeSync(oldPath) == FileSystemEntityType.directory;
+    final parent = File(oldPath).parent.path;
+    final ext = isDir ? '' : oldPath.substring(oldPath.lastIndexOf('.'));
+    final newPath = '$parent/$stem$ext';
+    if (FileSystemEntity.typeSync(newPath) != FileSystemEntityType.notFound) {
+      return '已有同名文件';
+    }
+    // py 三形态同 stem 共 key：新 stem 下任一形态已存在都会撞 key
+    if (site.key.startsWith(PySourceStore.localKeyPrefix)) {
+      for (final morph in const ['.py', '.pyc', '.so']) {
+        if (morph == ext) continue;
+        if (FileSystemEntity.typeSync('$parent/$stem$morph') !=
+            FileSystemEntityType.notFound) {
+          return '已有同名文件';
+        }
+      }
+    }
+    try {
+      if (isDir) {
+        Directory(oldPath).renameSync(newPath);
+      } else {
+        File(oldPath).renameSync(newPath);
+      }
+    } catch (e) {
+      return '改名失败：$e';
+    }
+    final renamed = _renamedSite(site, newKey, '$stem$suffix', newPath);
+    _manualSites.remove(site.key);
+    _manualSites[newKey] = renamed;
+    final idx = sites.indexWhere((s) => s.key == site.key);
+    if (idx >= 0) sites[idx] = renamed;
+    _persistSites();
+    if (current.value?.key == site.key) setCurrent(renamed);
+    if (homeSiteKey.value == site.key) setHomeSiteKey(newKey);
+    if (site.key.startsWith(PySourceStore.localKeyPrefix)) {
+      // 收敛 py 路径索引与 sha 基线（新 key 无 applied 记录时同步会重刷
+      // 头元数据，值与改名后一致）
+      unawaited(syncPyLocalSources(force: true));
+    }
+    return null;
+  }
+
+  /// 换源弹窗「删除列表源」（2.1.7）：只从列表拿掉，文件/接口配置不动，
+  /// 刷新后还能回来——接口源：profile 刷新重载即回（`_rebuildSites`
+  /// 不查回收站）；本地文件源：不写回收站（写了会被同步的
+  /// trashedSafeKeys 拦住、刷新回不来），同步重扫即回；手动源：进
+  /// 回收站（无重扫可回，回收站恢复）。
+  Future<void> deleteListOnly(T4Site site) async {
+    if (isManualOrLocalSite(site) && !site.key.startsWith('manual_')) {
+      removeSite(site.key);
+    } else {
+      await trashSites([site.key], from: 'picker');
+    }
+  }
+
+  /// 换源弹窗「删除列表和文件源」（2.1.7）：连磁盘上的源文件一起删，
+  /// 删了就没了（不写回收站）。仅文件源有效；源文件已不在时只清列表。
+  /// 返回 null = 成功；非 null = 失败原因文案。
+  Future<String?> deleteSiteWithFile(T4Site site) async {
+    if (!isFileBackedLocalSite(site)) return '该源没有本地文件';
+    final path = _localFilePath(site);
+    if (path != null) {
+      try {
+        if (site.key.startsWith(PySourceStore.localKeyPrefix)) {
+          await PySourceStore.deleteLocal(site.key);
+        } else {
+          final type = FileSystemEntity.typeSync(path);
+          if (type == FileSystemEntityType.directory) {
+            Directory(path).deleteSync(recursive: true);
+          } else if (type == FileSystemEntityType.file) {
+            File(path).deleteSync();
+          }
+          if (site.key.startsWith(Drpy3SourceStore.localKeyPrefix)) {
+            unawaited(Drpy3SpiderClient.invalidate(site.key));
+          }
+        }
+      } catch (e) {
+        return '删除文件失败：$e';
+      }
+    }
+    removeSite(site.key);
+    return null;
   }
 
   /// 当前源三元组（供详情/收藏/历史携带）
