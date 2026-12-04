@@ -1099,7 +1099,8 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.smallCardWidth, defaultValue: 240.0);
 
   /// 图片下载并发数（P0-3：唯一事实源——Dart 下载队列并发与 Android
-  /// 原生线程池尺寸都跟随此值，无每主机限制）。热切换原生池由设置页
+  /// 原生线程池尺寸都跟随此值；2.1.12 起同一图床另有 4 路上限，见
+  /// T4ImageCache._maxPerHost）。热切换原生池由设置页
   /// 回调调 T4ImageCache.syncNativeWorkers（本文件不 import image_cache，
   /// 防依赖成环）
   static int get imageWorkers =>

@@ -10,6 +10,7 @@ import 'package:ds_player/common/widgets/paged.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/site/boot_guard.dart';
 import 'package:ds_player/services/site/engine_prewarmer.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -155,6 +156,11 @@ class HomeController extends PagedController<T4Vod>
         pg: page,
         ext: filterSelection,
       );
+      // 首屏数据一到即预取前 12 张海报（2026-12-04 海报首屏慢）：
+      // 先下进磁盘缓存，网格挂载时直接命中，不等卡片上屏才开下
+      if (page == 1) {
+        T4ImageCache.prefetchPosters(res.list.map((v) => v.vodPic));
+      }
       return PagedResult(res.list, hasNext: res.hasNext);
     }
     if (page == 1) {
@@ -175,6 +181,8 @@ class HomeController extends PagedController<T4Vod>
           filterCache
             ..clear()
             ..addAll(disk.filters);
+          // 快照数据直接上屏：海报多半还是冷的，顺手预取首屏 12 张
+          T4ImageCache.prefetchPosters(disk.list.map((v) => v.vodPic));
           list.value = List<T4Vod>.of(disk.list);
           appliedDisk = true;
         }
@@ -195,6 +203,7 @@ class HomeController extends PagedController<T4Vod>
           ..clear()
           ..addAll(res?.filters ?? {});
         final items = res?.list ?? <T4Vod>[];
+        T4ImageCache.prefetchPosters(items.map((v) => v.vodPic));
         // 首页推荐多数源支持 ac=category 同参数翻页；不可翻页时由空页终止
         return PagedResult(items, hasNext: items.isNotEmpty);
       } catch (_) {

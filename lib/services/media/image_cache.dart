@@ -13,6 +13,7 @@ import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:ds_player/models/t4/t4.dart' show parseT4PicUrl;
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
 import 'package:ds_player/utils/local_path.dart';
@@ -103,12 +104,36 @@ abstract final class T4ImageCache {
   }
 
   /// 下载并发唯一事实源 = imageWorkers（P0-3：删除旧 min(6) 硬闸与
-  /// 失实的「解码闸门」注释——解码由引擎处理不受此设置控制；无每主机
-  /// 限制，单一图床也允许跑满设置值，严格限流的图床由用户调低设置）
+  /// 失实的「解码闸门」注释——解码由引擎处理不受此设置控制）。
+  /// 全局并发之外，同一图床另有 [_maxPerHost] 上限（2026-12-04
+  /// 海报首屏慢：16 路齐发撞小图床的按 IP 限流会被拖到 15 秒超时）。
   static int get _downloadConcurrency => Pref.imageWorkers.clamp(1, 16);
+
+  /// 同一图床最大并发下载数（全局 16 路之内再分主机节流）
+  static const int _maxPerHost = 4;
+
+  /// 各主机当前在途下载数（与 _running 同增同减）
+  static final Map<String, int> _runningByHost = {};
 
   static int _running = 0;
   static final List<_QueueEntry> _queue = [];
+
+  static bool _hostAtCap(String host) =>
+      host.isNotEmpty && (_runningByHost[host] ?? 0) >= _maxPerHost;
+
+  /// 选下一条可出队的任务：priority 先（FIFO）、其余后（FIFO），
+  /// 跳过已达每主机上限的条目；全部被限流时返回 -1，等在途任务腾槽。
+  static int _nextEligibleIndex() {
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = 0; i < _queue.length; i++) {
+        final e = _queue[i];
+        if ((e.priority ? 0 : 1) != pass) continue;
+        if (_hostAtCap(e.host)) continue;
+        return i;
+      }
+    }
+    return -1;
+  }
 
   /// 入队任务：priority 任务优先出队；normal 等待 >2s 自动升 priority
   /// （防可视任务持续插队饿死普通任务）。
@@ -118,11 +143,14 @@ abstract final class T4ImageCache {
       if (!e.priority && e.enqueuedAt.isBefore(deadline)) e.priority = true;
     }
     while (_running < _downloadConcurrency && _queue.isNotEmpty) {
-      // 先捞 priority（FIFO），无则取队头
-      var idx = _queue.indexWhere((e) => e.priority);
-      if (idx < 0) idx = 0;
+      final idx = _nextEligibleIndex();
+      if (idx < 0) break; // 全是被限流主机，等在途任务完成再泵
+      final entry = _queue.removeAt(idx);
       _running++;
-      _queue.removeAt(idx).run();
+      if (entry.host.isNotEmpty) {
+        _runningByHost[entry.host] = (_runningByHost[entry.host] ?? 0) + 1;
+      }
+      entry.run();
     }
   }
 
@@ -241,6 +269,24 @@ abstract final class T4ImageCache {
     }
   }
 
+  /// 首屏海报预取（2026-12-04 海报首屏慢）：分类/首页数据到后，
+  /// 先把前 [count] 张（默认 12 张，约一屏）的字节下进磁盘缓存，
+  /// 网格挂载时直接命中。fire-and-forget：不阻塞列表渲染、不抛错；
+  /// priority: false——离屏预热不抢可视卡片的槽位（可视卡片随后
+  /// 以 priority: true 加入同一份在途下载，见 fetchFile 去重）。
+  /// 只预取首屏，不扫整列；空图跳过。
+  static void prefetchPosters(Iterable<String> rawPicUrls, {int count = 12}) {
+    var n = 0;
+    for (final raw in rawPicUrls) {
+      if (n >= count) break;
+      if (raw.isEmpty) continue;
+      n++;
+      final (:url, :headers) = parseT4PicUrl(raw);
+      if (url.isEmpty) continue;
+      unawaited(fetchFile(url, headers, priority: false));
+    }
+  }
+
   static Future<File?> _fetchFile(
     String url,
     Map<String, String> headers, {
@@ -278,8 +324,8 @@ abstract final class T4ImageCache {
         return file;
       }
     } catch (_) {}
-    // 2) 下载（并发限流 + 分段可取消）
-    final r = await _download(url, headers,
+    // 2) 下载（并发限流 + 分段可取消 + 暂时性失败屏上自动重试）
+    final r = await _downloadRetrying(url, headers,
         priority: priority, cancel: cancel);
     final bytes = r.bytes;
     if (bytes == null || bytes.isEmpty) {
@@ -287,7 +333,8 @@ abstract final class T4ImageCache {
         _failedPermanent.add(url);
         _memPut(url, null); // 与 bytes 版 fetch 的失败记忆保持一致
       }
-      return null; // 暂时性失败不记忆：滚回视口 T4Image 重建自然重发
+      return null; // 暂时性失败不记忆：已在屏上自动重试 2 次仍失败才
+      // 返回；滚回视口 T4Image 重建再重发
     }
     unawaited(_computeAspect(url, bytes));
     final file = File('${(await _cacheDir()).path}/${_key(url)}');
@@ -348,7 +395,37 @@ abstract final class T4ImageCache {
       },
       priority: priority,
       cancel: cancel,
+      host: Uri.tryParse(url)?.host ?? '',
     );
+  }
+
+  /// 下载 + 暂时性失败屏上自动重试（海报首屏用，_fetchFile 专属）：
+  /// 初始 1 次 + 最多 2 次重试，退避 3 秒 → 5 秒；只重试暂时性失败
+  /// （429/5xx/超时/断网），403/404 确定性失败与取消立即返回。
+  /// 退避在队外等（每次重下重新排队，不占下载槽位）；取消令牌触发
+  /// 即停——卡片滚出视口 dispose 后不再为它烧流量。
+  static Future<_DlResult> _downloadRetrying(
+    String url,
+    Map<String, String> headers, {
+    bool priority = false,
+    CancelToken? cancel,
+  }) async {
+    const backoffs = [Duration(seconds: 3), Duration(seconds: 5)];
+    var r = await _download(url, headers, priority: priority, cancel: cancel);
+    for (final backoff in backoffs) {
+      final bytes = r.bytes;
+      if (bytes != null && bytes.isNotEmpty) return r;
+      if (r.permanent || r.cancelled) return r;
+      if (cancel?.isCancelled ?? false) {
+        return const _DlResult(null, cancelled: true);
+      }
+      await Future<void>.delayed(backoff);
+      if (cancel?.isCancelled ?? false) {
+        return const _DlResult(null, cancelled: true);
+      }
+      r = await _download(url, headers, priority: priority, cancel: cancel);
+    }
+    return r;
   }
 
   static int _cancelSeq = 0;
@@ -470,10 +547,12 @@ abstract final class T4ImageCache {
     Future<_DlResult> Function() task, {
     bool priority = false,
     CancelToken? cancel,
+    String host = '',
   }) {
     final completer = Completer<_DlResult>();
     _queue.add(_QueueEntry(
       priority: priority,
+      host: host,
       run: () async {
         try {
           if (cancel?.isCancelled ?? false) {
@@ -485,6 +564,14 @@ abstract final class T4ImageCache {
           completer.complete(const _DlResult(null));
         } finally {
           _running--;
+          if (host.isNotEmpty) {
+            final n = (_runningByHost[host] ?? 1) - 1;
+            if (n <= 0) {
+              _runningByHost.remove(host);
+            } else {
+              _runningByHost[host] = n;
+            }
+          }
           _pump();
         }
       },
@@ -803,12 +890,14 @@ bool _looksLikeSvg(Uint8List bytes) {
   return head.contains('<svg') || head.contains('doctype svg');
 }
 
-/// 下载队列条目：priority = 可视插队（等待 >2s 的 normal 会被 _pump 自动升级）
+/// 下载队列条目：priority = 可视插队（等待 >2s 的 normal 会被 _pump 自动升级）；
+/// host = 图片主机（Uri.host），供每主机并发上限；空 = 不参与限流
 class _QueueEntry {
-  _QueueEntry({required this.run, this.priority = false})
+  _QueueEntry({required this.run, this.priority = false, this.host = ''})
       : enqueuedAt = DateTime.now();
 
   final Future<void> Function() run;
   bool priority;
+  final String host;
   final DateTime enqueuedAt;
 }

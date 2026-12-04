@@ -2,6 +2,7 @@ import 'package:ds_player/models/common/custom_tab.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/shared/category_filter.dart';
 import 'package:ds_player/common/widgets/paged.dart';
+import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_result_cache.dart';
 import 'package:ds_player/services/site/site_service.dart';
@@ -99,6 +100,7 @@ class VodController extends PagedController<T4Vod>
         } else if (res.list.isNotEmpty) {
           // 无分类源兜底：补到的 home 列表即最终数据，直接铺上（不递归）。
           // 翻页无意义，hasNext 收口；补到空则保持现状不动（避免清空闪屏）
+          T4ImageCache.prefetchPosters(res.list.map((v) => v.vodPic));
           list.value = List<T4Vod>.of(res.list);
           hasNext = false;
           loading.value = false;
@@ -226,9 +228,13 @@ class VodController extends PagedController<T4Vod>
       // 推荐模式：home 内容打底时直接返回，不发 category——空 t= 对部分源
       // 是 500，会把换源/首屏误报成「加载失败」；翻页终止由空页/重复页兜底
       if (tabIndex.value == 0 && _homeList.isNotEmpty) {
+        // 数据一到即预取首屏海报（2026-12-04 海报首屏慢）：前 12 张
+        // 先下进磁盘缓存，网格挂载时直接命中，不等卡片上屏才开下
+        T4ImageCache.prefetchPosters(_homeList.map((v) => v.vodPic));
         return PagedResult(List.of(_homeList), hasNext: true);
       }
       final res = await _fetch(1);
+      T4ImageCache.prefetchPosters(res.list.map((v) => v.vodPic));
       return PagedResult(res.list, hasNext: res.hasNext && res.list.isNotEmpty);
     }
     final res = await _fetch(page);
