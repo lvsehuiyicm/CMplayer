@@ -28,7 +28,8 @@ class _SearchSourceSheetState extends State<SearchSourceSheet> {
     // 打开面板即按「没存过选择 → 默认全选」同步一次勾选（2.1.13）：
     // 控制器创建时站点可能还没加载完，内存里的勾选会停在空列表，
     // 面板上全是关；打开时站点已就绪，在此按持久化/默认重新对齐。
-    // 存过的选择（含用户点过的「全不选」）原样保留，不盖掉。
+    // 存过的非空选择原样保留，不盖掉；存过的空列表不算选择（2.1.14），
+    // 按默认全选走——空选择是死状态，留着它面板一直全关。
     controller.syncSelectionForSheet();
     // 语义 id（真机禁坐标盲点）：自动化聚焦过滤框（弹键盘验证避让）
     UiActions.bindScope('search_source', {

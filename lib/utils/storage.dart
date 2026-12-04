@@ -246,7 +246,9 @@ abstract final class GStorage {
     historyWord.delete(LocalCacheKey.searchHistory);
   }
 
-  /// 聚合搜索勾选的站点 key（null = 从未设置，默认全选；空列表 = 全不选）
+  /// 聚合搜索勾选的站点 key（null = 从未设置，默认全选；
+  /// 2.1.14 起存过的空列表按从未设置处理——空选择是死状态，不保留，
+  /// 见 search_controller.dart 的 syncSelectionForSheet）
   static List<String>? getSearchSiteKeys() {
     final list = historyWord.get(LocalCacheKey.searchSiteKeys);
     return list is List ? list.whereType<String>().toList() : null;
@@ -254,6 +256,12 @@ abstract final class GStorage {
 
   static void setSearchSiteKeys(List<String> keys) {
     historyWord.put(LocalCacheKey.searchSiteKeys, keys);
+  }
+
+  /// 清掉存过的搜索源勾选（2.1.14）：「全不选」/ 关掉最后一个源后
+  /// 不再留一份空列表——下次打开面板按默认全选走。
+  static void clearSearchSiteKeys() {
+    historyWord.delete(LocalCacheKey.searchSiteKeys);
   }
 
   /// 聚合搜索「只搜默认源」开关：新用户默认开启（未设置 = true），

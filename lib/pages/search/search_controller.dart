@@ -79,8 +79,9 @@ class SearchController extends GetxController {
 
   final searchHistory = <String>[].obs;
 
-  /// 指定搜索源勾选（站点 key），持久化；空 = 全不选（仅当已存过空列表）。
-  /// 从未存过选择时默认全选（见 syncSelectionForSheet）。
+  /// 指定搜索源勾选（站点 key），持久化；存过的空列表不代表选择——
+  /// 空选择搜不出东西只会弹提示，是死状态不是用户想要的（2.1.14）：
+  /// 存过的空列表按从未存过处理，默认全选（见 syncSelectionForSheet）。
   final selectedKeys = RxList<String>();
 
   /// 只搜默认源（当前站点），持久化；开启时无视勾选
@@ -136,21 +137,23 @@ class SearchController extends GetxController {
     HomeSiteFeed.instance.listen(() => loadHot(force: true));
   }
 
-  /// 打开「指定搜索源」面板时同步一次勾选（2.1.13）：
+  /// 打开「指定搜索源」面板时同步一次勾选（2.1.13，2.1.14 改规则）：
   /// - 从未存过选择（getSearchSiteKeys() == null）→ 默认全选：取当前
   ///   可搜索源的全部 key。只放内存、不写盘——新源加入后下次打开仍
   ///   默认全选，不会被一份快照冻住；用户动了开关才由 setSiteSelected
   ///   / selectAllSites / deselectAllSites 写盘，写盘后即按用户的来。
   /// - 存过选择 → 以持久化为准（顺带修 run44 遗留：改名迁移只改了
   ///   持久化列表，后台开着的搜索页内存里还是旧 key，面板重开即对齐）。
+  /// - 存过的空列表不算选择（2.1.14）：空选择搜不出东西，只会弹
+  ///   「未勾选搜索源」，是死状态不是用户想要的——按从未存过处理，
+  ///   默认全选。2.1.13 曾把存过的空列表当明确选择原样保留，结果
+  ///   用户手机上存了一份空列表，面板一直全关、搜索一直弹提示。
   /// 顺带修 onInit 的旧坑：控制器创建时站点配置可能还没加载完，
   /// searchable 为空会让 selectedKeys 在内存里停在空列表，面板上
   /// 全是关——面板打开时（站点已就绪）按上面规则重新同步一次。
-  /// 注意：存过的空列表（用户点过「全不选」）是用户明确的选择，
-  /// 按原样保留，不会被默认全选盖掉；想恢复全选点面板里的「全选」。
   void syncSelectionForSheet() {
     final saved = GStorage.getSearchSiteKeys();
-    if (saved != null) {
+    if (saved != null && saved.isNotEmpty) {
       selectedKeys.value = saved.toList();
     } else {
       selectedKeys.value = searchable.map((s) => s.key).toList();
@@ -164,9 +167,11 @@ class SearchController extends GetxController {
       final cur = SiteController.to.current.value;
       if (cur != null) return [cur];
     }
-    // 控制器创建可能早于站点配置加载：从未持久化过勾选时不该停在「全不选」
-    // （与 syncSelectionForSheet 同一条规则：没存过 = 默认全选）
-    if (selectedKeys.isEmpty && GStorage.getSearchSiteKeys() == null) {
+    // 控制器创建可能早于站点配置加载：没存过勾选、或存的是空列表时，
+    // 不该停在「全不选」（与 syncSelectionForSheet 同一条规则：
+    // 没存过、或存过的空列表 = 默认全选，2.1.14）。
+    final saved = GStorage.getSearchSiteKeys();
+    if (selectedKeys.isEmpty && (saved == null || saved.isEmpty)) {
       syncSelectionForSheet();
     }
     return all.where((s) => selectedKeys.contains(s.key)).toList();
@@ -224,20 +229,32 @@ class SearchController extends GetxController {
     _pump();
   }
 
+  /// 持久化当前勾选：非空写盘；空 = 未选——按 2.1.14 规则不留存空列表
+  /// （空选择是死状态：留存它只会让下次打开面板/搜索回到全关），
+  /// 而是清掉存过的 key，下次打开按默认全选走。2.1.13 的「全不选」
+  /// 会存一份 []、关掉最后一个源也会存 []，就是这么留下来的。
+  void _persistSelection() {
+    if (selectedKeys.isEmpty) {
+      GStorage.clearSearchSiteKeys();
+    } else {
+      GStorage.setSearchSiteKeys(selectedKeys.toList());
+    }
+  }
+
   void setSiteSelected(T4Site site, bool selected) {
     selectedKeys.remove(site.key);
     if (selected) selectedKeys.add(site.key);
-    GStorage.setSearchSiteKeys(selectedKeys.toList());
+    _persistSelection();
   }
 
   void selectAllSites() {
     selectedKeys.value = searchable.map((s) => s.key).toList();
-    GStorage.setSearchSiteKeys(selectedKeys.toList());
+    _persistSelection();
   }
 
   void deselectAllSites() {
     selectedKeys.clear();
-    GStorage.setSearchSiteKeys(selectedKeys.toList());
+    _persistSelection();
   }
 
   void setOnlyDefault(bool value) {
