@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import okhttp3.Dns;
+import okhttp3.OkHttpClient;
 
 public abstract class Spider implements AutoCloseable {
 
@@ -30,6 +31,9 @@ public abstract class Spider implements AutoCloseable {
     public Local local;
     public final Js js = new Js();
     private final Dialog dialog = new Dialog();
+    // 2.1.17：新版 catvod API 补齐——宿主传进来的 SpiderApi（见 initApi），
+    // jar 蜘蛛按新版编的会调 initApi / 拿 api 干活，旧版 Spider 没有这个字段和方法。
+    protected SpiderApi api;
 
     public JSONObject dialog(JSONObject options) throws Exception {
         return dialog(options, null);
@@ -88,6 +92,26 @@ public abstract class Spider implements AutoCloseable {
 
     public void init(Context context, String extend) throws Exception {
         init(context);
+    }
+
+    // 2.1.17：新版 catvod API 补齐——jar 蜘蛛按新版编的会调 initApi（XBPQ 等
+    // 蜘蛛的 initApi 覆盖里直接调 super.initApi），旧版 Spider 没有这两个方法，
+    // 调了就 NoSuchMethodError。宿主目前还不主动调 initApi，这里只先把 api 收下，
+    // 供蜘蛛内部取用；宿主侧真正传一个能干活的 SpiderApi 是下一轮的事。
+    public void initApi(SpiderApi api) {
+        this.api = api;
+    }
+
+    public boolean initApi(SpiderApi api, String extend) {
+        this.api = api;
+        return true;
+    }
+
+    // 2.1.17：新版 catvod API 补齐——jar 蜘蛛按新版编的会静态调 Spider.client()
+    // 取共用的网络请求客户端（vox、XM 两个 jar 的蜘蛛在用），旧版 Spider 没有
+    // 这个方法，调了就 NoSuchMethodError；直接转调本仓现成的 OkHttp.client()。
+    public static OkHttpClient client() {
+        return OkHttp.client();
     }
 
     public String homeContent(boolean filter) throws Exception {

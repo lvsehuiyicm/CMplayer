@@ -32,6 +32,12 @@ public class Json {
         return "[a=cr:" + OUTPUT.toJson(target) + "/]" + name + "[/a]";
     }
 
+    // 2.1.17：新版 catvod API 补齐——jar 蜘蛛按新版编的会调 Json.toJson(Object)，
+    // 旧版 Json 只有内部 OUTPUT.toJson，没有这个静态方法，调了就 NoSuchMethodError。
+    public static String toJson(Object obj) {
+        return OUTPUT.toJson(obj);
+    }
+
     public static JsonElement parse(String json) {
         try {
             return JsonParser.parseString(json);
