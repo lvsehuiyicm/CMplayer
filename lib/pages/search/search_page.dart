@@ -16,6 +16,7 @@ import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
 import 'package:ds_player/pages/search/search_controller.dart';
 import 'package:ds_player/pages/search/search_source_sheet.dart';
+import 'package:ds_player/services/site/detail_prefetcher.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -756,117 +757,143 @@ class _SearchPageState extends State<SearchPage> {
   /// 左侧源列表：全部（聚合）+ 各源，含结果计数。
   /// 搜索中顶部显示进度（已搜 x/y）；完成且 0 结果的源自动隐藏
   /// （失败源保留可重试）。条目传 states 原下标，过滤不重排、映射不错位
+  /// 2.1.9：ListView.builder 惰性建行 + 每行自带小 Obx——此前外层 Obx 包
+  /// 非 builder ListView，每完成一个源就把 390 行全重建一遍，搜索中途
+  /// 滑动掉帧。外层 Obx 只算聚合（进度/总数/可见下标），行内容由各行
+  /// 自己的 Obx 跟，滚动只建可见行。
   Widget _sourceSidebar() {
     return Obx(() {
       final states = controller.states;
       final loading = states.any((s) => s.status.value == 1);
       final searched = states.where((s) => s.status.value >= 2).length;
       final total = states.fold<int>(0, (n, s) => n + s.results.length);
-      return ListView(
+      // 可见行下标：-1 = 全部；完成且 0 结果的源隐藏（失败源保留）
+      final visible = <int>[-1];
+      for (var i = 0; i < states.length; i++) {
+        if (!(states[i].status.value == 2 && states[i].results.isEmpty)) {
+          visible.add(i);
+        }
+      }
+      return ListView.builder(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-            child: Text(
-              loading
-                  ? '已搜 $searched/${states.length}'
-                  : '${states.length} 个源 · $total 个结果',
-              style: TextStyle(
-                fontSize: 11,
-                color: loading ? AppColors.primary : AppColors.text3,
+        // 首行 = 进度头（外层 Obx 快照值），其余行按 visible 下标建行
+        itemCount: visible.length + 1,
+        itemBuilder: (context, row) {
+          if (row == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+              child: Text(
+                loading
+                    ? '已搜 $searched/${states.length}'
+                    : '${states.length} 个源 · $total 个结果',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: loading ? AppColors.primary : AppColors.text3,
+                ),
               ),
-            ),
-          ),
-          _sideEntry(
-            index: -1,
-            icon: Icons.all_inclusive,
-            name: '全部',
-            countText: loading ? '搜索中…' : '$total 个结果',
-          ),
-          for (var i = 0; i < states.length; i++)
-            if (!(states[i].status.value == 2 && states[i].results.isEmpty))
-              _sideEntry(
-                index: i,
-                icon: Icons.subscriptions_outlined,
-                name: states[i].site.name,
-                countText: switch (states[i].status.value) {
-                  1 => '搜索中…',
-                  3 => '失败',
-                  _ => '${states[i].results.length} 个结果',
-                },
-              ),
-        ],
+            );
+          }
+          final index = visible[row - 1];
+          if (index == -1) {
+            return _sideEntry(
+              index: -1,
+              icon: Icons.all_inclusive,
+              name: '全部',
+              countText: loading ? '搜索中…' : '$total 个结果',
+            );
+          }
+          return _sideEntry(
+            index: index,
+            icon: Icons.subscriptions_outlined,
+            name: states[index].site.name,
+            state: states[index],
+          );
+        },
       );
     });
   }
 
+  /// 侧栏单行（自带小 Obx）：选中态 + 计数文案由本行自己跟，某源完成/
+  /// 失败只重建本行，不再整列重建。传 state 的行（各源）计数文案由
+  /// state 现算；不传 state 的行（「全部」）用外层 Obx 快照的 countText。
+  /// Obx 同步段必读 selectedIndex，分支再读 state——零依赖红屏无门。
   Widget _sideEntry({
     required int index,
     required IconData icon,
     required String name,
-    required String countText,
+    String? countText,
+    SiteSearchState? state,
   }) {
-    final selected = controller.selectedIndex.value == index;
-    return DsFocusBox(
-      onActivate: () => controller.selectedIndex.value = index,
-      child: InkWell(
-        onTap: () => controller.selectedIndex.value = index,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : Colors.transparent,
-            border: Border(
-              left: BorderSide(
-                color: selected ? AppColors.primary : Colors.transparent,
-                width: 3,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? AppColors.primary : AppColors.text3,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      // 单行省略：选中态加粗曾收窄可用宽度，两行上限致
-                      // 长名选中时折行、条目高度跳动（2026-09-25 实锤）
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.25,
-                        fontWeight: selected
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        color: selected ? AppColors.text1 : AppColors.text2,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      countText,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: selected ? AppColors.primary : AppColors.text3,
-                      ),
-                    ),
-                  ],
+    return Obx(() {
+      final selected = controller.selectedIndex.value == index;
+      final text = state == null
+          ? (countText ?? '')
+          : switch (state.status.value) {
+              1 => '搜索中…',
+              3 => '失败',
+              _ => '${state.results.length} 个结果',
+            };
+      return DsFocusBox(
+        onActivate: () => controller.selectedIndex.value = index,
+        child: InkWell(
+          onTap: () => controller.selectedIndex.value = index,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppColors.primary.withValues(alpha: 0.08)
+                  : Colors.transparent,
+              border: Border(
+                left: BorderSide(
+                  color: selected ? AppColors.primary : Colors.transparent,
+                  width: 3,
                 ),
               ),
-            ],
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? AppColors.primary : AppColors.text3,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        // 单行省略：选中态加粗曾收窄可用宽度，两行上限致
+                        // 长名选中时折行、条目高度跳动（2026-09-25 实锤）
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.25,
+                          fontWeight: selected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: selected ? AppColors.text1 : AppColors.text2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: selected ? AppColors.primary : AppColors.text3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _resultArea(BuildContext context) {
@@ -904,12 +931,30 @@ class _SearchPageState extends State<SearchPage> {
               : const Text('无结果'),
         );
       }
+      // 前缀和（2.1.9）：entryAt 原来每卡线性扫 390 个源定位（结果上千条
+      // 时每卡 O(n)）；前缀和一次 O(n) 算好，定位二分 O(log n)。
+      // 前缀和在外层 Obx 同步段算（订阅各源结果总数），itemBuilder 闭包
+      // 只读快照——append-only 场景内容不换，安全。
+      final prefix = <int>[];
+      var acc = 0;
+      for (final s in states) {
+        acc += s.results.length;
+        prefix.add(acc);
+      }
       MapEntry<T4Site, T4Vod> entryAt(int i) {
-        for (final s in states) {
-          if (i < s.results.length) return MapEntry(s.site, s.results[i]);
-          i -= s.results.length;
+        var lo = 0;
+        var hi = prefix.length - 1;
+        while (lo < hi) {
+          final mid = (lo + hi) >> 1;
+          if (prefix[mid] > i) {
+            hi = mid;
+          } else {
+            lo = mid + 1;
+          }
         }
-        throw RangeError('聚合搜索条目定位越界: $i');
+        final base = lo == 0 ? 0 : prefix[lo - 1];
+        final s = states[lo];
+        return MapEntry(s.site, s.results[i - base]);
       }
 
       return Obx(
@@ -1004,6 +1049,9 @@ class _SearchPageState extends State<SearchPage> {
         vod: vod,
         subtitle: subtitle,
         onTap: () => _openResult(site, vod),
+        onFocusChange: (focused) {
+          if (focused) _onFocusResult(site, vod);
+        },
       ),
       VodCardLayout.list => _listCard(
         context,
@@ -1019,6 +1067,7 @@ class _SearchPageState extends State<SearchPage> {
         vod,
         subtitle: subtitle,
         onTap: (v) => _openResult(site, v),
+        onFocusCard: (v) => _onFocusResult(site, v),
         marquee: false,
       ),
       _ => vodListCardOf(
@@ -1026,6 +1075,7 @@ class _SearchPageState extends State<SearchPage> {
         vod,
         subtitle: subtitle,
         onTap: (v) => _openResult(site, v),
+        onFocusCard: (v) => _onFocusResult(site, v),
         marquee: false,
       ),
     };
@@ -1097,7 +1147,17 @@ class _SearchPageState extends State<SearchPage> {
                 : '${site.name} · ${vod.vodRemarks}')
           : null,
       onTap: () => _openResult(site, vod),
+      onFocusChange: (focused) {
+        if (focused) _onFocusResult(site, vod);
+      },
     );
+  }
+
+  /// 搜索结果详情预取（2.1.9）：卡片获焦停留 400ms 后，后台拉详情进
+  /// DetailCache；点开时详情页直接命中，不再等冷引擎。只预取停留过
+  /// 的卡，不扫全列表；与首页预取共用一次一个/失败静默的约束。
+  void _onFocusResult(T4Site site, T4Vod vod) {
+    DetailPrefetcher.onFocusedSearchResult(site, vod);
   }
 
   void _openResult(T4Site site, T4Vod vod) {

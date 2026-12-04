@@ -148,6 +148,28 @@ class SearchController extends GetxController {
     return all.where((s) => selectedKeys.contains(s.key)).toList();
   }
 
+  /// 当前源 + 首页源提到队首（2.1.9）：两处都是已热引擎（当前源启动后
+  /// 预热过、首页源与热搜同源），首批结果 1 秒内出；其余源顺序与范围
+  /// 不变。当前源不在本次生效源里（未勾选/禁用）时跳过，不强行加入；
+  /// 两处同源时只放一次。
+  List<T4Site> _prioritizeCurrentAndHome(List<T4Site> sites) {
+    if (sites.length < 2) return sites;
+    final front = <T4Site>[];
+    final frontKeys = <String>{};
+    for (final s in [
+      SiteController.to.current.value,
+      SiteController.to.homeSite,
+    ]) {
+      if (s == null || frontKeys.contains(s.key)) continue;
+      final hit = sites.firstWhereOrNull((e) => e.key == s.key);
+      if (hit == null) continue;
+      frontKeys.add(s.key);
+      front.add(hit);
+    }
+    if (front.isEmpty) return sites;
+    return [...front, ...sites.where((s) => !frontKeys.contains(s.key))];
+  }
+
   void search(String kw) {
     kw = kw.trim();
     if (kw.isEmpty) return;
@@ -166,7 +188,10 @@ class SearchController extends GetxController {
     for (final s in states) {
       s.cancelled = true;
     }
-    states.value = sites.map(SiteSearchState.new).toList();
+    // 当前源 + 首页源提到队首（2.1.9）：两处都是已热引擎，首批结果
+    // 1 秒内出；其余源顺序与范围不变（不改默认搜索范围）
+    final ordered = _prioritizeCurrentAndHome(sites);
+    states.value = ordered.map(SiteSearchState.new).toList();
     selectedIndex.value = -1;
 
     for (final state in states) {
