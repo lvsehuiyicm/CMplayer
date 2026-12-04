@@ -195,7 +195,10 @@ class VodController extends PagedController<T4Vod>
         return;
       }
       loading.value = false;
-      error.value = e is StateError ? '' : '加载失败：$e';
+      // 自愈耗尽：StateError 也给真实文案（此前故意置空，点播页只有
+      // error.isNotEmpty 才画 ErrorRetry——空文案导致源头 + 分类 tab +
+      // 全空白网格、无任何文字和按钮，只能靠隐藏的下拉刷新或切源逃出）
+      error.value = e is StateError ? '源未返回内容，请重试或切换其他源' : '加载失败：$e';
       return;
     }
   }

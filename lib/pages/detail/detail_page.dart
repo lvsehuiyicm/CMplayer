@@ -356,12 +356,58 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             customChromeBuilder: (ctx, k) => _buildBingeChrome(ctx, k, c),
           ),
         );
-        if (!busy) return view;
+        // 播放失败遮罩（2.1.10）：dataStatus==error 时在播放区画错误提示 +
+        // 重试按钮（此前只有一条渐隐 toast，消失后是黑播放器）。
+        // 只居中一块小卡片，不满铺——卡片外仍可点唤控制栏、切集等手势
+        final viewWithError = Stack(
+          children: [
+            Positioned.fill(child: view),
+            Obx(() {
+              // 重试进行中（loading/resolving）不遮：busy 圈接管视觉
+              if (player.dataStatus.value != DataStatus.error ||
+                  c.loading.value ||
+                  c.resolving.value) {
+                return const SizedBox.shrink();
+              }
+              return Align(
+                alignment: Alignment.center,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        '播放失败',
+                        style: TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: () => c.playEpisode(
+                          c.lineIndex.value,
+                          c.episodeIndex.value,
+                        ),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        );
+        if (!busy) return viewWithError;
         // busy 覆盖层（2026-09-12 机制 1）：手势穿透（IgnorePointer）保证
         // 点击仍到达播放器手势层；控制栏唤起时整体让位，收起后回到等待态
         return Stack(
           children: [
-            Positioned.fill(child: view),
+            Positioned.fill(child: viewWithError),
             Obx(() {
               // 防双圈（2026-09-12 用户反馈）：内核加载占位/缓冲圈
               // （dataStatus==loading 或 isBuffering）显示期间覆盖层整体

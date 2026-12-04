@@ -7,6 +7,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/models/common/custom_tab.dart';
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
@@ -1946,6 +1947,30 @@ class SiteController extends GetxController {
         moreActions: site.moreActions,
       );
 
+  /// 改名迁移（2.1.10）：禁用/默认全屏/搜索选中 key 跟随新 key。
+  /// 历史/收藏的迁移由 renameSite 内直接调 HistoryService /
+  /// FavoriteService 的 migrateSiteKey（同层 L3 互引，仅类型引用，
+  /// 无顶层初始化依赖）。
+  void _migrateRenameKeys(String oldKey, String newKey) {
+    if (disabledKeys.contains(oldKey)) {
+      disabledKeys
+        ..remove(oldKey)
+        ..add(newKey)
+        ..refresh();
+      _persistDisabledKeys();
+    }
+    if (webFullscreenKeys.contains(oldKey)) {
+      setWebFullscreenDefault(oldKey, false);
+      setWebFullscreenDefault(newKey, true);
+    }
+    final selected = GStorage.getSearchSiteKeys();
+    if (selected != null && selected.contains(oldKey)) {
+      GStorage.setSearchSiteKeys(
+        [for (final k in selected) k == oldKey ? newKey : k],
+      );
+    }
+  }
+
   /// 改名（换源弹窗铅笔入口，2.1.7）：只改名字。
   /// - 本地文件源：磁盘文件同步改名（同目录、新 stem、原后缀），key 跟随
   ///   新文件；py 改名后触发一次强制同步收敛路径索引与 sha 基线。
@@ -2033,6 +2058,18 @@ class SiteController extends GetxController {
     _persistSites();
     if (current.value?.key == site.key) setCurrent(renamed);
     if (homeSiteKey.value == site.key) setHomeSiteKey(newKey);
+    // 改名迁移（2.1.10）：禁用/默认全屏/搜索选中 key 跟随新 key，
+    // 否则改名后禁用态翻回启用、搜索勾选丢失
+    _migrateRenameKeys(site.key, newKey);
+    // 历史/收藏迁移（2.1.10）：旧 key 的条目迁到新 key（box + 内存
+    // RxMap 同步迁，value 里嵌的 site.key 一并改），否则旧条目卡在
+    // 「源已删除」、进度与片头片尾记忆全丢
+    if (Get.isRegistered<HistoryService>()) {
+      HistoryService.to.migrateSiteKey(site.key, newKey);
+    }
+    if (Get.isRegistered<FavoriteService>()) {
+      FavoriteService.to.migrateSiteKey(site.key, newKey);
+    }
     if (site.key.startsWith(PySourceStore.localKeyPrefix)) {
       // 收敛 py 路径索引与 sha 基线（新 key 无 applied 记录时同步会重刷
       // 头元数据，值与改名后一致）
@@ -2041,16 +2078,17 @@ class SiteController extends GetxController {
     return null;
   }
 
-  /// 换源弹窗「删除列表源」（2.1.7）：只从列表拿掉，文件/接口配置不动，
-  /// 刷新后还能回来——接口源：profile 刷新重载即回（`_rebuildSites`
-  /// 不查回收站）；本地文件源：不写回收站（写了会被同步的
-  /// trashedSafeKeys 拦住、刷新回不来），同步重扫即回；手动源：进
-  /// 回收站（无重扫可回，回收站恢复）。
+  /// 换源弹窗「删除列表源」（2.1.7，2.1.10 修）：只从列表拿掉，文件/接口
+  /// 配置不动，刷新后还能回来——本地文件源与接口源都不写回收站，只
+  /// removeSite（本地：同步重扫即回；接口：profile 刷新重解析即回，
+  /// profile 持久层不动；写回收站会被 refreshProfile 的 trashedSafeKeys
+  /// 拦住、刷新回不来——2.1.7 旧实现错写回收站，弹窗文案与之矛盾）。
+  /// 手动源：无重扫可回，进回收站（回收站恢复）。
   Future<void> deleteListOnly(T4Site site) async {
-    if (isManualOrLocalSite(site) && !site.key.startsWith('manual_')) {
-      removeSite(site.key);
-    } else {
+    if (site.key.startsWith('manual_')) {
       await trashSites([site.key], from: 'picker');
+    } else {
+      removeSite(site.key);
     }
   }
 

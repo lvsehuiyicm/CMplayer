@@ -1789,6 +1789,9 @@ abstract final class Pref {
     // 5) 搜索侧记忆回默认（搜索历史保留）
     GStorage.historyWord.delete(LocalCacheKey.searchSiteKeys);
     GStorage.historyWord.delete(LocalCacheKey.searchOnlyDefault);
+    // historyWord 备份重拍（2.1.10）：搜索历史是保留的，只 discard 会让
+    // 损坏恢复丢掉搜索历史；重拍让备份反映「历史保留、勾选回默认」的当前态
+    BoxBackups.historyWord.saveNow();
     GStorage.localCache.delete(LocalCacheKey.lastSiteKey);
 
     // 6) 清空语义闭环（G7）：作废 setting/video 的 L1 备份，防「恢复出厂 →

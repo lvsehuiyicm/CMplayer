@@ -3,6 +3,7 @@ import 'package:ds_player/common/widgets/vod_card.dart' show VodCardLayout, vodC
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/pages/shared/home_site_feed.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
+import 'package:ds_player/utils/box_backup.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -340,6 +341,10 @@ class SearchController extends GetxController {
 
   void clearHistory() {
     GStorage.clearSearchHistory();
+    // 清空语义闭环（2.1.10）：作废 historyWord 备份，防「清空 → 损坏
+    // 恢复 → 搜索历史复活」（同 FavoriteService.clear 的 discard 范式；
+    // discard 放调用方：storage.dart 引 box_backup 会成循环 import）
+    BoxBackups.historyWord.discard();
     searchHistory.clear();
   }
 }

@@ -10,6 +10,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
+import 'package:ds_player/utils/box_backup.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart' show SettingBoxKey;
 import 'package:ds_player/utils/storage_pref.dart';
@@ -101,6 +102,10 @@ class _DataTabState extends State<DataTab> {
                   );
                   if (!ok) return;
                   GStorage.clearSearchHistory();
+                  // 清空语义闭环（2.1.10）：作废 historyWord 备份，防「清空 →
+                  // 损坏恢复 → 搜索历史复活」（discard 放调用方：storage.dart
+                  // 引 box_backup 会成循环 import）
+                  BoxBackups.historyWord.discard();
                   SmartDialog.showToast('已清空');
                 },
               ),

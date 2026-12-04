@@ -8,12 +8,60 @@ import 'package:ds_player/utils/box_backup.dart';
 import 'package:ds_player/utils/history_backup.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart';
 
 /// Hive String key 上限 255：vodId 可能是超长 URL/JSON（如设置中心 action
 /// 条目），超限时降级为 sha1 摘要；读写两侧同走本函数保证一致
 String _boxKey(String siteKey, String vodId) {
   final raw = '$siteKey:$vodId';
   return raw.length <= 255 ? raw : 'h:${sha1.convert(utf8.encode(raw))}';
+}
+
+/// 源改名迁移（2.1.10）：把旧 key 下的条目迁到新 key（box + 内存 RxMap
+/// 同步迁）。box key 是 `siteKey:vodId`（超长时为 `h:sha1`）：普通 key
+/// 按 key 前缀匹配，哈希 key 按 value 里嵌的 site.key 匹配；value 里嵌
+/// 的 site.key 一并改，否则条目仍指向旧源。目标 key 已有条目时跳过
+/// （不覆盖、不丢数据）。
+void _migrateBoxSiteKey(
+  Box<dynamic> box,
+  RxMap<String, dynamic> rx,
+  String oldKey,
+  String newKey,
+) {
+  if (oldKey == newKey || oldKey.isEmpty || newKey.isEmpty) return;
+  final prefix = '$oldKey:';
+  final moves = <String, Map<String, dynamic>>{}; // 新 box key -> 新值
+  final staleKeys = <String>[];
+  for (final k in box.keys.whereType<String>().toList()) {
+    final v = box.get(k);
+    if (v is! Map) continue;
+    final siteMap = v['site'];
+    final siteKey = siteMap is Map ? siteMap['key']?.toString() : null;
+    final byPrefix = k.startsWith(prefix);
+    if (!byPrefix && siteKey != oldKey) continue;
+    final vodId =
+        byPrefix ? k.substring(prefix.length) : (v['vodId']?.toString() ?? '');
+    final targetKey = _boxKey(newKey, vodId);
+    // 目标已有条目（旧同名源的孤儿）：跳过，不覆盖
+    if (targetKey != k && box.containsKey(targetKey)) continue;
+    final newValue = Map<String, dynamic>.from(v);
+    if (siteMap is Map) {
+      newValue['site'] = Map<String, dynamic>.from(siteMap)
+        ..['key'] = newKey;
+    }
+    moves[targetKey] = newValue;
+    staleKeys.add(k);
+  }
+  if (moves.isEmpty) return;
+  for (final k in staleKeys) {
+    box.delete(k);
+    rx.remove(k);
+  }
+  for (final e in moves.entries) {
+    box.put(e.key, e.value);
+    rx[e.key] = e.value;
+  }
+  rx.refresh();
 }
 
 /// 收藏：box key = siteKey:vodId，值含 site 三元组 + vod 精简字段 + 时间
@@ -70,6 +118,14 @@ class FavoriteService extends GetxService {
   void remove(String key) {
     GStorage.favorite.delete(key);
     favorites.remove(key);
+    // 删至空箱同步作废备份，防下次启动整箱复活（同 HistoryService.remove）
+    if (GStorage.favorite.isEmpty) BoxBackups.favorite.discard();
+  }
+
+  /// 源改名迁移（2.1.10）：旧 key 的收藏条目迁到新 key（box + 内存
+  /// RxMap 同步迁，value 里嵌的 site.key 一并改）。
+  void migrateSiteKey(String oldKey, String newKey) {
+    _migrateBoxSiteKey(GStorage.favorite, favorites, oldKey, newKey);
   }
 
   /// 清空必须 await box.clear()：hive_ce 的 clear 实现是「await backend 清
@@ -105,11 +161,14 @@ class FavoriteService extends GetxService {
 }
 
 /// 历史：box key = siteKey:vodId（同键覆盖），含线路/集数/进度。
-/// 条目上限 500（LRU 按 time 驱逐最旧，超出即删且不墓碑——用户重看会重新
-/// record 进来），防 Hive box 无限膨胀（docs/infra/CODE-AUDIT-2026-09-21.md §四.9）
+/// 条目上限 60 条、保留 60 天（超出按 time 驱逐最旧/过期，超出即删且不墓碑
+/// ——用户重看会重新 record 进来），防 Hive box 无限膨胀
 class HistoryService extends GetxService {
   /// 历史条目上限（超出按 time 升序驱逐最旧）
-  static const int _maxEntries = 500;
+  static const int _maxEntries = 60;
+
+  /// 历史保留窗口：超过 60 天的条目在记录/加载时剪掉
+  static const Duration _maxAge = Duration(days: 60);
 
   /// 崩溃兜底备份节流间隔（record 每 5 秒一次，全量快照按 60s 节流；
   /// 退后台另有无条件拍点，见 main.dart AppLifecycleListener）
@@ -137,6 +196,8 @@ class HistoryService extends GetxService {
       ..clear()
       ..addAll(Map<String, dynamic>.from(GStorage.history.toMap()))
       ..refresh();
+    // 加载时剪掉过期条目（60 天前）与超量条目
+    _evictOverflow();
   }
 
   /// 备份恢复后的重载入口（BACKUP-RESTORE §5.5 分发重载）
@@ -222,20 +283,34 @@ class HistoryService extends GetxService {
     HistoryBackup.save();
   }
 
-  /// LRU 驱逐：超出上限时按 time 升序删除最旧条目，同步移出内存 RxMap。
+  /// 驱逐：先清超过 60 天的过期条目（无 time 的不判过期），再按条数上限
+  /// 60 按 time 升序删除最旧条目，同步移出内存 RxMap。
   /// 驱逐条目**不加墓碑**——墓碑语义是「用户删除不写回」，LRU 驱逐后用户
   /// 重新观看应重新记入历史
   void _evictOverflow() {
-    final overflow = GStorage.history.length - _maxEntries;
-    if (overflow <= 0) return;
     // 必须经 .value 读取（同 sortedEntries：MapMixin 成员不经 Obx 依赖拦截）
     // ignore: invalid_use_of_protected_member
     final entries = histories.value.entries.toList()
       ..sort((a, b) => ((a.value['time'] as int?) ?? 0)
           .compareTo((b.value['time'] as int?) ?? 0));
-    for (final e in entries.take(overflow)) {
-      GStorage.history.delete(e.key);
-      histories.remove(e.key);
+    if (entries.isEmpty) return;
+    final cutoff =
+        DateTime.now().millisecondsSinceEpoch - _maxAge.inMilliseconds;
+    final deleteKeys = <String>{};
+    for (final e in entries) {
+      final t = e.value['time'] as int?;
+      if (t != null && t < cutoff) deleteKeys.add(e.key);
+    }
+    // 超量部分从最旧的未过期条目里补
+    var over = entries.length - deleteKeys.length - _maxEntries;
+    for (final e in entries) {
+      if (over <= 0) break;
+      if (deleteKeys.add(e.key)) over--;
+    }
+    if (deleteKeys.isEmpty) return;
+    for (final k in deleteKeys) {
+      GStorage.history.delete(k);
+      histories.remove(k);
     }
     histories.refresh();
   }
@@ -253,6 +328,12 @@ class HistoryService extends GetxService {
     _load();
     // 删至空箱同步作废备份，防下次启动整箱复活（同 clear）
     if (GStorage.history.isEmpty) HistoryBackup.discard();
+  }
+
+  /// 源改名迁移（2.1.10）：旧 key 的历史条目迁到新 key（box + 内存
+  /// RxMap 同步迁，value 里嵌的 site.key 一并改）。
+  void migrateSiteKey(String oldKey, String newKey) {
+    _migrateBoxSiteKey(GStorage.history, histories, oldKey, newKey);
   }
 
   /// 重新观看已删除的影片（进详情页）时解除墓碑，恢复历史记录

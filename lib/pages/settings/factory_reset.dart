@@ -1,5 +1,7 @@
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/pages/shell/shell_page.dart' show ShellController;
+import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart'
+    show PlayerOsd;
 import 'package:ds_player/services/site/site_service.dart' show SiteController;
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -37,4 +39,7 @@ Future<void> applyFactoryReset() async {
   ThemeUtils.bumpRevision();
   // 4) 首页常驻页按新模式重建（浏览器模式才有意义，revision 已驱动）
   ProCatalog.homeSourceModeRevision.value++;
+  // 5) 屏显开关：静态 Rx 只在初始化读一次 Pref，恢复出厂后重读，
+  // 否则 OSD 开关失灵到下次重启（2.1.10）
+  PlayerOsd.reloadFromPref();
 }

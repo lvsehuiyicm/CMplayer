@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
+import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart'
+    show PlayerOsd;
 import 'package:ds_player/services/backup/backup_service.dart';
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
@@ -278,6 +280,9 @@ abstract final class BackupRestore {
         // 前，reload 后内存=box 关闭覆盖窗口
         ThemeUtils.bumpRevision();
         await ServiceManager.reloadFromBox();
+        // 屏显开关是静态 Rx 镜像（2.1.10）：只在初始化读一次 Pref，
+        // settings 恢复后重读，否则恢复的 OSD 开关失灵到下次重启
+        PlayerOsd.reloadFromPref();
       }
     } catch (e) {
       debugPrint('[backup] reload dispatch failed: $e');

@@ -19,6 +19,17 @@ abstract final class PlayerOsd {
   static final RxBool showProgress = Pref.osdShowProgress.obs;
   static final RxBool showSpeed = Pref.osdShowSpeed.obs;
 
+  /// 从 Pref 重读全部开关（2.1.10）：静态 Rx 只在初始化时读一次 Pref，
+  /// 备份恢复/恢复出厂改了 Pref 后必须调它，否则开关失灵到下次重启
+  static void reloadFromPref() {
+    enabled.value = Pref.osdEnabled;
+    showTitle.value = Pref.osdShowTitle;
+    showResolution.value = Pref.osdShowResolution;
+    showClock.value = Pref.osdShowClock;
+    showProgress.value = Pref.osdShowProgress;
+    showSpeed.value = Pref.osdShowSpeed;
+  }
+
   static void toggleEnabled() => setEnabled(!enabled.value);
 
   static void setEnabled(bool v) {
