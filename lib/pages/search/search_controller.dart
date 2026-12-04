@@ -79,7 +79,8 @@ class SearchController extends GetxController {
 
   final searchHistory = <String>[].obs;
 
-  /// 指定搜索源勾选（站点 key），持久化；空 = 全不选
+  /// 指定搜索源勾选（站点 key），持久化；空 = 全不选（仅当已存过空列表）。
+  /// 从未存过选择时默认全选（见 syncSelectionForSheet）。
   final selectedKeys = RxList<String>();
 
   /// 只搜默认源（当前站点），持久化；开启时无视勾选
@@ -127,13 +128,33 @@ class SearchController extends GetxController {
   void onInit() {
     super.onInit();
     searchHistory.value = GStorage.getSearchHistory();
-    selectedKeys.value =
-        GStorage.getSearchSiteKeys() ?? searchable.map((s) => s.key).toList();
+    syncSelectionForSheet();
     onlyDefault.value = GStorage.getSearchOnlyDefault();
     loadHot();
     // 热搜跟随首页源：首页源变更（含跟随模式下的点播换源）后重拉
     // （ever 监听统一走 HomeSiteFeed，AUDIT §N2）
     HomeSiteFeed.instance.listen(() => loadHot(force: true));
+  }
+
+  /// 打开「指定搜索源」面板时同步一次勾选（2.1.13）：
+  /// - 从未存过选择（getSearchSiteKeys() == null）→ 默认全选：取当前
+  ///   可搜索源的全部 key。只放内存、不写盘——新源加入后下次打开仍
+  ///   默认全选，不会被一份快照冻住；用户动了开关才由 setSiteSelected
+  ///   / selectAllSites / deselectAllSites 写盘，写盘后即按用户的来。
+  /// - 存过选择 → 以持久化为准（顺带修 run44 遗留：改名迁移只改了
+  ///   持久化列表，后台开着的搜索页内存里还是旧 key，面板重开即对齐）。
+  /// 顺带修 onInit 的旧坑：控制器创建时站点配置可能还没加载完，
+  /// searchable 为空会让 selectedKeys 在内存里停在空列表，面板上
+  /// 全是关——面板打开时（站点已就绪）按上面规则重新同步一次。
+  /// 注意：存过的空列表（用户点过「全不选」）是用户明确的选择，
+  /// 按原样保留，不会被默认全选盖掉；想恢复全选点面板里的「全选」。
+  void syncSelectionForSheet() {
+    final saved = GStorage.getSearchSiteKeys();
+    if (saved != null) {
+      selectedKeys.value = saved.toList();
+    } else {
+      selectedKeys.value = searchable.map((s) => s.key).toList();
+    }
   }
 
   /// 本次搜索实际生效的源
@@ -144,8 +165,9 @@ class SearchController extends GetxController {
       if (cur != null) return [cur];
     }
     // 控制器创建可能早于站点配置加载：从未持久化过勾选时不该停在「全不选」
+    // （与 syncSelectionForSheet 同一条规则：没存过 = 默认全选）
     if (selectedKeys.isEmpty && GStorage.getSearchSiteKeys() == null) {
-      selectedKeys.value = all.map((s) => s.key).toList();
+      syncSelectionForSheet();
     }
     return all.where((s) => selectedKeys.contains(s.key)).toList();
   }

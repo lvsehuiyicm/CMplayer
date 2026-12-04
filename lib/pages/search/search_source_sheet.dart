@@ -25,6 +25,11 @@ class _SearchSourceSheetState extends State<SearchSourceSheet> {
   @override
   void initState() {
     super.initState();
+    // 打开面板即按「没存过选择 → 默认全选」同步一次勾选（2.1.13）：
+    // 控制器创建时站点可能还没加载完，内存里的勾选会停在空列表，
+    // 面板上全是关；打开时站点已就绪，在此按持久化/默认重新对齐。
+    // 存过的选择（含用户点过的「全不选」）原样保留，不盖掉。
+    controller.syncSelectionForSheet();
     // 语义 id（真机禁坐标盲点）：自动化聚焦过滤框（弹键盘验证避让）
     UiActions.bindScope('search_source', {
       'search.source_filter': _filterFocus.requestFocus,
@@ -194,6 +199,8 @@ class _SearchSourceSheetState extends State<SearchSourceSheet> {
     return SafeArea(
       top: false,
       child: Obx(() {
+        // 无条件先读：副标题要跟随勾选变化
+        controller.selectedKeys.length;
         final cur = SiteController.to.current.value;
         return SwitchListTile(
           dense: true,
@@ -207,7 +214,9 @@ class _SearchSourceSheetState extends State<SearchSourceSheet> {
             ),
           ),
           subtitle: Text(
-            cur == null ? '未选择默认源' : '当前只搜索: ${cur.name}',
+            controller.onlyDefault.value
+                ? (cur == null ? '未选择默认源' : '当前只搜索: ${cur.name}')
+                : _scopeSubtitle(),
             style: TextStyle(fontSize: 11, color: AppColors.text2),
           ),
           value: controller.onlyDefault.value,
@@ -215,5 +224,19 @@ class _SearchSourceSheetState extends State<SearchSourceSheet> {
         );
       }),
     );
+  }
+
+  /// 只搜默认源关着时，副标题说实话：当前勾选实际覆盖几个源
+  /// （全选 / 部分 / 一个没选），不再顶着「当前只搜索：默认源」。
+  /// 开着时仍显示只搜的那一个源（上面分支）。
+  String _scopeSubtitle() {
+    final total = controller.searchable.length;
+    if (total == 0) return '暂无可搜索的源';
+    final n = controller.searchable
+        .where((s) => controller.selectedKeys.contains(s.key))
+        .length;
+    if (n == 0) return '当前未选搜索源';
+    if (n == total) return '当前搜索全部 $total 个源';
+    return '当前搜索 $n 个源';
   }
 }
