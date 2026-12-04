@@ -200,9 +200,11 @@ object JarSpiderBridge {
             try {
                 val reply = block()
                 main.post { result.success(reply) }
-            } catch (e: Exception) {
-                // 异常类名+消息透传 Dart（SpiderLoadException / NoClassDefFoundError /
-                // 网络异常都在这；ext 不记日志，里面可能有 token）。
+            } catch (e: Throwable) {
+                // 异常/Error 类名+消息透传 Dart（SpiderLoadException / NoClassDefFoundError /
+                // StackOverflowError / 网络异常都在这——爬虫抛 java.lang.Error（类找不到、
+                // 栈溢出、静态初始化失败）时 Exception 接不住、桥线程未捕获会直接杀进程，
+                // 故这里必须接 Throwable；ext 不记日志，里面可能有 token）。
                 val msg = "${e.javaClass.simpleName}: ${e.message}"
                 Log.w(TAG, "jar call failed: $msg")
                 main.post { result.error("JAR_FAILED", msg, null) }

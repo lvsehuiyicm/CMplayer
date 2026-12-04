@@ -122,7 +122,7 @@ object PyPluginBridge {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         result.error("OPEN_FAILED", e.message, null)
                     }
                 }
@@ -186,7 +186,7 @@ object PyPluginBridge {
                         val imp = am.runningAppProcesses
                             ?.firstOrNull { it.pid == android.os.Process.myPid() }?.importance
                         result.success(imp ?: -1)
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                         result.success(-1)
                     }
                 }
@@ -276,7 +276,7 @@ object PyPluginBridge {
                         dst.outputStream().use { input.copyTo(it) }
                     } ?: throw IllegalStateException("openInputStream null")
                     path = dst.absolutePath
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.w(TAG, "copy backup zip failed: $e")
                     err = "${e.javaClass.simpleName}: ${e.message}"
                 }
@@ -304,7 +304,7 @@ object PyPluginBridge {
             try {
                 name = queryDisplayName(act, uri) ?: uri.lastPathSegment ?: "source.py"
                 bytes = act.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 // 异常类名+消息透传 Dart（toast/悬浮日志可见）——「无法读取」无诊断价值，
                 // 定位 ROM 差异（荣耀 Android 16 读 FileProvider 失败 vs MIUI 正常）必需
                 Log.w(TAG, "read incoming py failed: $e")
@@ -359,7 +359,7 @@ object PyPluginBridge {
             )?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -384,7 +384,7 @@ object PyPluginBridge {
                 "component" to "python",
                 "componentVersion" to "3.12.12",
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             mapOf("installed" to true, "versionName" to null)
         }
     }
@@ -423,7 +423,7 @@ object PyPluginBridge {
             val phys = safTreePhysicalPath(perm.uri) ?: continue
             try {
                 if (File(phys).list() != null) return true
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // 授权树解不出来/列失败 = 这条授权读不到，试下一条
             }
         }
@@ -436,7 +436,7 @@ object PyPluginBridge {
         if (uri.authority != "com.android.externalstorage.documents") return null
         val docId = try {
             android.provider.DocumentsContract.getTreeDocumentId(uri)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return null
         }
         if (!docId.startsWith("primary:")) return null
@@ -452,7 +452,7 @@ object PyPluginBridge {
         val ok = probe.createNewFile()
         if (ok) probe.delete()
         ok
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         false
     }
 
@@ -472,14 +472,14 @@ object PyPluginBridge {
             try {
                 act.startActivity(i)
                 result.success(false) // 用户在系统页开启后返回，UI 重新检查
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 try {
                     act.startActivity(
                         Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                     result.success(false)
-                } catch (e2: Exception) {
+                } catch (e2: Throwable) {
                     try {
                         act.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
@@ -487,7 +487,7 @@ object PyPluginBridge {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(false)
-                    } catch (e3: Exception) {
+                    } catch (e3: Throwable) {
                         result.error("PERMISSION_FAILED", e3.message, null)
                     }
                 }
@@ -530,7 +530,7 @@ object PyPluginBridge {
             val flags = Context.BIND_AUTO_CREATE or
                 if (bindKeepAlive) Context.BIND_IMPORTANT else Context.BIND_NOT_FOREGROUND
             act.bindService(intent, connection, flags).also { bound = it }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "bindService failed: $e")
             false
         }
@@ -571,7 +571,7 @@ object PyPluginBridge {
         bridgePool.execute {
             val reply: String? = try {
                 block()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 main.post {
                     // DeadObjectException（:py 进程被杀瞬间的 binder 残响）与
                     // NOT_BOUND 同映射：Dart 侧统一走重绑退避自愈，不当作调用失败
@@ -597,7 +597,7 @@ object PyPluginBridge {
         val s = requireService()
         val direct = try {
             s.call(key, method, env, args)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
         if (direct != null) return direct
