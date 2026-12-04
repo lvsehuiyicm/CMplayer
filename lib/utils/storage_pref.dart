@@ -1741,6 +1741,8 @@ abstract final class Pref {
   /// - webFullscreenDefaultKeys → Web 源默认全屏标记
   /// - disabledSiteKeys → 源停用态（重置后全部恢复启用）
   /// - prunedSitesPending → 待剪枝标记
+  /// - lastSiteKey:scope:* / homeSiteKey:scope:* / siteOrder:scope:* →
+  ///   按接口的选源记忆与排序（2.1.15）
   static bool _isSiteUiStateKey(String k) =>
       k == 'activeProfileId' ||
       k == 'homeSiteKey' ||
@@ -1749,7 +1751,10 @@ abstract final class Pref {
       k == 'disabledSiteKeys' ||
       k == 'prunedSitesPending' ||
       k == LocalCacheKey.lastSiteKey ||
-      k.startsWith('lastSiteKey:tab:');
+      k.startsWith('lastSiteKey:tab:') ||
+      k.startsWith('lastSiteKey:scope:') ||
+      k.startsWith('homeSiteKey:scope:') ||
+      k.startsWith('siteOrder:scope:');
 
   /// 恢复出厂设置：UI 状态全回默认，用户配置保留。
   /// 返回清除的 setting 键数。

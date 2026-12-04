@@ -288,6 +288,34 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
     Navigator.of(context).pop(s);
   }
 
+  /// 列表布局拖动排序（2.1.15）：ReorderableListView.onReorderItem 口径，
+  /// newIndex 已按移除位预校正，直接插入（parse_manage 同款）。
+  /// 拖动在过滤后的可见列表上发生，合并回完整作用域列表时：可见项按拖后
+  /// 的相对顺序回填原位，非可见项不动——筛着 tag/关键词拖，看到什么就
+  /// 是什么。落盘走 SiteController.setSiteOrder（按接口存顺序）。
+  void _onReorderItem(int oldIndex, int newIndex) {
+    final full = _scopedSites();
+    final visible = _filtered(full).toList();
+    if (oldIndex < 0 ||
+        oldIndex >= visible.length ||
+        newIndex < 0 ||
+        newIndex > visible.length) {
+      return;
+    }
+    final item = visible.removeAt(oldIndex);
+    // 插入位：newIndex 已预校正（≤ 旧长）；删后长减 1，超长时贴末尾
+    var at = newIndex;
+    if (at > visible.length) at = visible.length;
+    visible.insert(at, item);
+    final visibleKeys = visible.map((s) => s.key).toSet();
+    var vi = 0;
+    final merged = <T4Site>[
+      for (final s in full)
+        visibleKeys.contains(s.key) ? visible[vi++] : s,
+    ];
+    SiteController.to.setSiteOrder(merged.map((s) => s.key).toList());
+  }
+
   /// 改名（2.1.7，列表布局行尾铅笔）：只改名字；本地文件源连磁盘文件
   /// 一起改名，接口源只记覆盖表（配置文件不动）。
   Future<void> _renameSite(T4Site s) async {
@@ -842,22 +870,36 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                       currentKey == sites[i].key,
                     ),
                   ),
-                  _ => ListView.separated(
+                  _ => ReorderableListView.builder(
                     controller: _listCtrl,
+                    // 长按拖拽排序（2.1.15）：默认把手不画，行内自绘把手 +
+                    // 整行 ReorderableDelayedDragStartListener（parse_manage
+                    // 同款）；onReorderItem 的 newIndex 已按移除位预校正
+                    buildDefaultDragHandles: false,
+                    onReorderItem: _onReorderItem,
+                    // 拖起的卡片抬起来（阴影），看得出正在拖
+                    proxyDecorator: (child, index, animation) => Material(
+                      elevation: 6,
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      child: child,
+                    ),
                     itemCount: sites.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 4),
                     itemBuilder: (context, i) {
                       final s = sites[i];
                       final isCurrent = currentKey == s.key;
                       // TV：列表项（DsFocusable 焦点视觉 + OK 换源，二期）
                       return DsFocusable(
+                        key: ValueKey(s.key),
                         showBadge: false,
                         borderRadius: 12,
                         onActivate: () => _pick(s),
                         onMenu: () => showSiteActionsSheet(context, s),
                         onLongPressActivate: () =>
                             showSiteActionsSheet(context, s),
-                        child: Material(
+                        child: ReorderableDelayedDragStartListener(
+                          index: i,
+                          child: Material(
                           color: isCurrent
                               ? cs.primary.withValues(alpha: 0.10)
                               : Colors.transparent,
@@ -865,8 +907,12 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                           child: InkWell(
                             borderRadius: BorderRadius.circular(12),
                             onTap: () => _pick(s),
-                            onLongPress: () => showSiteActionsSheet(context, s),
+                            // 长按语义留给拖拽排序（2.1.15，parse_manage 同款：
+                            // InkWell 挂 onLongPress 会在手势竞技场抢赢、
+                            // 拖拽全废）；操作菜单走行尾 ⋯ 按钮，TV 仍走
+                            // DsFocusable 的 onMenu/onLongPressActivate
                             child: Container(
+                              margin: const EdgeInsets.only(bottom: 4),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 4,
@@ -880,6 +926,19 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                               height: 44,
                               child: Row(
                                 children: [
+                                  // 拖拽把手（2.1.15，parse_manage 同款）：
+                                  // 按住即拖；长按行内任意处同样拖拽
+                                  ReorderableDragStartListener(
+                                    index: i,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 2),
+                                      child: Icon(
+                                        Icons.drag_indicator,
+                                        size: 18,
+                                        color: cs.outline,
+                                      ),
+                                    ),
+                                  ),
                                   SourceIcon(s),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -957,10 +1016,28 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                                           _deleteSite(s, sites, i),
                                     ),
                                   ),
+                                  // 更多操作（2.1.15）：长按改拖拽后菜单的入口
+                                  SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: IconButton(
+                                      tooltip: '更多操作',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      iconSize: 20,
+                                      icon: const Icon(Icons.more_vert),
+                                      onPressed: () =>
+                                          showSiteActionsSheet(context, s),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
                           ),
+                        ),
                         ),
                       );
                     },

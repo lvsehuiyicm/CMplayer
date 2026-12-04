@@ -209,6 +209,14 @@ class SiteController extends GetxController {
   /// 独立直写点按 liveProfiles 范式同步触发 SiteBackup.save()。
   static const _disabledKeysKey = 'disabledSiteKeys';
 
+  /// 选源作用域记忆（2.1.15）：源排序 + 上次选源按接口分别记。
+  /// 作用域 key：接口 → `profile:<id>`；文件夹 → `folder:<路径>`；
+  /// 「不使用接口」→ `none`。profile 改名不改 id，记忆跟随；文件夹
+  /// 改名（路径变）记忆不跟随——路径是文件夹的唯一身份。
+  static const _siteOrderPrefix = 'siteOrder:scope:';
+  static const _lastSiteScopePrefix = 'lastSiteKey:scope:';
+  static const _homeSiteScopePrefix = 'homeSiteKey:scope:';
+
   /// 禁用 key 集（内存 Rx：源管理页灰显/检测页批量操作响应式刷新）
   final disabledKeys = <String>{}.obs;
 
@@ -1003,20 +1011,50 @@ class SiteController extends GetxController {
       }
     }
     sites.value = merged;
-    // current 校正：跳过禁用源（回落集 = activeSites，§3.2）
-    final curKey = GStorage.site.get(LocalCacheKey.lastSiteKey);
+    // 用户拖动排序（2.1.15）：按本接口存的顺序排，未知 key（新源/刷新
+    // 回灌）追加末尾、保持原相对顺序；无存序时不动。
+    _applySiteOrder();
+    // current 校正：先按本接口记忆（2.1.15），再按旧全局 lastSiteKey
+    // 兼容（升级前唯一记忆），最后取首个未禁用源（回落集 = activeSites，
+    // §3.2）。切接口不再丢上次选的源：全局键会被另一接口的选源覆盖，
+    // 本接口记忆只认本接口。
+    final scopeLastKey =
+        GStorage.site.get('$_lastSiteScopePrefix$_siteScopeKey');
+    final curKey =
+        scopeLastKey ?? GStorage.site.get(LocalCacheKey.lastSiteKey);
     current.value = sites.firstWhereOrNull(
       (s) => s.key == curKey && !isSiteDisabled(s.key),
     );
     current.value ??= sites.firstWhereOrNull((s) => !isSiteDisabled(s.key));
     current.value ??= sites.firstOrNull;
-    // 首页源失效校正（profile 切换/源删除后 key 不存在 → 回退跟随点播）；
-    // 禁用集并入判定（§3.2 回落集扩 activeSites）
-    final hk = homeSiteKey.value;
-    if (hk != null &&
-        (!merged.any((s) => s.key == hk) || disabledKeys.contains(hk))) {
-      homeSiteKey.value = null;
+    // 首页源按本接口恢复（2.1.15）：先读本接口记忆；没有则用旧全局键
+    // 兼容（升级前唯一记忆，若属于本接口则收编成本接口记忆）；都不命中
+    // → 跟随点播（homeSiteKey 空）。旧行为「切到新接口发现 key 不在
+    // 就删全局键」会把原接口的首页源记忆一起丢掉，本版不再删——各接口
+    // 记忆分键存、互不干扰；禁用集并入判定（§3.2 回落集扩 activeSites）。
+    final scopeHomeKey = '$_homeSiteScopePrefix$_siteScopeKey';
+    final rememberedHome = GStorage.site.get(scopeHomeKey)?.toString();
+    final legacyHome = GStorage.site.get('homeSiteKey')?.toString();
+    String? hk;
+    if (rememberedHome != null &&
+        rememberedHome.isNotEmpty &&
+        merged.any((s) => s.key == rememberedHome) &&
+        !disabledKeys.contains(rememberedHome)) {
+      hk = rememberedHome;
+    } else if (legacyHome != null &&
+        legacyHome.isNotEmpty &&
+        merged.any((s) => s.key == legacyHome) &&
+        !disabledKeys.contains(legacyHome)) {
+      hk = legacyHome;
+      // 收编：旧全局记忆属于本接口，写成本接口记忆
+      GStorage.site.put(scopeHomeKey, hk);
+    }
+    homeSiteKey.value = hk;
+    // 全局键保留为当前作用域的镜像（兼容旧读取口径）
+    if (hk == null) {
       GStorage.site.delete('homeSiteKey');
+    } else {
+      GStorage.site.put('homeSiteKey', hk);
     }
     // 源配置解析器随 active profile 同步注入（docs/t4/PARSE-MANAGE-DESIGN.md §2.4；
     // 启动首帧 ParseManager 尚未注册，ParseManager.onInit 自行播种）
@@ -1368,6 +1406,10 @@ class SiteController extends GetxController {
     GStorage.site.delete(_profileSitesKey(id));
     GStorage.site.delete('profileParses:$id');
     GStorage.site.delete('profileParsesDisabled:$id');
+    // 该接口的排序与选源记忆一并清（2.1.15），防删后重建同 id 接口复活旧记忆
+    GStorage.site.delete('${_siteOrderPrefix}profile:$id');
+    GStorage.site.delete('${_lastSiteScopePrefix}profile:$id');
+    GStorage.site.delete('${_homeSiteScopePrefix}profile:$id');
     if (activeProfileId.value == id) {
       activeProfileId.value = profiles.firstOrNull?.id ?? '';
       if (activeProfileId.value.isNotEmpty) {
@@ -1637,6 +1679,9 @@ class SiteController extends GetxController {
     current.value = site;
     if (site != null) {
       GStorage.site.put(LocalCacheKey.lastSiteKey, site.key);
+      // 按接口记忆上次选的源（2.1.15）：切接口再切回，打开还是这个源；
+      // 旧全局键照常写（兼容旧读取口径 + 升级迁移 fallback）
+      GStorage.site.put('$_lastSiteScopePrefix$_siteScopeKey', site.key);
     }
   }
 
@@ -1657,6 +1702,66 @@ class SiteController extends GetxController {
     } else {
       GStorage.site.put('homeSiteKey', homeSiteKey.value!);
     }
+    // 按接口记忆首页源（2.1.15）：切接口不再丢；取消（null）时本接口
+    // 记忆一并清掉，下次打开该接口跟随点播
+    final scopeKey = '$_homeSiteScopePrefix$_siteScopeKey';
+    if (homeSiteKey.value == null) {
+      GStorage.site.delete(scopeKey);
+    } else {
+      GStorage.site.put(scopeKey, homeSiteKey.value!);
+    }
+  }
+
+  /// 当前选源作用域（2.1.15）：文件夹模式 → 文件夹路径；接口模式 →
+  /// profile id；「不使用接口」→ none。排序与上次选源都按它分键存。
+  String get _siteScopeKey {
+    if (isFolderMode) return 'folder:${activeFolder.value}';
+    final p = activeProfile;
+    if (p != null) return 'profile:${p.id}';
+    return 'none';
+  }
+
+  /// 读本接口存的源顺序（2.1.15）：site box 里 `siteOrder:scope:<作用域>`
+  /// 存 key 列表；无存序返回空。
+  List<String> _readSiteOrder() =>
+      (GStorage.site.get('$_siteOrderPrefix$_siteScopeKey') as List?)
+          ?.whereType<String>()
+          .toList() ??
+      const [];
+
+  /// 用户拖动顺序应用到合成视图（2.1.15）：存序里的 key 按存序排前面，
+  /// 不在存序里的（新源/刷新回灌）追加末尾、保持原相对顺序。
+  void _applySiteOrder() {
+    final order = _readSiteOrder();
+    if (order.isEmpty) return;
+    final rank = <String, int>{
+      for (var i = 0; i < order.length; i++) order[i]: i,
+    };
+    final inOrder = <T4Site>[];
+    final rest = <T4Site>[];
+    for (final s in sites) {
+      if (rank.containsKey(s.key)) {
+        inOrder.add(s);
+      } else {
+        rest.add(s);
+      }
+    }
+    if (inOrder.isEmpty) return;
+    inOrder.sort((a, b) => rank[a.key]!.compareTo(rank[b.key]!));
+    sites.value = [...inOrder, ...rest];
+  }
+
+  /// 换源弹层拖动排序落盘（2.1.15）：只存当前视图里有的 key。删掉的源
+  /// 不进存序，但存序里已有的删源 key 故意不清——刷新回灌的源按存序
+  /// 回到原位；真删干净的 key 在应用时被忽略，下次拖动即被洗掉。
+  /// 随后原地重排 sites（Obx 即时刷新）。
+  void setSiteOrder(List<String> orderedKeys) {
+    final live = sites.map((s) => s.key).toSet();
+    GStorage.site.put(
+      '$_siteOrderPrefix$_siteScopeKey',
+      orderedKeys.where(live.contains).toList(),
+    );
+    _applySiteOrder();
   }
 
   // ===== 自定义标签页源作用域（docs/ui/CUSTOM-NAV-TAB-DESIGN.md §三）=====
@@ -1968,6 +2073,27 @@ class SiteController extends GetxController {
       GStorage.setSearchSiteKeys(
         [for (final k in selected) k == oldKey ? newKey : k],
       );
+    }
+    // 源排序与按接口记忆（2.1.15）：改名 key 跟随，否则改名后源掉到
+    // 末尾、上次选源记忆失效。扫全部作用域键（改名的源可能在任一接口
+    // 的存序/记忆里）；toMap() 是快照，循环内写盘安全。
+    for (final k in GStorage.site.toMap().keys) {
+      final ks = k.toString();
+      if (ks.startsWith(_siteOrderPrefix)) {
+        final order = (GStorage.site.get(ks) as List?)
+            ?.whereType<String>()
+            .toList();
+        if (order != null && order.contains(oldKey)) {
+          GStorage.site.put(ks, [
+            for (final x in order) x == oldKey ? newKey : x,
+          ]);
+        }
+      } else if (ks.startsWith(_lastSiteScopePrefix) ||
+          ks.startsWith(_homeSiteScopePrefix)) {
+        if (GStorage.site.get(ks)?.toString() == oldKey) {
+          GStorage.site.put(ks, newKey);
+        }
+      }
     }
   }
 
