@@ -871,7 +871,7 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                     ),
                   ),
                   _ => ReorderableListView.builder(
-                    controller: _listCtrl,
+                    scrollController: _listCtrl,
                     // 长按拖拽排序（2.1.15）：默认把手不画，行内自绘把手 +
                     // 整行 ReorderableDelayedDragStartListener（parse_manage
                     // 同款）；onReorderItem 的 newIndex 已按移除位预校正
