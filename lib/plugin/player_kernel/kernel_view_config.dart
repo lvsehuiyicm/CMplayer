@@ -23,6 +23,16 @@ class KernelViewConfig {
     this.scene = PlayerScene.vod,
     this.onPrevEpisode,
     this.onNextEpisode,
+    /// 集数标签 getter（2.1.24 中央控制）：返回「第12集」或 null（单集/
+    /// 直播不传）；getter 而非静态值——全屏路由页不随宿主 body Obx 重建，
+    /// 切集后顶栏集数必须跟随（qualityIndex 同款快照陷阱）
+    this.episodeLabel,
+    /// 当前集下标 getter（0 起，集数进度条用）与当前线路总集数 getter
+    this.episodeIndex,
+    this.episodeTotal,
+    /// 首/末集判定 getter（中央三联钮置灰，与 playPrev/playNext 同口径）
+    this.hasPrevEpisode,
+    this.hasNextEpisode,
     this.onShowEpisodes,
     this.qualities,
     this.qualityIndex,
@@ -92,6 +102,18 @@ class KernelViewConfig {
   final PlayerScene scene;
   final VoidCallback? onPrevEpisode;
   final VoidCallback? onNextEpisode;
+
+  /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null
+  final String? Function()? episodeLabel;
+
+  /// 当前集下标 getter（0 起）与当前线路总集数 getter（集数进度条用）
+  final int? Function()? episodeIndex;
+  final int? Function()? episodeTotal;
+
+  /// 首/末集判定 getter（中央三联钮置灰）
+  final bool Function()? hasPrevEpisode;
+  final bool Function()? hasNextEpisode;
+
   final VoidCallback? onShowEpisodes;
   final List<T4Quality>? qualities;
 

@@ -45,6 +45,11 @@ class MpvVideoView extends StatefulWidget {
        scene = config.scene,
        onPrevEpisode = config.onPrevEpisode,
        onNextEpisode = config.onNextEpisode,
+       episodeLabel = config.episodeLabel,
+       episodeIndex = config.episodeIndex,
+       episodeTotal = config.episodeTotal,
+       hasPrevEpisode = config.hasPrevEpisode,
+       hasNextEpisode = config.hasNextEpisode,
        onShowEpisodes = config.onShowEpisodes,
        qualities = config.qualities,
        qualityIndex = config.qualityIndex,
@@ -85,6 +90,16 @@ class MpvVideoView extends StatefulWidget {
 
   final VoidCallback? onPrevEpisode;
   final VoidCallback? onNextEpisode;
+
+  /// 集数标签/进度 getter（2.1.24 中央控制：顶栏集数 + 中央集数条）
+  final String? Function()? episodeLabel;
+  final int? Function()? episodeIndex;
+  final int? Function()? episodeTotal;
+
+  /// 首/末集判定 getter（中央三联钮置灰）
+  final bool Function()? hasPrevEpisode;
+  final bool Function()? hasNextEpisode;
+
   final VoidCallback? onShowEpisodes;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
@@ -230,6 +245,11 @@ class _MpvVideoViewState extends State<MpvVideoView>
           scene: widget.scene,
           onPrevEpisode: widget.onPrevEpisode,
           onNextEpisode: widget.onNextEpisode,
+          episodeLabel: widget.episodeLabel,
+          episodeIndex: widget.episodeIndex,
+          episodeTotal: widget.episodeTotal,
+          hasPrevEpisode: widget.hasPrevEpisode,
+          hasNextEpisode: widget.hasNextEpisode,
           onShowEpisodes: widget.onShowEpisodes,
           qualities: widget.qualities,
           qualityIndex: widget.qualityIndex,
@@ -445,6 +465,11 @@ class _MpvVideoViewState extends State<MpvVideoView>
                 kernelLabel: widget.kernelLabel,
                 onPrev: widget.onPrevEpisode,
                 onNext: widget.onNextEpisode,
+                episodeLabel: widget.episodeLabel,
+                episodeIndex: widget.episodeIndex,
+                episodeTotal: widget.episodeTotal,
+                hasPrevEpisode: widget.hasPrevEpisode,
+                hasNextEpisode: widget.hasNextEpisode,
                 onShowEpisodes: widget.onShowEpisodes,
                 onRecordIntroSkip: widget.onRecordIntroSkip,
                 onRecordOutroSkip: widget.onRecordOutroSkip,

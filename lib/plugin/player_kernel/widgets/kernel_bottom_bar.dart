@@ -468,9 +468,11 @@ class KernelBottomBar extends StatelessWidget {
           ],
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              type.label,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+            // 2.1.24：光秃秃一个「禁用」会被认成弹幕开关——按 _fitMenu 同款
+            // _iconLabel 加图标 +「超分：」前缀，菜单行为不动
+            child: _iconLabel(
+              const Icon(Icons.auto_fix_high, size: 18, color: Colors.white),
+              '超分：${type.label}',
             ),
           ),
           ),

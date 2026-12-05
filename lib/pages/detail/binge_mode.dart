@@ -141,6 +141,9 @@ bool bingeCanEnter({
 String bingeTitleOf(DetailController c) =>
     bingeEpisodeTitle(_playLine(c)?.currentEpisodeName ?? '', c.episodeIndex.value);
 
+/// 当前线路总集数（2.1.24 中央控制：集数进度条 + 三联钮多集判定）
+int bingeEpisodeTotalOf(DetailController c) => _playLine(c)?.total ?? 0;
+
 /// 底部片名
 String bingeMovieTitleOf(DetailController c) => stripNameHtml(c.vod.vodName);
 

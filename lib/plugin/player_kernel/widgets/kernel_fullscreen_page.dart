@@ -29,6 +29,14 @@ class KernelFullscreenPage extends StatelessWidget {
     this.scene = PlayerScene.vod,
     this.onPrevEpisode,
     this.onNextEpisode,
+    /// 集数标签 getter（2.1.24 中央控制）：透传给全屏视图的
+    /// KernelViewConfig；getter 直达宿主 Rx，切集不钉死在进屏时刻
+    this.episodeLabel,
+    this.episodeIndex,
+    this.episodeTotal,
+    /// 首/末集判定 getter（2.1.24 中央三联钮置灰）
+    this.hasPrevEpisode,
+    this.hasNextEpisode,
     this.onShowEpisodes,
     this.qualities,
     this.qualityIndex,
@@ -73,6 +81,18 @@ class KernelFullscreenPage extends StatelessWidget {
   final PlayerScene scene;
   final VoidCallback? onPrevEpisode;
   final VoidCallback? onNextEpisode;
+
+  /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null
+  final String? Function()? episodeLabel;
+
+  /// 当前集下标 getter（0 起）与当前线路总集数 getter（集数进度条用）
+  final int? Function()? episodeIndex;
+  final int? Function()? episodeTotal;
+
+  /// 首/末集判定 getter（中央三联钮置灰）
+  final bool Function()? hasPrevEpisode;
+  final bool Function()? hasNextEpisode;
+
   final VoidCallback? onShowEpisodes;
   final List<T4Quality>? qualities;
   final int? Function()? qualityIndex;
@@ -144,6 +164,11 @@ class KernelFullscreenPage extends StatelessWidget {
         onExitFullscreen: _exitFullScreen,
         onPrevEpisode: onPrevEpisode,
         onNextEpisode: onNextEpisode,
+        episodeLabel: episodeLabel,
+        episodeIndex: episodeIndex,
+        episodeTotal: episodeTotal,
+        hasPrevEpisode: hasPrevEpisode,
+        hasNextEpisode: hasNextEpisode,
         onShowEpisodes: onShowEpisodes,
         qualities: qualities,
         qualityIndex: qualityIndex,

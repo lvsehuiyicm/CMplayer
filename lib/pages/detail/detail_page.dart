@@ -320,8 +320,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             tailSkipRx: c.tailSkipRx,
             onSpeedChanged: c.persistSpeed,
             onEnterPip: c.enterPip,
-            // 弹幕门控（mockup 渲染规则）：无弹幕数据传 null——顶栏弹幕三钮
-            // 整体不渲染（非置灰）；有数据后 Obx 重建自动补上
+            // 弹幕门控（mockup 渲染规则）：无弹幕数据传 null——顶栏弹幕
+            // 列表/设置钮不渲染；开关自 2.1.24 起常驻置灰，点它打开
+            // 弹幕列表手动搜索（旧「整体不渲染」已废止）
             danmuWidget: c.danmakuHasItems.value ? _danmakuLayer(c) : null,
             // 外挂字幕自绘层状态（Exo/IJK 管线消费；mpv 渲染走 SubtitleView）
             externalSub: c.subtitle,
@@ -332,6 +333,17 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             onQualityChanged: c.switchQuality,
             onPrevEpisode: c.playPrev,
             onNextEpisode: c.playNext,
+            // 2.1.24 中央控制：顶栏集数 + 中央三联钮/集数条（getter 直达
+            // Rx，全屏路由页不随 body Obx 重建时切集仍跟随；单集不传
+            // 集数标签——bingeTitleOf 在单集上会回退「第1集」）
+            episodeLabel: () {
+              if (bingeEpisodeTotalOf(c) <= 1) return null;
+              return bingeTitleOf(c);
+            },
+            episodeIndex: () => c.episodeIndex.value,
+            episodeTotal: () => bingeEpisodeTotalOf(c),
+            hasPrevEpisode: () => c.hasPrevEpisode,
+            hasNextEpisode: () => c.hasNextEpisode,
             repeatIcon: () => c.repeatMode.value.icon,
             // 按钮文字随模式变（图标早已实时切换而文字恒「循环」名实
             // 不符，2026-10-09 用户实锤）；PlayRepeatMode.title 与图标同源
@@ -603,6 +615,9 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
       isFavorite: () => c.isFavorite.value,
       danmakuState: () =>
           c.danmakuHasItems.value ? c.player?.enableShowDanmaku.value ?? false : null,
+      // 2.1.24 常驻：无弹幕源时刷剧弹幕钮也显示，点它打开弹幕列表手动搜索
+      onDanmakuListTap: () =>
+          buildPlayerSheetCallbacks(ctx, c).showDanmakuList(),
       onShareTap: () => unawaited(c.shareCurrentEpisode()),
       onEpisodesTap: () => showEpisodePanel(ctx, c, binge: true),
       onFullscreenTap: fullscreenWatch,

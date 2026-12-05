@@ -10,6 +10,7 @@ import 'package:ds_player/plugin/player_kernel/widgets/kernel_icons.dart';
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_osd_overlay.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/subtitle/external_sub_controller.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
@@ -35,8 +36,9 @@ const _kDim = Color(0xB8F5F6F8);
 /// [弹幕列表(全屏)] [弹幕设置(全屏)] [PiP(移动端)] [三点]`，行高 44、
 /// 按钮壳 36×36 / radius 8 / gap 4 / hover 白 12%、图标 19px 线性族。
 ///
-/// 弹幕三钮受弹幕源门控（danmuWidget != null && sheets != null），无弹幕源
-/// 整体不渲染；弹幕开关开启态着色 #1677FF（.ibtn.on）。
+/// 弹幕开关常驻（2.1.24）：有弹幕源 = 开/关切换，无弹幕源 = 置灰点开
+/// 弹幕列表手动搜索；弹幕列表/设置钮仍只在有弹幕源 + 全屏时出现。
+/// 弹幕开关开启态着色 #1677FF（.ibtn.on）。
 class KernelTopBar extends StatefulWidget {
   const KernelTopBar({
     super.key,
@@ -46,6 +48,7 @@ class KernelTopBar extends StatefulWidget {
     this.sheets,
     this.onEnterPip,
     this.externalSub,
+    this.episodeLabel,
   });
 
   final PlayerKernel kernel;
@@ -63,6 +66,10 @@ class KernelTopBar extends StatefulWidget {
   /// 字幕轨状态（横屏全屏字幕钮显隐判定：active/entries/embedded 任一
   /// 非空 = 面板里有轨可选）；null / sheets.showSubtitle null 不显示
   final ExternalSubController? externalSub;
+
+  /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null；标题旁
+  /// 琥珀色显示（多集才传）
+  final String? Function()? episodeLabel;
 
   @override
   State<KernelTopBar> createState() => _KernelTopBarState();
@@ -155,15 +162,42 @@ class _KernelTopBarState extends State<KernelTopBar> {
                     : (kernel.onHostBackRequest ?? () => Get.back<void>()),
               ),
               Expanded(
-                child: Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    // 2.1.24 集数标签：标题旁琥珀色「第12集」，多集才传；
+                    // 内层 Obx 读 getter 里的 playIndex，切集即跟随
+                    if (widget.episodeLabel != null)
+                      Obx(() {
+                        final label = widget.episodeLabel!();
+                        if (label == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: AppColors.warning,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }),
+                  ],
                 ),
               ),
               if (showClock)
@@ -175,7 +209,10 @@ class _KernelTopBarState extends State<KernelTopBar> {
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              if (hasDanmaku)
+              // 弹幕开关（2.1.24 常驻）：有弹幕源 = 开/关切换；无弹幕源 =
+              // 置灰，点它打开弹幕列表面板手动搜索。列表/设置钮仍只在
+              // 有弹幕源 + 全屏时出现（见下）。
+              if (widget.sheets != null)
                 Obx(
                   () => _ibtn(
                     'player.danmu',
@@ -184,12 +221,16 @@ class _KernelTopBarState extends State<KernelTopBar> {
                           ? CustomIcons.dm_on
                           : CustomIcons.dm_off,
                       size: 19,
-                      // mockup .ibtn.on：开启态着色主蓝
-                      color: kernel.enableShowDanmaku.value
-                          ? _kMockupBlue
-                          : Colors.white,
+                      // mockup .ibtn.on：开启态着色主蓝；无弹幕源置灰
+                      color: !hasDanmaku
+                          ? Colors.white.withValues(alpha: 0.38)
+                          : kernel.enableShowDanmaku.value
+                              ? _kMockupBlue
+                              : Colors.white,
                     ),
-                    () => toggleDanmakuOf(kernel),
+                    hasDanmaku
+                        ? () => toggleDanmakuOf(kernel)
+                        : widget.sheets!.showDanmakuList,
                   ),
                 ),
               // 字幕轨道（2026-10-10 用户需求）：横屏全屏直达钮——有字幕轨

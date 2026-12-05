@@ -40,6 +40,7 @@ class BingeChromeLayer extends StatefulWidget {
     required this.onFavTap,
     required this.isFavorite,
     required this.danmakuState,
+    this.onDanmakuListTap,
     required this.onShareTap,
     required this.onEpisodesTap,
     required this.onPrev,
@@ -77,8 +78,12 @@ class BingeChromeLayer extends StatefulWidget {
   /// 收藏态 getter（防快照：详情页收藏按钮与 chrome 双向一致）
   final bool Function() isFavorite;
 
-  /// 弹幕三态 getter：null=当前源无弹幕（按钮隐藏）、true=开、false=关
+  /// 弹幕三态 getter：null=当前源无弹幕（2.1.24 起仍显示，点它打开弹幕
+  /// 列表手动搜索；onDanmakuListTap 为空时才隐藏）、true=开、false=关
   final bool? Function() danmakuState;
+
+  /// 无弹幕源时弹幕钮的打开列表回调（2.1.24 常驻）；null = 无数据时隐藏
+  final VoidCallback? onDanmakuListTap;
 
   final VoidCallback onShareTap;
   final VoidCallback onEpisodesTap;
@@ -591,7 +596,13 @@ class _BingeChromeLayerState extends State<BingeChromeLayer> {
         Ds.gapV6,
         Obx(() {
           final state = widget.danmakuState();
-          if (state == null) return const SizedBox.shrink();
+          // 2.1.24 常驻：无弹幕源（null）也显示白字图标，点它打开弹幕
+          // 列表手动搜索；有数据时照旧开/关切换
+          if (state == null) {
+            final openList = widget.onDanmakuListTap;
+            if (openList == null) return const SizedBox.shrink();
+            return _actionButton(Icons.subtitles, openList, on: false);
+          }
           return _actionButton(
             Icons.subtitles,
             () => toggleDanmakuOf(k),

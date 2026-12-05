@@ -1,6 +1,7 @@
 import 'dart:async' show Timer, unawaited;
 
 import 'package:ds_player/models/t4/t4.dart' show T4Quality;
+import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/plugin/player_kernel/models/play_status.dart'
     show PlayerStatus;
@@ -17,6 +18,7 @@ import 'package:ds_player/plugin/player_kernel/widgets/kernel_progress_bar.dart'
 import 'package:ds_player/plugin/player_kernel/widgets/kernel_top_bar.dart';
 import 'package:ds_player/services/subtitle/external_sub_controller.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/tv_keys.dart';
@@ -48,6 +50,14 @@ class KernelControlLayer extends StatefulWidget {
     this.topBarWrapper,
     this.onPrev,
     this.onNext,
+    /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null（单集/直播
+    /// 不传）；顶栏集数 + 中央集数条 + OSD 集数行共用
+    this.episodeLabel,
+    this.episodeIndex,
+    this.episodeTotal,
+    /// 首/末集判定 getter（中央三联钮置灰）
+    this.hasPrevEpisode,
+    this.hasNextEpisode,
     this.onShowEpisodes,
     this.onRecordIntroSkip,
     this.onRecordOutroSkip,
@@ -91,6 +101,18 @@ class KernelControlLayer extends StatefulWidget {
 
   final VoidCallback? onPrev;
   final VoidCallback? onNext;
+
+  /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null
+  final String? Function()? episodeLabel;
+
+  /// 当前集下标 getter（0 起）与当前线路总集数 getter（集数进度条用）
+  final int? Function()? episodeIndex;
+  final int? Function()? episodeTotal;
+
+  /// 首/末集判定 getter（中央三联钮置灰）
+  final bool Function()? hasPrevEpisode;
+  final bool Function()? hasNextEpisode;
+
   final VoidCallback? onShowEpisodes;
 
   /// 全屏「片头」「片尾」按钮回调（透传到底栏；null = 不显示对应按钮）
@@ -568,6 +590,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                             KernelTopBar(
                                   kernel: widget.kernel,
                                   title: widget.title,
+                                  episodeLabel: widget.episodeLabel,
                                   danmuWidget: widget.danmuWidget,
                                   sheets: widget.sheets,
                                   onEnterPip: widget.onEnterPip,
@@ -578,6 +601,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                               KernelTopBar(
                                 kernel: widget.kernel,
                                 title: widget.title,
+                                episodeLabel: widget.episodeLabel,
                                 danmuWidget: widget.danmuWidget,
                                 sheets: widget.sheets,
                                 onEnterPip: widget.onEnterPip,
@@ -657,6 +681,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
               child: KernelOsdOverlay(
                 kernel: widget.kernel,
                 title: widget.title,
+                episodeLabel: widget.episodeLabel,
               ),
             ),
           ),
@@ -742,6 +767,96 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                       Icons.pause_rounded,
                       color: Colors.white,
                       size: 52,
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          // ======== 2.1.24 中央三联钮（方案 B）=======
+          // 暂停 + 控制栏可见时出现；点播场景；单集只留中央播放键。
+          // 不与「电视暂停指示」共享任何守卫（2026-10-02 决定：手机平时
+          // 不显示中央暂停图标，指示不动）——仅在同一个 Stack 位置各
+          // 自占位，互不影响。按钮自吞点击，空白处透传到底层手势层
+          // （控制栏显隐切换照旧）；中央双击播/停逻辑不动。
+          Positioned.fill(
+            child: Obx(() {
+              final kernel = widget.kernel;
+              final scene = kernel.scene;
+              // 响应式依赖先在同步段读齐（Obx 条件分支零依赖会红屏）。
+              final paused =
+                  kernel.playerStatus.value == PlayerStatus.paused;
+              // 控制栏可见口径与 TV 指示、主控制层同款（showControls 且未锁定）
+              final controlsVisible = kernel.showControls.value &&
+                  !kernel.controlsLock.value;
+              final label = widget.episodeLabel?.call();
+              final idx = widget.episodeIndex?.call();
+              final total = widget.episodeTotal?.call();
+              final hasPrev = widget.hasPrevEpisode?.call() ?? false;
+              final hasNext = widget.hasNextEpisode?.call() ?? false;
+              final show = paused &&
+                  controlsVisible &&
+                  scene == PlayerScene.vod;
+              return AnimatedOpacity(
+                opacity: show ? 1 : 0,
+                duration: const Duration(milliseconds: 150),
+                child: IgnorePointer(
+                  ignoring: !show,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // 上一集：多集才显示，首集置灰（点它走原 toast）
+                            if (total != null && total > 1)
+                              _centerEpisodeBtn(
+                                icon: KernelIcons.skipPrev(
+                                  size: 26,
+                                  color: Colors.white,
+                                ),
+                                enabled: hasPrev,
+                                onTap: widget.onPrev,
+                              ),
+                            _centerEpisodeBtn(
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 36,
+                              ),
+                              size: 76,
+                              circleSize: 76,
+                              enabled: true,
+                              onTap: kernel.replayOrToggle,
+                            ),
+                            // 下一集：多集才显示，末集置灰（点它走原 toast）
+                            if (total != null && total > 1)
+                              _centerEpisodeBtn(
+                                icon: KernelIcons.skipNext(
+                                  size: 26,
+                                  color: Colors.white,
+                                ),
+                                enabled: hasNext,
+                                onTap: widget.onNext,
+                              ),
+                          ],
+                        ),
+                        // 集数条（方案 B）：「第12集 · 共40集」+ 细进度条，
+                        // 只在多集且集数数据齐全时出现。
+                        if (label != null &&
+                            idx != null &&
+                            total != null &&
+                            total > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 14),
+                            child: _episodeProgressBar(
+                              label: label,
+                              index: idx,
+                              total: total,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -879,6 +994,101 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
 
   /// 遥控键位提示卡内容（文案对齐 TvKeys 语义：←→ 移焦点/长按连续进退、
   /// ↑↓ 切集、OK 播放暂停、返回退全屏、菜单更多面板）
+  /// 2.1.24 中央三联钮：单个圆形按钮（跳集 56、播放 76；播放键图标 36，
+  /// 其余图标由 KernelIcons 自带尺寸决定）。
+  ///
+  /// 结构：外层半透明圆底（点按命中区）+ 内层图标。置灰时图标 38% 透
+  /// 明、圆底 50% 透明；点置灰按钮仍触发 onTap——首/末集靠宿主
+  /// playPrev/playNext 的原有 toast（「已经是第一集了/最后一集了」），
+  /// 这里不拦也不另弹。DsFocusable 包裹走 TV 焦点遍历（onActivate =
+  /// 同一 onTap），手机端无焦点时与普通按钮等价。
+  Widget _centerEpisodeBtn({
+    required Widget icon,
+    required bool enabled,
+    required VoidCallback? onTap,
+    double size = 56,
+    double circleSize = 56,
+  }) {
+    final child = GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        child: Container(
+          width: circleSize,
+          height: circleSize,
+          decoration: BoxDecoration(
+            color: const Color(0xB816161A).withValues(
+              alpha: enabled ? 0.72 : 0.36,
+            ),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: enabled ? 0.16 : 0.08),
+            ),
+          ),
+          child: Opacity(
+            opacity: enabled ? 1 : 0.38,
+            child: Center(child: icon),
+          ),
+        ),
+      ),
+    );
+    return DsFocusable(
+      borderRadius: BorderRadius.circular(circleSize / 2),
+      onActivate: onTap,
+      child: child,
+    );
+  }
+
+  /// 2.1.24 中央集数条（方案 B）：「第12集 · 共40集」+ 细进度条。
+  ///
+  /// 进度 = (index + 1) / total（本集已看完一半也按集数算，不按播放
+  /// 进度）。半透明圆角胶囊底托住文字和进度条，贴在中央按钮下方。
+  Widget _episodeProgressBar({
+    required String label,
+    required int index,
+    required int total,
+  }) {
+    final fraction = total > 0 ? (index + 1) / total : 0.0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xB816161A).withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label · 共$total集',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: 180,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: fraction,
+                minHeight: 4,
+                backgroundColor: Colors.white.withValues(alpha: 0.25),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  AppColors.warning,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _tvKeyHintCard() {
     Widget kbd(String label) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),

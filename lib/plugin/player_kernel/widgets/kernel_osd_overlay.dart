@@ -2,6 +2,7 @@ import 'dart:async' show Timer;
 
 import 'package:ds_player/plugin/player_kernel/player_kernel.dart';
 import 'package:ds_player/services/media/net_speed.dart';
+import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/duration_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:get/get.dart';
@@ -80,10 +81,15 @@ class KernelOsdOverlay extends StatefulWidget {
     super.key,
     required this.kernel,
     required this.title,
+    this.episodeLabel,
   });
 
   final PlayerKernel kernel;
   final String title;
+
+  /// 集数标签 getter（2.1.24 中央控制）：「第12集」或 null；标题下方
+  /// 一行琥珀色显示（多集才传）
+  final String? Function()? episodeLabel;
 
   @override
   State<KernelOsdOverlay> createState() => _KernelOsdOverlayState();
@@ -133,10 +139,15 @@ class _KernelOsdOverlayState extends State<KernelOsdOverlay> {
       const top = 10.0;
       const bottom = 10.0;
       final title = showTitle ? widget.title.trim() : '';
+      // 2.1.24 集数行：标题下方一行琥珀色「第12集」；getter 在 Obx 同步
+      // 段里读 playIndex，切集即跟随
+      final episodeText =
+          showTitle ? (widget.episodeLabel?.call() ?? '') : '';
       final resText = showResolution && res.isNotEmpty
           ? res.replaceFirst('x', ' x ')
           : '';
-      final showTopLeft = title.isNotEmpty || resText.isNotEmpty;
+      final showTopLeft =
+          title.isNotEmpty || episodeText.isNotEmpty || resText.isNotEmpty;
       // 直播无总时长：进度时间行不出（底栏同款回落 LIVE 徽标）
       final showProgressLine = showProgress && dur > 0;
       final showSpeedLine = showSpeed && speed.isNotEmpty;
@@ -160,6 +171,10 @@ class _KernelOsdOverlayState extends State<KernelOsdOverlay> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (title.isNotEmpty) _text(title, ellipsis: true),
+                  if (episodeText.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    _text(episodeText, color: AppColors.warning),
+                  ],
                   if (resText.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     _text(resText),
@@ -197,12 +212,12 @@ class _KernelOsdOverlayState extends State<KernelOsdOverlay> {
   }
 
   /// 与 KernelInfoOverlay._text 同款：11.5px 白字 + 阴影
-  Widget _text(String s, {bool ellipsis = false}) => Text(
+  Widget _text(String s, {bool ellipsis = false, Color? color}) => Text(
         s,
         maxLines: ellipsis ? 1 : null,
         overflow: ellipsis ? TextOverflow.ellipsis : null,
-        style: const TextStyle(
-          color: Color(0xF0FFFFFF),
+        style: TextStyle(
+          color: color ?? const Color(0xF0FFFFFF),
           fontSize: 11.5,
           letterSpacing: 0.2,
           fontFeatures: [FontFeature.tabularFigures()],

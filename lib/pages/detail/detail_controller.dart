@@ -2729,6 +2729,16 @@ class DetailController extends GetxController {
         orderReversed.value ? '已经是第一集了' : '已经是最后一集了');
   }
 
+  /// 2.1.24 中央三联钮置灰：与 playPrev/playNext 同口径（含 playPrev
+  /// 的跨线路回退；playNext 本无跨线路前瞻，这里也不补）
+  bool get hasPrevEpisode =>
+      _seqNeighbor(-1) != null ||
+      (!orderReversed.value &&
+          lineIndex.value > 0 &&
+          lines[lineIndex.value - 1].episodes.isNotEmpty);
+
+  bool get hasNextEpisode => _seqNeighbor(1) != null;
+
   @override
   void onClose() {
     debugPrint('[DSDEBUG] detail onClose: player=${player != null} '
