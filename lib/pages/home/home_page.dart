@@ -905,7 +905,6 @@ class _HomePageState extends State<HomePage> {
 /// （IconButton 自己接手势，不冒泡到行 onTap）。
 class _InterfaceIncognitoEye extends StatefulWidget {
   const _InterfaceIncognitoEye({
-    super.key,
     required this.profileId,
     required this.profileName,
   });

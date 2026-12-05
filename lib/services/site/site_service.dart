@@ -221,6 +221,7 @@ class SiteController extends GetxController {
   /// → 闭眼，该接口全无痕（看片不写历史）；缺 key = 睁眼，正常记历史。
   /// 只有接口行有眼睛（文件夹/「不使用接口」没有），所以实际只会存
   /// `profile:<id>` 的键；profile 改名不改 id，眼睛状态跟随。
+  static const _incognitoPrefix = 'incognito:scope:';
 
   /// 禁用 key 集（内存 Rx：源管理页灰显/检测页批量操作响应式刷新）
   final disabledKeys = <String>{}.obs;
