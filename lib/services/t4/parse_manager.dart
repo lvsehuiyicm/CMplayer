@@ -585,7 +585,7 @@ class ParserPoller {
   static Future<List<int>> _awaitScores(
     List<ParserPollHit> hits,
     List<Future<int>> scoreFutures,
-  ) async {
+  ) {
     return Future.wait([
       for (var i = 0; i < hits.length; i++)
         scoreFutures[i].timeout(
