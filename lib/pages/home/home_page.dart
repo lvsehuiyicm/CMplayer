@@ -471,9 +471,7 @@ class _HomePageState extends State<HomePage> {
       emptyAction: browser
           ? null
           : FilledButton.tonal(
-              onPressed: () {
-                controller.reload();
-              },
+              onPressed: controller.reload,
               child: const Text('刷新'),
             ),
       extraSlivers: (context) => [

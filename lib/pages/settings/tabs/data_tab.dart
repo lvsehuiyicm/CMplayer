@@ -144,7 +144,7 @@ class _DataTabState extends State<DataTab> {
                 style: TextStyle(fontSize: 11),
               ),
               value: enabled,
-              onChanged: (v) => LogSettings.setEnabled(v),
+              onChanged: LogSettings.setEnabled,
             ),
           ),
         ),
