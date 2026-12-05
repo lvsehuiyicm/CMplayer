@@ -1,8 +1,10 @@
 import 'package:ds_player/utils/json_utils.dart';
-import 'dart:async' show Completer, TimeoutException, unawaited;
-import 'dart:convert' show JsonEncoder;
+import 'dart:async' show Completer, TimeoutException, Timer, unawaited;
+import 'dart:convert' show JsonEncoder, utf8;
+import 'dart:io' show HttpClient, HttpHeaders;
 
 import 'package:collection/collection.dart';
+import 'package:ds_player/http/app_http_client.dart';
 import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/t4/parser_service.dart';
@@ -299,7 +301,8 @@ class ParserPollSingleFailed extends ParserPollResult {
 /// 解析轮询编排（§3.2 并行竞速逻辑，2.1.20）：池内解析器同时开试，先中
 /// 先赢；全部失败才返回原有失败结果。顺序轮询最坏 N×15s（D5），竞速最坏
 /// 1×15s。池由宿主用 [ParseManager.resolvePool] 取全量，flag 过滤与手选
-/// 收敛在本函数内做（独立可测）。
+/// 收敛在本函数内做（独立可测）。2.1.23 优雅窗：首中后多等 2 秒，收齐几路
+/// 后按清单画质打分取最优（手选单跑跳过优雅窗）。
 class ParserPoller {
   const ParserPoller._();
 
@@ -307,6 +310,29 @@ class ParserPoller {
   /// 超了排队补位——5 个真 WebView 并发已是低端机的吃力线，再多只会
   /// 更卡，不提速。
   static const _raceMaxConcurrent = 5;
+
+  /// 优雅窗（2.1.23）：首中后多等 2 秒再挑最清晰的——竞速只认快不认画质，
+  /// 先到的常是低档分清单；等齐几路后按清单画质打分取最优，起播慢约 2 秒。
+  static const _graceWindow = Duration(seconds: 2);
+
+  /// 清单拉取单次上限（2.1.23）：命中即开拉，与优雅窗并行；须小于优雅窗，
+  /// 窗关时拉取多半已出结果；超时/失败落到 URL 标记分。
+  static const _scoreFetchTimeout = Duration(milliseconds: 1500);
+
+  /// 决断时等评分的尾巴（2.1.23）：优雅窗提前收（全跑完）时仍在拉的清单
+  /// 最多再等这么久，超时按 URL 标记分计，不拖起播。
+  static const _scoreWaitAtDecision = Duration(milliseconds: 300);
+
+  /// master 清单档位（2.1.23）：master 清单让 Exo 自适应爬升，档位高于
+  /// 任何分档/标记；同档内按最高像素比、码率只作同像素 tiebreak。
+  static const _masterScoreBase = 1000000000;
+
+  /// 清单打分共享 HttpClient（2.1.23）：与解析器客户端同款构造
+  /// （AppHttpClient.create），复用连接池。
+  static final HttpClient _scoreClient = AppHttpClient.create(
+    connectionTimeout: const Duration(seconds: 2),
+    idleTimeout: const Duration(seconds: 10),
+  );
 
   static Future<ParserPollResult> poll({
     required String parseUrl,
@@ -343,15 +369,25 @@ class ParserPoller {
           ? const ParserPollNeedConfig()
           : const ParserPollExhausted();
     }
-    // 并行竞速（2.1.20）：同时开试，先中先赢。手选只剩一个候选，本就
-    // 单跑（D6 语义不变）。输掉的路无法取消（webSniff 无取消入口）——
+    // 并行竞速（2.1.20）+ 优雅窗（2.1.23）：同时开试，首中后多等 2 秒
+    // 收齐几路再按画质打分取最优；手选只剩一个候选，本就单跑（D6 语义
+    // 不变，跳过优雅窗）。输掉的路无法取消（webSniff 无取消入口）——
     // 沿用现状弃置行为，各自跑完后自行收尾、结果丢弃；不碰红名单
     // sniff_runner.dart。过期守卫：开试前查一次，收尾时再查一次（与
     // 顺序模式在下一轮边界查 isStale 的语义一致）。
     if (isStale?.call() ?? false) return const ParserPollStale();
     var started = 0;
     var finished = 0;
-    final race = Completer<ParserPollHit?>();
+    final hits = <ParserPollHit>[];
+    final scoreFutures = <Future<int>>[];
+    Timer? graceTimer;
+    // 决断点：全部跑完 / 优雅窗到时 / 过期——首中不再直接结算
+    final race = Completer<void>();
+    void finishRace() {
+      graceTimer?.cancel();
+      if (!race.isCompleted) race.complete();
+    }
+
     void pump() {
       while (!race.isCompleted &&
           started < candidates.length &&
@@ -365,13 +401,31 @@ class ParserPoller {
             finished++;
             if (race.isCompleted) return;
             if (direct != null) {
-              race.complete(ParserPollHit(p, direct));
+              final hit = ParserPollHit(p, direct);
+              hits.add(hit);
+              // 命中即开评（与优雅窗并行跑，窗关时多半已出分）
+              scoreFutures.add(_scoreHit(hit));
+              if (candidates.length == 1) {
+                // 手选单跑 / 池只剩 1 个：无可比，首中即播，不进优雅窗
+                finishRace();
+                return;
+              }
+              if (hits.length == 1) {
+                // 首中：开优雅窗，再等 2 秒收其余命中
+                graceTimer = Timer(_graceWindow, finishRace);
+              }
+              if (finished == started && started == candidates.length) {
+                // 全跑完：不等窗，直接决断
+                finishRace();
+                return;
+              }
+              pump();
               return;
             }
             if (finished == started &&
                 (started == candidates.length ||
                     (isStale?.call() ?? false))) {
-              race.complete(null);
+              finishRace();
               return;
             }
             pump();
@@ -381,13 +435,16 @@ class ParserPoller {
       if (!race.isCompleted &&
           finished == started &&
           (started == candidates.length || (isStale?.call() ?? false))) {
-        race.complete(null);
+        finishRace();
       }
     }
 
     pump();
-    final hit = await race.future;
-    if (hit != null) return hit;
+    await race.future;
+    if (hits.isNotEmpty) {
+      if (isStale?.call() ?? false) return const ParserPollStale();
+      return _pickBest(hits, await _awaitScores(hits, scoreFutures));
+    }
     if (isStale?.call() ?? false) return const ParserPollStale();
     if (manualId != null) return const ParserPollSingleFailed();
     return platformFlag != null
@@ -419,6 +476,135 @@ class ParserPoller {
     } catch (_) {
       return null;
     }
+  }
+
+  /// 命中打分（2.1.23）：m3u8 命中拉清单头看 master 与否；拉不到/超时/
+  /// 非 m3u8 落到 URL 画质标记。永不抛错（打分失败 = 低分，不炸编排）。
+  static Future<int> _scoreHit(ParserPollHit hit) async {
+    try {
+      final url = hit.direct.url;
+      if (url.toLowerCase().contains('.m3u8')) {
+        final body = await _fetchPlaylistHead(url)
+            .timeout(_scoreFetchTimeout, onTimeout: () => null);
+        if (body != null) {
+          final master = _parseMasterPlaylist(body);
+          if (master != null) {
+            // master 档位 + 最高像素（码率只作同像素 tiebreak）
+            return _masterScoreBase +
+                master.pixels * 1000 +
+                (master.bandwidth ~/ 1000);
+          }
+        }
+      }
+    } catch (_) {
+      // 拉取/解析异常 → 落到 URL 标记分
+    }
+    return _urlMarkerPixels(hit.direct.url);
+  }
+
+  /// 拉 m3u8 清单头（2.1.23）：只读前 8KB——master 清单的档位行都在文件
+  /// 头部；状态码非 2xx / 异常返回 null。超时由调用方外层 timeout 截断。
+  static Future<String?> _fetchPlaylistHead(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    try {
+      final req = await _scoreClient.getUrl(uri);
+      req.headers.set(HttpHeaders.userAgentHeader, kDesktopChromeUa);
+      final resp = await req.close();
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final bytes = <int>[];
+      await for (final chunk in resp) {
+        bytes.addAll(chunk);
+        if (bytes.length >= 8192) break;
+      }
+      return utf8.decode(bytes, allowMalformed: true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// master 清单解析（2.1.23）：含 #EXT-X-STREAM-INF 即 master，取各档
+  /// 最高像素（RESOLUTION=WxH）与最大码率；无该行 = 分档清单，返回 null。
+  static ({int pixels, int bandwidth})? _parseMasterPlaylist(String body) {
+    var found = false;
+    var bestPixels = 0;
+    var bestBandwidth = 0;
+    for (final line in body.split('\n')) {
+      final t = line.trim();
+      if (!t.startsWith('#EXT-X-STREAM-INF:')) continue;
+      found = true;
+      final res = RegExp(r'RESOLUTION=(\d+)x(\d+)').firstMatch(t);
+      if (res != null) {
+        final w = int.tryParse(res.group(1)!);
+        final h = int.tryParse(res.group(2)!);
+        if (w != null && h != null && w * h > bestPixels) {
+          bestPixels = w * h;
+        }
+      }
+      final bw = RegExp(r'BANDWIDTH=(\d+)').firstMatch(t);
+      if (bw != null) {
+        final b = int.tryParse(bw.group(1)!);
+        if (b != null && b > bestBandwidth) bestBandwidth = b;
+      }
+    }
+    if (!found) return null;
+    return (pixels: bestPixels, bandwidth: bestBandwidth);
+  }
+
+  /// URL 画质标记打分（2.1.23）：分辨率数字/档位词 → 名义像素；无标记 = 0。
+  /// 仅在清单拉不到时用；master 清单分高于任何标记。
+  static int _urlMarkerPixels(String url) {
+    final u = url.toLowerCase();
+    if (u.contains('2160') || u.contains('4k') || u.contains('uhd')) {
+      return 3840 * 2160;
+    }
+    if (u.contains('1440') || u.contains('2k') || u.contains('qhd')) {
+      return 2560 * 1440;
+    }
+    if (u.contains('1080') || u.contains('fhd')) return 1920 * 1080;
+    if (u.contains('720')) return 1280 * 720;
+    if (u.contains('480')) return 854 * 480;
+    if (u.contains('360')) return 640 * 360;
+    if (u.contains('hd')) return 1920 * 1080;
+    if (u.contains('sd')) return 854 * 480;
+    if (u.contains('ld')) return 640 * 360;
+    // 码率标记：分隔符 + 3–5 位数字 + k（如 _5000k.m3u8）
+    final bitrate = RegExp(r'[._\-/](\d{3,5})k(?:[._\-/?#]|$)').firstMatch(u);
+    if (bitrate != null) {
+      final kbps = int.tryParse(bitrate.group(1)!) ?? 0;
+      if (kbps >= 8000) return 1920 * 1080;
+      if (kbps >= 4000) return 1280 * 720;
+      if (kbps >= 2000) return 854 * 480;
+      if (kbps > 0) return 640 * 360;
+    }
+    return 0;
+  }
+
+  /// 决断时等评分（2.1.23）：优雅窗提前收（全跑完）时仍在拉的清单最多再等
+  /// 这么久，超时按 URL 标记分计，不拖起播；并行等，耗时取最长一路。
+  static Future<List<int>> _awaitScores(
+    List<ParserPollHit> hits,
+    List<Future<int>> scoreFutures,
+  ) async {
+    return Future.wait([
+      for (var i = 0; i < hits.length; i++)
+        scoreFutures[i].timeout(
+          _scoreWaitAtDecision,
+          onTimeout: () => _urlMarkerPixels(hits[i].direct.url),
+        ),
+    ]);
+  }
+
+  /// 取最优命中（2.1.23）：分数高者胜；同分留先中者（严格大于才替换）。
+  static ParserPollHit _pickBest(
+    List<ParserPollHit> hits,
+    List<int> scores,
+  ) {
+    var best = 0;
+    for (var i = 1; i < hits.length; i++) {
+      if (scores[i] > scores[best]) best = i;
+    }
+    return hits[best];
   }
 }
 
