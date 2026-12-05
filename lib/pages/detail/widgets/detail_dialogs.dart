@@ -109,6 +109,7 @@ Future<void> showVodInfoDialog(T4Vod vod, {T4Site? site, Route? fromRoute}) {
 /// 点「片头」行把当前播放时间记成片头，点「片尾」行把到结尾还剩的时间记成片尾
 /// （2026-12-03 用户定：视频播到哪里，点下就自动记录当前的时间）；
 /// 行上直接显示记下的秒数，点确定才存回本片设置，点取消不要。
+/// 长按行清零（2026-12-05）：同样点确定才存回。
 /// positionSeconds / durationSeconds 在点下那一刻才读，保证记的是当前时间。
 /// 取消返回 (null, null)；确定返回新值。
 Future<(int?, int?)> showSkipPromptDialog(
@@ -136,6 +137,12 @@ Future<(int?, int?)> showSkipPromptDialog(
                 return;
               }
               setState(() => newHead = pos);
+            }, onLongPress: () {
+              // 长按清零（2026-12-05）：只改待提交的值，点确定才存回，
+              // 点取消不要——与点选行的「确定才存」口径一致
+              if (newHead == 0) return;
+              setState(() => newHead = 0);
+              SmartDialog.showToast('片头已清零，点确定保存');
             }),
             _skipRecordRow('片尾', newTail, () {
               final pos = positionSeconds();
@@ -146,6 +153,10 @@ Future<(int?, int?)> showSkipPromptDialog(
                 return;
               }
               setState(() => newTail = dur - pos);
+            }, onLongPress: () {
+              if (newTail == 0) return;
+              setState(() => newTail = 0);
+              SmartDialog.showToast('片尾已清零，点确定保存');
             }),
           ],
         ),
@@ -168,10 +179,17 @@ Future<(int?, int?)> showSkipPromptDialog(
 }
 
 /// 跳过时间点选行：整行可点，点一下记当前播放时间（值直接显示在行上）。
+/// 长按清零（2026-12-05）：把值清成 0，点确定才存回。
 /// 180 秒是上限：以前滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
-Widget _skipRecordRow(String label, int value, VoidCallback onTap) {
+Widget _skipRecordRow(
+  String label,
+  int value,
+  VoidCallback onTap, {
+  VoidCallback? onLongPress,
+}) {
   return InkWell(
     onTap: onTap,
+    onLongPress: onLongPress,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(

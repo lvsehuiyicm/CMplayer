@@ -42,6 +42,8 @@ class KernelViewConfig {
     this.onEditSkip,
     this.onRecordIntroSkip,
     this.onRecordOutroSkip,
+    this.onClearIntroSkip,
+    this.onClearOutroSkip,
     this.headSkipRx,
     this.tailSkipRx,
     this.onSpeedChanged,
@@ -132,6 +134,11 @@ class KernelViewConfig {
   /// null = 不显示对应按钮
   final VoidCallback? onRecordIntroSkip;
   final VoidCallback? onRecordOutroSkip;
+
+  /// 全屏「片头」「片尾」按钮长按回调（宿主 DetailController.clearIntroSkip /
+  /// clearOutroSkip）：长按清除本片记下的片头/片尾跳过时间；null = 长按无动作
+  final VoidCallback? onClearIntroSkip;
+  final VoidCallback? onClearOutroSkip;
 
   /// 全屏「片头」「片尾」按钮标签的实时值（宿主 DetailController.headSkipRx /
   /// tailSkipRx）：底栏 Obx 订阅，有值显示「片头 X秒」/「片尾 X秒」，0 只显示

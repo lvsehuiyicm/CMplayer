@@ -83,6 +83,10 @@ class KernelBottomBar extends StatelessWidget {
   final VoidCallback? onRecordIntroSkip;
   final VoidCallback? onRecordOutroSkip;
 
+  /// 全屏「片头」「片尾」按钮长按回调（null = 长按无动作）
+  final VoidCallback? onClearIntroSkip;
+  final VoidCallback? onClearOutroSkip;
+
   /// 全屏「片头」「片尾」按钮标签的实时值（Obx 订阅）：有值显示「片头 X秒」/
   /// 「片尾 X秒」，0 或 null 只显示「片头」/「片尾」
   final RxInt? headSkipRx;
@@ -229,10 +233,11 @@ class KernelBottomBar extends StatelessWidget {
   /// 全屏「片头」钮（2026-12-03 用户定）：仅全屏点播场景渲染，
   /// 与「选集」同款式（图标+11px 标签）；点一下把当前位置记成本片的
   /// 片头跳过时间，设置里跟着变；记了时间后标签显示「片头 X秒」，
-  /// 没记时间只显示「片头」
+  /// 没记时间只显示「片头」。长按清除本片记下的片头时间（2026-12-05）。
   Widget _introSkipBtn() => _BarBtn(
         tooltip: '片头',
         onTap: onRecordIntroSkip,
+        onLongPress: onClearIntroSkip,
         child: _iconLabel(
           const Icon(Icons.fast_forward, size: 18, color: Colors.white),
           headSkipRx != null && headSkipRx!.value > 0
@@ -243,10 +248,11 @@ class KernelBottomBar extends StatelessWidget {
 
   /// 全屏「片尾」钮（2026-12-03 用户定）：同上；点一下把当前位置记成本片的
   /// 片尾跳过时间，设置里跟着变；记了时间后标签显示「片尾 X秒」，
-  /// 没记时间只显示「片尾」
+  /// 没记时间只显示「片尾」。长按清除本片记下的片尾时间（2026-12-05）。
   Widget _outroSkipBtn() => _BarBtn(
         tooltip: '片尾',
         onTap: onRecordOutroSkip,
+        onLongPress: onClearOutroSkip,
         child: _iconLabel(
           const Icon(Icons.skip_next, size: 18, color: Colors.white),
           tailSkipRx != null && tailSkipRx!.value > 0
@@ -640,12 +646,14 @@ class _BarBtn extends StatelessWidget {
     required this.child,
     this.tooltip,
     this.onTap,
+    this.onLongPress,
     this.onSecondaryTap,
   });
 
   final Widget child;
   final String? tooltip;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onSecondaryTap;
 
   @override
@@ -661,6 +669,7 @@ class _BarBtn extends StatelessWidget {
         splashColor: Colors.white.withValues(alpha: 0.12),
         highlightColor: Colors.white.withValues(alpha: 0.12),
         onTap: onTap,
+        onLongPress: onLongPress,
         onSecondaryTap: onSecondaryTap,
         child: Container(
           height: 36,

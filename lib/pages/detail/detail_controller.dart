@@ -2510,6 +2510,24 @@ class DetailController extends GetxController {
     SmartDialog.showToast('当前不在片尾范围内');
   }
 
+  /// 全屏「片头」按钮长按：清除本片记下的片头跳过时间（2026-12-05 用户定）。
+  /// 与点按记时间同一份本片记忆（_headSkip + _record() 写回历史）：清完按钮
+  /// 恢复只显示「片头」，下一集不再自动跳片头；已是 0 就什么都不做。
+  void clearIntroSkip() {
+    if (_headSkip.value == 0) return;
+    _headSkip.value = 0;
+    _record();
+    SmartDialog.showToast('已清除片头跳过时间');
+  }
+
+  /// 全屏「片尾」按钮长按：清除本片记下的片尾跳过时间（同上）。
+  void clearOutroSkip() {
+    if (_tailSkip.value == 0) return;
+    _tailSkip.value = 0;
+    _record();
+    SmartDialog.showToast('已清除片尾跳过时间');
+  }
+
   /// 倍速记忆收口：菜单变速写回全局默认（长按临时倍速不经过此）。
   void persistSpeed(double v) {
     if (Pref.rememberSpeed) {

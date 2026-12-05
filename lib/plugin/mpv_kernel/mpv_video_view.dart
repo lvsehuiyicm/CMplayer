@@ -59,6 +59,8 @@ class MpvVideoView extends StatefulWidget {
        onEditSkip = config.onEditSkip,
        onRecordIntroSkip = config.onRecordIntroSkip,
        onRecordOutroSkip = config.onRecordOutroSkip,
+       onClearIntroSkip = config.onClearIntroSkip,
+       onClearOutroSkip = config.onClearOutroSkip,
        headSkipRx = config.headSkipRx,
        tailSkipRx = config.tailSkipRx,
        onSpeedChanged = config.onSpeedChanged,
@@ -112,6 +114,10 @@ class MpvVideoView extends StatefulWidget {
   /// 全屏「片头」「片尾」按钮回调（经 KernelControlLayer 透传到底栏）
   final VoidCallback? onRecordIntroSkip;
   final VoidCallback? onRecordOutroSkip;
+
+  /// 全屏「片头」「片尾」按钮长按回调（经 KernelControlLayer 透传到底栏）
+  final VoidCallback? onClearIntroSkip;
+  final VoidCallback? onClearOutroSkip;
 
   /// 全屏「片头」「片尾」按钮标签的实时值（经 KernelControlLayer 透传到底栏）
   final RxInt? headSkipRx;
@@ -259,6 +265,8 @@ class _MpvVideoViewState extends State<MpvVideoView>
           onEditSkip: widget.onEditSkip,
           onRecordIntroSkip: widget.onRecordIntroSkip,
           onRecordOutroSkip: widget.onRecordOutroSkip,
+          onClearIntroSkip: widget.onClearIntroSkip,
+          onClearOutroSkip: widget.onClearOutroSkip,
           headSkipRx: widget.headSkipRx,
           tailSkipRx: widget.tailSkipRx,
           onSpeedChanged: widget.onSpeedChanged,
@@ -473,6 +481,8 @@ class _MpvVideoViewState extends State<MpvVideoView>
                 onShowEpisodes: widget.onShowEpisodes,
                 onRecordIntroSkip: widget.onRecordIntroSkip,
                 onRecordOutroSkip: widget.onRecordOutroSkip,
+                onClearIntroSkip: widget.onClearIntroSkip,
+                onClearOutroSkip: widget.onClearOutroSkip,
                 headSkipRx: widget.headSkipRx,
                 tailSkipRx: widget.tailSkipRx,
                 qualities: widget.qualities,

@@ -316,6 +316,8 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             onEditSkip: c.editSkipPrompt,
             onRecordIntroSkip: c.recordIntroSkip,
             onRecordOutroSkip: c.recordOutroSkip,
+            onClearIntroSkip: c.clearIntroSkip,
+            onClearOutroSkip: c.clearOutroSkip,
             headSkipRx: c.headSkipRx,
             tailSkipRx: c.tailSkipRx,
             onSpeedChanged: c.persistSpeed,

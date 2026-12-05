@@ -15,14 +15,16 @@ import 'package:flutter/foundation.dart' show debugPrint;
 /// 免去每个源自写弹幕。参见 docs/player/DANMAKU-API-INTEGRATION.md。
 ///
 /// **两条端点形态（自动适应）**：
-/// - **`/danmaku` 一步式**（danmu_api 推荐）：`POST {base}/danmaku`（表单
-///   `name`+`episode`）→ `[{name,url}]`，服务端自己做匹配 + 跨平台聚合 + 缓存。
-///   **更优路径**（少一跳、匹配在服务端做）。
+/// - **`/danmaku` 一步式**：`POST {base}/danmaku`（表单 `name`+`episode`）→
+///   `[{name,url}]`，服务端自己做匹配 + 跨平台聚合 + 缓存。
 /// - **弹弹play 两跳式**：`GET {base}/api/v2/search/episodes?anime=<标题>` →
 ///   选 episodeId → `GET {base}/api/v2/comment/{id}?format=xml` → XML。
 ///
-/// 地址栏填什么就用哪条：含 `/danmaku`（或只有一段路径，服务端会自动补）走
-/// 一步式；其余走两跳。两者失败都静默无弹幕（与 DanmakuService 同口径，
+/// 路由（2.1.25 起）：两跳优先。一步式形态的地址（裸 host / 单段 token /
+/// `/danmaku` 尾段）先试两跳，有结果直接用，空了再回退一步式——danmu_api
+/// 的一步式在服务端挂住（实测 25 秒超时 0 字节），同一后端的两跳实测全通；
+/// 占位符模板（`{name}`/`{episode}`）是用户显式指定的一步式 GET，不试两跳。
+/// 其余地址直接走两跳。两者失败都静默无弹幕（与 DanmakuService 同口径，
 /// 不留错误横幅、不阻塞播放）。
 abstract final class DanmakuMatchService {
   /// 请求超时。**必须给足**：danmu_api 首次搜索要跨源聚合，文档实测冷启动
@@ -211,10 +213,13 @@ abstract final class DanmakuMatchService {
     return i > 0 ? base.substring(0, i) : base;
   }
 
-  /// 按标题搜索剧集候选（两跳式；同名不同类型会返回多条 anime，UI 可切换）。
+  /// 按标题搜索剧集候选（两跳式优先；同名不同类型会返回多条 anime，UI 可切换）。
   ///
   /// [episodeHint] 传给一步式端点（**服务端匹配必传集名**，文档 §6-1：不传
   /// 返回 `[]`）；两跳式由本地 `pickEpisode` 用。
+  ///
+  /// 路由（2.1.25）：一步式形态的地址先试两跳（[_searchTwoHop]），有结果直接
+  /// 用，空了回退一步式；占位符模板不试两跳（用户显式指定的一步式 GET）。
   static Future<List<DanmakuCandidate>> search(
     String title, {
     String episodeHint = '',
@@ -223,6 +228,10 @@ abstract final class DanmakuMatchService {
     if (base.isEmpty || title.trim().isEmpty) return const [];
 
     if (isOneShot(base)) {
+      if (!base.contains('{name}') && !base.contains('{episode}')) {
+        final twoHop = await _searchTwoHop(base, title.trim());
+        if (twoHop.isNotEmpty) return twoHop;
+      }
       try {
         return await _searchOneShot(base, title.trim(), episodeHint.trim());
       } catch (e) {
@@ -232,9 +241,20 @@ abstract final class DanmakuMatchService {
     }
 
     // 两跳式：弹弹play 协议
+    return _searchTwoHop(base, title.trim());
+  }
+
+  /// 两跳式搜索：`GET {root}/api/v2/search/episodes?anime=<标题>` → 候选列表。
+  ///
+  /// 端点拼在服务根上（[_serviceRoot]）：base 可能是裸 host / token 段 /
+  /// `/danmaku` 尾段，直接拼在 base 后面会把 `/danmaku` 段带进路径导致 404。
+  static Future<List<DanmakuCandidate>> _searchTwoHop(
+    String base,
+    String title,
+  ) async {
     try {
       final body = await _get(
-        '$base/api/v2/search/episodes?anime=${Uri.encodeQueryComponent(title.trim())}',
+        '${_serviceRoot(base)}/api/v2/search/episodes?anime=${Uri.encodeQueryComponent(title)}',
       );
       final json = JsonUtils.parse(body);
       if (json is! Map || json['animes'] is! List) return const [];
@@ -338,7 +358,10 @@ abstract final class DanmakuMatchService {
 
     // 先试 XML 形态
     try {
-      final xml = await _get('$base/api/v2/comment/$episodeId?format=xml');
+      // 端点拼在服务根上（与 _searchTwoHop 同口径）：候选可能来自一步式形态
+      // 的地址（2.1.25 起先试两跳），直接拼 base 会把 `/danmaku` 段带进路径。
+      final xml = await _get(
+          '${_serviceRoot(base)}/api/v2/comment/$episodeId?format=xml');
       if (xml.trimLeft().startsWith('<?xml') ||
           xml.contains('<i>') ||
           xml.contains('<d ')) {
@@ -355,7 +378,7 @@ abstract final class DanmakuMatchService {
     // 回退 JSON
     try {
       final body = await _get(
-        '$base/api/v2/comment/$episodeId?withRelated=true&chConvert=1',
+        '${_serviceRoot(base)}/api/v2/comment/$episodeId?withRelated=true&chConvert=1',
       );
       final json = JsonUtils.parse(body);
       if (json is! Map || json['comments'] is! List) return const [];
@@ -500,6 +523,20 @@ abstract final class DanmakuMatchService {
     }
     final sw = Stopwatch()..start();
     try {
+      // 2026-12-05（2.1.25）：App 实际路由是「先两跳、空了回退一步式」（与
+      // search() 同口径），测试按钮测同一条路，免得配置明明能用却报失败。
+      // 两跳无结果/失败时静默回退到下行的一步式探活，不直接下结论。
+      if (isOneShot(b) &&
+          !b.contains('{name}') &&
+          !b.contains('{episode}')) {
+        final r = await _fetch(Uri.parse(
+            '${_serviceRoot(b)}/api/v2/search/episodes?anime=${Uri.encodeQueryComponent(_probeTitle)}'));
+        final twoHopHits = r.$1 < 400 ? _countTwoHopHits(r.$2) : 0;
+        if (twoHopHits > 0) {
+          sw.stop();
+          return '两跳式接口正常 · 搜到 $twoHopHits 个候选（${sw.elapsedMilliseconds}ms）';
+        }
+      }
       final int status;
       final String body;
       if (isOneShot(b)) {
@@ -541,6 +578,11 @@ abstract final class DanmakuMatchService {
   /// 两跳式数 animes/episodes）
   static int _countHits(String body, String base) {
     if (isOneShot(base)) return parseCandidates(body, base).length;
+    return _countTwoHopHits(body);
+  }
+
+  /// 两跳式搜索响应的候选条数（animes 下所有 episodes 之和）
+  static int _countTwoHopHits(String body) {
     final json = JsonUtils.parse(body);
     if (json is! Map || json['animes'] is! List) return 0;
     var n = 0;
