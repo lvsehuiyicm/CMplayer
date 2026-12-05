@@ -364,9 +364,12 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             Positioned.fill(child: view),
             Obx(() {
               // 重试进行中（loading/resolving）不遮：busy 圈接管视觉
-              if (player.dataStatus.value != DataStatus.error ||
-                  c.loading.value ||
-                  c.resolving.value) {
+              // jx 全败也画卡片（2.1.19）：轮询跑完无可播地址时 dataStatus
+              // 不是 error，旧条件永远不画，只剩黑屏 + 一条瞬时 toast
+              final jxFailed = c.jxAllFailed.value;
+              final failed = player.dataStatus.value == DataStatus.error ||
+                  jxFailed;
+              if (!failed || c.loading.value || c.resolving.value) {
                 return const SizedBox.shrink();
               }
               return Align(
@@ -383,17 +386,35 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        '播放失败',
-                        style: TextStyle(color: Colors.white, fontSize: 15),
+                      Text(
+                        jxFailed ? '解析失败' : '播放失败',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 15),
                       ),
                       const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () => c.playEpisode(
-                          c.lineIndex.value,
-                          c.episodeIndex.value,
-                        ),
-                        child: const Text('重试'),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilledButton(
+                            onPressed: () => c.playEpisode(
+                              c.lineIndex.value,
+                              c.episodeIndex.value,
+                            ),
+                            child: const Text('重试'),
+                          ),
+                          if (jxFailed) ...[
+                            const SizedBox(width: 10),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white54),
+                              ),
+                              onPressed: () =>
+                                  c.switchParserPrompt(context),
+                              child: const Text('换解析接口'),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
@@ -446,6 +467,19 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 8),
                       Text(hint, style: const TextStyle(color: Colors.white70)),
+                      // jx 轮询进度（2.1.19）：「正在试第几个」——5 个解析器
+                      // 顺序轮询最长 75 秒，不显示进度用户只觉得卡死
+                      if (c.resolveStage.value == ResolveStage.jx &&
+                          c.tryingParse.value != null &&
+                          c.tryingParse.value!.index != null &&
+                          c.tryingParse.value!.total != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '正在试 ${c.tryingParse.value!.name}（第 ${c.tryingParse.value!.index}/${c.tryingParse.value!.total} 个）',
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 12),
+                        ),
+                      ],
                       // jx 解析等待中提供手动换解析入口：轮询到慢的/失败的
                       // 解析器时不必干等失败（控制栏唤起后也有解析按钮）
                       if (c.resolving.value && c.showParserButton) ...[

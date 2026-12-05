@@ -463,9 +463,19 @@ class _HomePageState extends State<HomePage> {
       browserMode: browser,
       browseState: _browse,
       browserOnMenu: () => showBrowseSortViewSheet(context, _browse),
-      emptyText: browser ? '此目录为空' : null,
+      emptyText: browser ? '此目录为空' : '该源暂无推荐内容',
       emptyIcon:
           browser ? Icons.folder_open_outlined : Icons.inbox_outlined,
+      // 空源给刷新入口（2.1.19）：JS 源首页返回空结果时旧行为是空白页，
+      // 无重试入口；骨架只在加载中画，加载完空列表才到这里
+      emptyAction: browser
+          ? null
+          : FilledButton.tonal(
+              onPressed: () {
+                controller.reload();
+              },
+              child: const Text('刷新'),
+            ),
       extraSlivers: (context) => [
         // ▎正在热播 [换一批 ↻]——仅推荐流模式
         if (recommending && !browser && _hotPool.length >= 4)
@@ -724,8 +734,8 @@ class _HomePageState extends State<HomePage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _InterfaceIncognitoEye(
-                          profileId: p.id,
-                          profileName: p.name,
+                          scopeKey: 'profile:${p.id}',
+                          displayName: p.name,
                         ),
                         if (p.id == activeId)
                           Icon(Icons.check, size: 18, color: cs.primary),
@@ -765,7 +775,20 @@ class _HomePageState extends State<HomePage> {
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                      trailing: check(folder == activeFolder),
+                      // 文件夹眼睛（2.1.19）：与接口行同款，行尾睁眼/闭眼管
+                      // 本文件夹无痕；选中勾放眼睛右边
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _InterfaceIncognitoEye(
+                            scopeKey: 'folder:$folder',
+                            displayName:
+                                SiteController.folderDisplayName(folder),
+                          ),
+                          if (folder == activeFolder)
+                            Icon(Icons.check, size: 18, color: cs.primary),
+                        ],
+                      ),
                       onTap: () => Navigator.pop(context, folder),
                     ),
                 ],
@@ -903,14 +926,19 @@ class _HomePageState extends State<HomePage> {
 /// 全无痕（看片不写历史）。面板打开时只快照一次、不响应式重建，眼睛
 /// 自持图标态；点一下切换并弹提示说明，点眼睛不触发行选中
 /// （IconButton 自己接手势，不冒泡到行 onTap）。
+/// 2.1.19：本地文件夹行也补眼睛——门按作用域存（接口 `profile:<id>`、
+/// 文件夹 `folder:<路径>`），widget 改传 scopeKey，toast 用显示名。
 class _InterfaceIncognitoEye extends StatefulWidget {
   const _InterfaceIncognitoEye({
-    required this.profileId,
-    required this.profileName,
+    required this.scopeKey,
+    required this.displayName,
   });
 
-  final String profileId;
-  final String profileName;
+  /// 作用域键：接口行 `'profile:<id>'`，文件夹行 `'folder:<路径>'`
+  final String scopeKey;
+
+  /// toast 里显示的名字：接口名 / 文件夹显示名
+  final String displayName;
 
   @override
   State<_InterfaceIncognitoEye> createState() =>
@@ -923,8 +951,7 @@ class _InterfaceIncognitoEyeState extends State<_InterfaceIncognitoEye> {
   @override
   void initState() {
     super.initState();
-    _incognito =
-        SiteController.to.isScopeIncognito('profile:${widget.profileId}');
+    _incognito = SiteController.to.isScopeIncognito(widget.scopeKey);
   }
 
   @override
@@ -941,11 +968,10 @@ class _InterfaceIncognitoEyeState extends State<_InterfaceIncognitoEye> {
       onPressed: () {
         final next = !_incognito;
         setState(() => _incognito = next);
-        SiteController.to
-            .setScopeIncognito('profile:${widget.profileId}', next);
+        SiteController.to.setScopeIncognito(widget.scopeKey, next);
         SmartDialog.showToast(next
-            ? '「${widget.profileName}」已闭眼：这个接口看片不记历史'
-            : '「${widget.profileName}」已睁眼：这个接口看片记历史');
+            ? '「${widget.displayName}」已闭眼：看片不记历史'
+            : '「${widget.displayName}」已睁眼：看片记历史');
       },
     );
   }

@@ -7,6 +7,7 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/log/audit_log.dart';
+import 'package:ds_player/services/log/log_settings.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
@@ -126,6 +127,25 @@ class _DataTabState extends State<DataTab> {
             '崩溃防损快照（应用数据目录内自动维护），异常清空后下次启动'
             '自动还原，无需手动操作。',
             style: TextStyle(fontSize: 11),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // 悬浮日志（2.1.19）：屏幕边上出现日志按钮，点开实时看日志、导出
+        // 分享；此前只有调试命令能开，设置里没有入口。开关走 LogSettings
+        //（打开强制精简模式，关闭重置窗口位置），不直写 Pref
+        Card(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: LogSettings.enabled,
+            builder: (context, enabled, _) => SwitchListTile(
+              dense: true,
+              title: const Text('悬浮日志', style: TextStyle(fontSize: 13)),
+              subtitle: const Text(
+                '屏幕边上出现日志按钮，点开可实时看日志、导出分享',
+                style: TextStyle(fontSize: 11),
+              ),
+              value: enabled,
+              onChanged: (v) => LogSettings.setEnabled(v),
+            ),
           ),
         ),
         const SizedBox(height: 12),

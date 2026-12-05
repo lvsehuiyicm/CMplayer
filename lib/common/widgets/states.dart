@@ -55,10 +55,14 @@ class ErrorRetry extends StatelessWidget {
 
 /// 空态提示（全项目统一的空态）
 class EmptyState extends StatelessWidget {
-  const EmptyState(this.text, {super.key, this.icon = Icons.inbox_outlined});
+  const EmptyState(this.text,
+      {super.key, this.icon = Icons.inbox_outlined, this.action});
 
   final String text;
   final IconData icon;
+
+  /// 空态下方的动作按钮（2.1.19：首页空源「刷新」）；null = 只有文案
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +79,10 @@ class EmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: Ds.fsBody, color: cs.outline)),
           ),
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            action!,
+          ],
         ],
       ),
     );

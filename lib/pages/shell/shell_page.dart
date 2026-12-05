@@ -12,6 +12,7 @@ import 'dart:math' show max;
 
 import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
+import 'package:ds_player/services/infra/app_shutdown.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -495,6 +496,9 @@ class _ShellPageState extends State<ShellPage> {
     // 实为 moveTaskToBack（进程不死、onDestroy 不触发），stopAll 若
     // unawaited 会被引擎销毁竞态打断（收养服务漏杀实锤，2026-09-17）。
     // 无前台服务就没有常驻资格，全停后 autoStart 随下次启动拉回
+    // 退出必须走 AppShutdown（2.1.19）：此前只停服务不刷盘不快照，
+    // 首页源等只写 Hive 的偏好丢了就从旧快照还原、回到旧源；
+    // AppShutdown 幂等 + 12s 超时兜底，不会挂住退出
     unawaited(() async {
       debugPrint('[DSDEBUG] back: exit-run stopAll+pop');
       await BinaryPluginManager.stopAll();
@@ -502,6 +506,7 @@ class _ShellPageState extends State<ShellPage> {
       // PC py worker 常驻进程清算（PC-PY-EXEC-DESIGN §5.2；窗口直关 X 等
       // 未走清算的路径靠下次启动收养扫描兜底，Android 上是 no-op）
       await PyWorkerClient.shutdown();
+      await AppShutdown.run();
       await SystemNavigator.pop();
       debugPrint('[DSDEBUG] back: exit-run pop-done');
     }());

@@ -14,6 +14,9 @@ import 'package:ds_player/utils/storage_pref.dart';
 /// 结束（成功或失败）即清除；进程若死在拉取中途（崩溃/被系统杀掉），标记
 /// 残留，下次启动检测到就把该源从首页源/当前源上摘掉，再进首页。只摘选，
 /// 不删源、不禁用——用户随时可以手动再选回来。
+/// 2.1.19：摘选只限本次启动（bootSkippedHomeKey 记在内存里），存的首页
+/// 源键不再删掉——误报（系统在拉取中途杀进程）不再永久失忆，下次启动
+/// 恢复原首页源。正常退出时 AppShutdown 会清掉残留标记，不留误报。
 /// 连续两次启动都撞上残留标记，额外清掉首页磁盘快照与详情磁盘缓存（临时
 /// 缓存，删了只会多一次拉取，不丢数据）。
 ///
@@ -46,7 +49,10 @@ abstract final class BootGuard {
     debugPrint('[BootGuard] 上次启动死在源 $key 的加载中（连续 $crashes 次）');
 
     final sc = SiteController.to;
-    if (sc.homeSiteKey.value == key) sc.setHomeSiteKey(null);
+    // 本次启动跳过该源（2.1.19）：只记在内存里（bootSkippedHomeKey），
+    // 存的首页源键不动——下次启动恢复原首页源；旧实现 setHomeSiteKey(null)
+    // 是永久删除，误报一次就永远回不去
+    if (sc.homeSiteKey.value == key) sc.bootSkippedHomeKey = key;
     if (sc.current.value?.key == key) {
       T4Site? next;
       for (final s in sc.activeSites) {

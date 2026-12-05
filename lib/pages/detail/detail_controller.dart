@@ -133,10 +133,17 @@ class ActiveParse {
   /// true = json 型（弹窗标签「当前解析JSON链接」），false = web 嗅探型
   final bool isJson;
 
+  /// 轮询进度（2.1.19）：正在试第 index 个，共 total 个；null = 未轮询
+  /// （命中后置值、兜底直连不填）
+  final int? index;
+  final int? total;
+
   const ActiveParse({
     required this.name,
     this.parserUrl = '',
     this.isJson = false,
+    this.index,
+    this.total,
   });
 
   /// 完整解析请求串：{url} 占位替换，否则尾拼 encodeURIComponent(待解析 url)
@@ -190,6 +197,11 @@ class DetailController extends GetxController {
   /// 可见——否则手选解析器失败后按钮消失，toast 提示的「可尝试其他解析
   /// 接口」无从操作，重试入口丢失（2026-09-13 W1 实锤）
   final isJxEpisode = false.obs;
+
+  /// jx 轮询全败（2.1.19）：5 个解析器轮完、兜底嗅探也未拿到可播地址，
+  /// 播放区画持久失败卡片（重试/换解析接口），不再只剩一条瞬时 toast
+  /// 黑屏。playEpisode 每集重置，解析命中即清。
+  final jxAllFailed = false.obs;
 
   final lines = <T4PlayLine>[].obs;
 
@@ -728,6 +740,7 @@ class DetailController extends GetxController {
     playedViaParser.value = false; // 每集重置：直链/嗅探集不该显示解析入口
     activeParse.value = null; // 在用解析每集重置（弹窗展示态）
     tryingParse.value = null; // 尝试中解析每集重置（弹窗诊断态）
+    jxAllFailed.value = false; // jx 全败卡片每集重置（2.1.19）
     currentParseUrl.value = ''; // jx 待解析 url 每集重置（弹窗两行门控）
     isJxEpisode.value = false; // jx 类标记每集重置（_playJxResult 重新置真）
     _proxyFallbackDone = false; // 代理回退每集一次
@@ -1256,7 +1269,8 @@ class DetailController extends GetxController {
   /// 降级预算耗尽/不可降级：落 error 态呈 ErrorRetry（现状 UI），附诊断指引
   void _surfaceDegradeFailure(PlayerKernel kernel, String hint) {
     _degradeExhausted = true;
-    SmartDialog.showToast('$hint，可到关于页生成诊断报告');
+    // 诊断入口（2.1.19）：关于页已拿掉，指引改到设置 → 数据页的悬浮日志开关
+    SmartDialog.showToast('$hint，可到设置 → 数据页打开悬浮日志看诊断');
     kernel.dataStatus.value = DataStatus.error;
   }
 
@@ -1350,10 +1364,15 @@ class DetailController extends GetxController {
       // （seq 过期守卫：解析中切集/换解析器，旧轮回调不得写入新轮状态）
       onTrying: (p, requestUrl) {
         if (seq != _playSeq) return;
+        // 轮询进度（2.1.19）：第几个/共几个按解析池口径算，忙碌层展示
+        final pool = ParseManager.to.resolvePool();
+        final at = pool.indexWhere((x) => x.id == p.id);
         tryingParse.value = ActiveParse(
           name: p.name,
           parserUrl: p.url,
           isJson: p.isJson,
+          index: at >= 0 ? at + 1 : null,
+          total: pool.isEmpty ? null : pool.length,
         );
       },
     );
@@ -1384,6 +1403,7 @@ class DetailController extends GetxController {
           return;
         }
         resolving.value = false;
+        jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该平台需要专用解析接口，请到 设置-播放-解析管理 配置');
       case ParserPollAllFailed():
         if (await _parserDisabledPoolFallback(
@@ -1396,9 +1416,11 @@ class DetailController extends GetxController {
           return;
         }
         resolving.value = false;
+        jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该平台的解析接口均失败，可换线路或更换解析接口');
       case ParserPollSingleFailed():
         resolving.value = false;
+        jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该解析接口未获取到视频地址，可尝试其他解析接口或换线路');
       case ParserPollStale():
         // 轮询过期中断（PERF B1-3）：用户已切集/换解析器，静默让位——
@@ -1438,6 +1460,7 @@ class DetailController extends GetxController {
           _switchToNextLineOrToast();
         } else {
           resolving.value = false;
+          jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
           SmartDialog.showToast('该集需要网页解析，暂未获取到视频地址，可尝试换线路');
         }
     }
@@ -1453,6 +1476,8 @@ class DetailController extends GetxController {
     required bool keepPosition,
     required int seekSeconds,
   }) async {
+    // 页面已退出：迟到的解析命中不再弹 toast、不起播（2.1.19）
+    if (_closed) return;
     // web 型命中补 Referer（2026-09-13 适配）：嗅探到的直链常带跨域防盗链，
     // 缺 Referer 会 403/403 样式卡住；解析站 origin 兜底，json 型响应 header
     // 已按 D7 透传不在此列（显式声明优先，不覆盖）
@@ -1482,13 +1507,18 @@ class DetailController extends GetxController {
     currentPlayResult.value = directResult;
     _resultGen = seq;
     playedViaParser.value = true; // 本集经 jx 解析播放（按钮门控依据）
+    jxAllFailed.value = false; // 解析命中：上一轮的全败卡片清掉（2.1.19）
     activeParse.value =
         ActiveParse(name: parser.name, parserUrl: parser.url, isJson: parser.isJson);
-    SmartDialog.showToast('解析成功：${parser.name}');
+    // 「解析成功」只在真开播后才报（2.1.19）：onInit 回调里弹；页面已退
+    // 出/投屏接管时 onInit 不触发，就不报——旧实现先报再起播，退到首页还照弹
     await _startPlay(
       directResult.url,
       directResult.headers,
       seekSeconds: keepPosition ? plPlayer.position.value : seekSeconds,
+      onStarted: () {
+        if (!_closed) SmartDialog.showToast('解析成功：${parser.name}');
+      },
     );
     // 无痕（2.1.18）：闭眼时不记审计日志（片名会进日志管道）
     if (!SiteController.to.isCurrentScopeIncognito) {
@@ -1902,6 +1932,9 @@ class DetailController extends GetxController {
     double? speed,
     bool autoplay = true,
     bool silent = false,
+    // 真开播回调（2.1.19）：内核 setDataSource 的 onInit 里触发，
+    // 即源已初始化、即将出画面；投屏接管/页面已退出时不触发
+    void Function()? onStarted,
   }) async {
     // 页面已退出：direct/jx/降级 rebuild/switchQuality 全部启动汇聚于此，
     // 一处守卫挡住全部「onClose 后迟到起播」的幽灵播放复活
@@ -1967,6 +2000,7 @@ class DetailController extends GetxController {
       // isVertical 不传：内核按实际分辨率自动判定（短剧竖屏全屏适配）
       onInit: () {
         resolving.value = false;
+        onStarted?.call();
         if (!silent && seekSeconds > 5) {
           SmartDialog.showToast(
             '已恢复到上次进度 ${Duration(seconds: seekSeconds).inMinutes}分${seekSeconds % 60}秒',

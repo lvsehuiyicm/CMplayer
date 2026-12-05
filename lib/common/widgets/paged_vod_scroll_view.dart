@@ -28,6 +28,7 @@ class PagedVodScrollView extends StatefulWidget {
     this.emptyText,
     this.emptyIcon = Icons.inbox_outlined,
     this.emptyFillRemaining = false,
+    this.emptyAction,
     this.loadingPlaceholder,
     this.firstCardFocusNode,
     this.browserMode = false,
@@ -60,6 +61,9 @@ class PagedVodScrollView extends StatefulWidget {
 
   /// 空态占满视口剩余空间（folder 目录空态形态）
   final bool emptyFillRemaining;
+
+  /// 空态下方的动作按钮（2.1.19：首页空源「刷新」）；null = 只有文案
+  final Widget? emptyAction;
 
   /// 首屏加载占位（null = 默认骨架屏）；条件切换即销毁
   final Widget? loadingPlaceholder;
@@ -311,6 +315,7 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
                                   child: EmptyState(
                                     widget.emptyText!,
                                     icon: widget.emptyIcon,
+                                    action: widget.emptyAction,
                                   ),
                                 )
                               : SliverToBoxAdapter(
@@ -319,6 +324,7 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
                                     child: EmptyState(
                                       widget.emptyText!,
                                       icon: widget.emptyIcon,
+                                      action: widget.emptyAction,
                                     ),
                                   ),
                                 );

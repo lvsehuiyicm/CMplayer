@@ -118,6 +118,12 @@ class SiteController extends GetxController {
   /// 首页源 key（空 = 跟随点播当前源；设置-源管理 配置，点播换源不影响首页）
   final homeSiteKey = Rxn<String>();
 
+  /// 启动守卫本会话跳过的首页源 key（2.1.19）：BootGuard.checkStartup
+  /// 发现上次启动死在该源加载中时置值，homeSite 本会话内跳过它；
+  /// 仅内存、不落盘——存的键不动，下次启动恢复原首页源。误报（系统在
+  /// 拉取中途杀进程）不再永久失忆。
+  String? bootSkippedHomeKey;
+
   /// 多配置 profiles（有序，ReorderableListView 展示）
   final profiles = <SourceProfile>[].obs;
   final activeProfileId = ''.obs;
@@ -1691,6 +1697,9 @@ class SiteController extends GetxController {
       // 旧全局键照常写（兼容旧读取口径 + 升级迁移 fallback）
       GStorage.site.put('$_lastSiteScopePrefix$_siteScopeKey', site.key);
     }
+    // 写完同步快照（2.1.19）：此前只写 Hive 不快照，box 一丢、启动从
+    // 旧快照还原就回到旧源；切接口的记忆同款缺口，一并补上
+    _backupSiteConfig();
   }
 
   /// 首页源：未指定时跟随点播当前源（homeSiteKey 空）；指向禁用源时
@@ -1698,6 +1707,8 @@ class SiteController extends GetxController {
   T4Site? get homeSite {
     final k = homeSiteKey.value;
     if (k == null || k.isEmpty) return current.value;
+    // 启动守卫本会话跳过的问题源（2.1.19）：键还在，只是本次不跟它
+    if (k == bootSkippedHomeKey) return current.value;
     final s = byKey(k);
     return (s != null && !isSiteDisabled(k)) ? s : current.value;
   }
@@ -1718,6 +1729,9 @@ class SiteController extends GetxController {
     } else {
       GStorage.site.put(scopeKey, homeSiteKey.value!);
     }
+    // 写完同步快照（2.1.19）：此前只写 Hive 不快照，box 一丢、启动从
+    // 旧快照还原就回到旧首页源；其它站点偏好写完都快照，只这里漏了
+    _backupSiteConfig();
   }
 
   /// 当前选源作用域（2.1.15）：文件夹模式 → 文件夹路径；接口模式 →
