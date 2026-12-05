@@ -790,7 +790,9 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
           Positioned.fill(
             child: Obx(() {
               final kernel = widget.kernel;
-              final scene = kernel.scene;
+              // 场景取自控制层自身的 widget.scene（KernelControlLayer 的
+              // PlayerScene 字段，默认 vod；PlayerKernel 上没有 scene）
+              final scene = widget.scene;
               // 响应式依赖先在同步段读齐（Obx 条件分支零依赖会红屏）。
               final paused =
                   kernel.playerStatus.value == PlayerStatus.paused;
@@ -1044,7 +1046,9 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
       ),
     );
     return DsFocusable(
-      borderRadius: BorderRadius.circular(circleSize / 2),
+      // DsFocusable.borderRadius 是 double（圆角半径），内部自行包
+      // BorderRadius.circular；这里直接传半径，视觉仍为全圆
+      borderRadius: circleSize / 2,
       onActivate: onTap,
       child: child,
     );
