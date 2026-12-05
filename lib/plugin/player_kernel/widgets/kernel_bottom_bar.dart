@@ -52,6 +52,8 @@ class KernelBottomBar extends StatelessWidget {
     this.onShowEpisodes,
     this.onRecordIntroSkip,
     this.onRecordOutroSkip,
+    this.onClearIntroSkip,
+    this.onClearOutroSkip,
     this.headSkipRx,
     this.tailSkipRx,
     this.qualities,

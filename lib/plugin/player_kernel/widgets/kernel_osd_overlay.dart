@@ -223,9 +223,9 @@ class _KernelOsdOverlayState extends State<KernelOsdOverlay> {
           fontFeatures: const [FontFeature.tabularFigures()],
           shadows: const [
             Shadow(
-              offset: const Offset(0, 1),
+              offset: Offset(0, 1),
               blurRadius: 3,
-              color: const Color(0xA6000000),
+              color: Color(0xA6000000),
             ),
           ],
         ),
