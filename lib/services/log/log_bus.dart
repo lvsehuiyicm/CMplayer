@@ -90,11 +90,25 @@ class LogBus {
     // 保留既有 handler（_fatalLog：早期 fatal 直喂 FileErrorSink + 审计）
     final prev = FlutterError.onError;
     FlutterError.onError = (details) {
+      // 附 widget 侧上下文（informationCollector）：出事的 widget 链里常
+      // 带坏字符串本身（2.1.22：以前这段只走 debugPrint，release 下悬浮
+      // 日志导出里没有，坏串定位不到；现在并进本条记录的 detail）
+      String? infoDetail;
+      try {
+        final info = details.informationCollector?.call();
+        if (info != null && info.isNotEmpty) {
+          infoDetail = info.map((n) => n.toString().trim()).join('\n');
+        }
+      } catch (_) {}
+      final parts = <String>[
+        if (details.stack != null) details.stack.toString(),
+        if (infoDetail != null && infoDetail.isNotEmpty) infoDetail,
+      ];
       instance.log(
         LogLevel.error,
         'flutter',
         details.exceptionAsString(),
-        detail: details.stack?.toString(),
+        detail: parts.isEmpty ? null : parts.join('\n'),
       );
       prev?.call(details);
     };

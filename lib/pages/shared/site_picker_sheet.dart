@@ -872,6 +872,10 @@ class _SitePickerSheetState extends State<_SitePickerSheet>
                   ),
                   _ => ReorderableListView.builder(
                     scrollController: _listCtrl,
+                    // 行高固定 48（行高 44 + 分隔 4，与 sitePickerItemStride
+                    // 的 list 口径一致，2.1.22）：无 itemExtent 时懒测量 +
+                    // 打开即 jumpTo 定位会在该偏移处漏建一行、留空白格
+                    itemExtent: 48.0,
                     // 长按拖拽排序（2.1.15）：默认把手不画，行内自绘把手 +
                     // 整行 ReorderableDelayedDragStartListener（parse_manage
                     // 同款）；onReorderItem 的 newIndex 已按移除位预校正

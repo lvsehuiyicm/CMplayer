@@ -3,6 +3,8 @@ import 'dart:convert' show JsonEncoder, jsonDecode, jsonEncode;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:json5/json5.dart' as json5;
 
+import 'package:ds_player/utils/utf16_sanitize.dart';
+
 /// JSON 处理统一入口（壳子内全部 JSON 解析/序列化经此封装，勿直连
 /// dart:convert）：
 ///
@@ -17,10 +19,12 @@ abstract final class JsonUtils {
   /// 两级都失败返回 null——调用方按各自语义兜底，不再各自 try/catch。
   static dynamic parse(String raw) {
     try {
-      return jsonDecode(raw);
+      // 坏字符清洗（2.1.22）：源站 JSON 的坏 \uXXXX 转义会被 jsonDecode
+      // 原样保留成孤立代理，展示时那段字空白；这里递归洗掉全部字符串
+      return sanitizeUtf16Deep(jsonDecode(raw));
     } catch (_) {}
     try {
-      return json5.json5Decode(raw);
+      return sanitizeUtf16Deep(json5.json5Decode(raw));
     } catch (_) {}
     return null;
   }

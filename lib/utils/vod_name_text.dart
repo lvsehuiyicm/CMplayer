@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/utils/utf16_sanitize.dart';
 
 /// T4 源剧名常被插入 `<em>关键词</em>` 等高亮 HTML（搜索结果最常见，
 /// 部分源在推荐/分类里也带）。两个口径：
@@ -21,13 +22,26 @@ String _decodeEntities(String s) {
       'quot' => '"',
       'apos' => "'",
       'nbsp' => ' ',
-      _ => String.fromCharCode(int.parse(e.substring(1))),
+      _ => _charFromEntityCode(int.tryParse(e.substring(1))),
     };
   });
 }
 
-/// 剥掉所有 HTML 标签并解码常见实体，得纯文本
-String stripNameHtml(String s) => _decodeEntities(s.replaceAll(_tagRe, ''));
+/// `&#N;` 实体码点 → 字符：代理区（0xD800–0xDFFF）与 >0x10FFFF 的非法
+/// 码点不产孤立代理、也不抛错，统一给 U+FFFD（2.1.22；此前
+/// String.fromCharCode 在代理区静默产孤立代理、超界抛 ArgumentError）。
+/// tryParse 失败（超长数字溢出）同样给 U+FFFD。
+String _charFromEntityCode(int? n) {
+  if (n == null || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) {
+    return '\uFFFD';
+  }
+  return String.fromCharCode(n);
+}
+
+/// 剥掉所有 HTML 标签并解码常见实体，得纯文本；末尾过一遍
+/// sanitizeUtf16——源串里已有的孤立代理（JSON 坏转义漏网时）同样洗掉
+String stripNameHtml(String s) =>
+    sanitizeUtf16(_decodeEntities(s.replaceAll(_tagRe, '')));
 
 // ===== 弹幕接口匹配用的标题清洗（2026-09-21，参考 danmu_api 接入文档 §4.2）=====
 
