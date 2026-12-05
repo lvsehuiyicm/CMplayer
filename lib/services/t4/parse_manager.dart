@@ -1,5 +1,5 @@
 import 'package:ds_player/utils/json_utils.dart';
-import 'dart:async' show TimeoutException;
+import 'dart:async' show Completer, TimeoutException, unawaited;
 import 'dart:convert' show JsonEncoder;
 
 import 'package:collection/collection.dart';
@@ -17,7 +17,7 @@ import 'package:get/get.dart';
 /// 注入，宿主层（detail_controller）把 SniffRunner.webSniff 适配后传入。
 
 /// 单解析器超时硬顶（D5 裁决）：json 型请求 / 嗅探型嗅探均 15s，超时 = 该
-/// 解析器失败进下一个；无总预算，效率靠排序管理
+/// 解析器失败；竞速下总时长最坏 1×15s（2.1.20 之前顺序轮询是 N×15s）
 const Duration kParserTimeout = Duration(seconds: 15);
 
 /// json 型解析请求默认 UA（DrPlayer/TVBox 同款，被 p.header 逐键覆盖；
@@ -296,11 +296,17 @@ class ParserPollSingleFailed extends ParserPollResult {
   const ParserPollSingleFailed();
 }
 
-/// 解析轮询编排（§3.2 纯顺序逻辑）：顺序试池内解析器（json 直解/嗅探，
-/// 单个 15s 硬顶），命中即返回。池由宿主用 [ParseManager.resolvePool] 取全量，
-/// flag 过滤与手选收敛在本函数内做（独立可测）。
+/// 解析轮询编排（§3.2 并行竞速逻辑，2.1.20）：池内解析器同时开试，先中
+/// 先赢；全部失败才返回原有失败结果。顺序轮询最坏 N×15s（D5），竞速最坏
+/// 1×15s。池由宿主用 [ParseManager.resolvePool] 取全量，flag 过滤与手选
+/// 收敛在本函数内做（独立可测）。
 class ParserPoller {
   const ParserPoller._();
+
+  /// 并行竞速上限（2.1.20）：同时在跑的解析器数。池子通常 5 个以内，
+  /// 超了排队补位——5 个真 WebView 并发已是低端机的吃力线，再多只会
+  /// 更卡，不提速。
+  static const _raceMaxConcurrent = 5;
 
   static Future<ParserPollResult> poll({
     required String parseUrl,
@@ -311,7 +317,10 @@ class ParserPoller {
     Duration perParserTimeout = kParserTimeout,
     // 进度回调（2026-09-13 弹窗诊断需求）：每个解析器开试前回报该解析器
     // 与拼好的完整解析请求串——宿主据此在链接弹窗实时展示「正在尝试谁 +
-    // 参与解析的链接」，用户可复制出来手动复测嗅探地址是否真的有问题
+    // 参与解析的链接」，用户可复制出来手动复测嗅探地址是否真的有问题。
+    // 竞速下各解析器几乎同时开试，回调按候选顺序逐个触发；宿主进度文案
+    // 显示最后开试的那个（第 5/5 个），含义是 5 个都在试，命中后由
+    // activeParse 接管显示胜出者。
     void Function(T4Parser parser, String requestUrl)? onTrying,
     // 过期守卫（PERF B1-3）：每个解析器开试前回调，true 即中断
     bool Function()? isStale,
@@ -334,12 +343,52 @@ class ParserPoller {
           ? const ParserPollNeedConfig()
           : const ParserPollExhausted();
     }
-    for (final p in candidates) {
-      if (isStale?.call() ?? false) return const ParserPollStale();
-      onTrying?.call(p, p.buildTargetUrl(parseUrl));
-      final direct = await _tryOne(p, parseUrl, sniff, perParserTimeout);
-      if (direct != null) return ParserPollHit(p, direct);
+    // 并行竞速（2.1.20）：同时开试，先中先赢。手选只剩一个候选，本就
+    // 单跑（D6 语义不变）。输掉的路无法取消（webSniff 无取消入口）——
+    // 沿用现状弃置行为，各自跑完后自行收尾、结果丢弃；不碰红名单
+    // sniff_runner.dart。过期守卫：开试前查一次，收尾时再查一次（与
+    // 顺序模式在下一轮边界查 isStale 的语义一致）。
+    if (isStale?.call() ?? false) return const ParserPollStale();
+    var started = 0;
+    var finished = 0;
+    final race = Completer<ParserPollHit?>();
+    void pump() {
+      while (!race.isCompleted &&
+          started < candidates.length &&
+          started - finished < _raceMaxConcurrent &&
+          !(isStale?.call() ?? false)) {
+        final p = candidates[started];
+        started++;
+        onTrying?.call(p, p.buildTargetUrl(parseUrl));
+        unawaited(_tryOne(p, parseUrl, sniff, perParserTimeout).then(
+          (direct) {
+            finished++;
+            if (race.isCompleted) return;
+            if (direct != null) {
+              race.complete(ParserPollHit(p, direct));
+              return;
+            }
+            if (finished == started &&
+                (started == candidates.length ||
+                    (isStale?.call() ?? false))) {
+              race.complete(null);
+              return;
+            }
+            pump();
+          },
+        ));
+      }
+      if (!race.isCompleted &&
+          finished == started &&
+          (started == candidates.length || (isStale?.call() ?? false))) {
+        race.complete(null);
+      }
     }
+
+    pump();
+    final hit = await race.future;
+    if (hit != null) return hit;
+    if (isStale?.call() ?? false) return const ParserPollStale();
     if (manualId != null) return const ParserPollSingleFailed();
     return platformFlag != null
         ? const ParserPollAllFailed()
