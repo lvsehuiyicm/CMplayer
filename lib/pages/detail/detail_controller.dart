@@ -866,9 +866,12 @@ class DetailController extends GetxController {
           result.headers,
           seekSeconds: keepPosition ? plPlayer.position.value : seekSeconds,
         );
-        Audit.log('play.start',
-            target: '${site.name}·${vod.vodName} ${ep.name}',
-            after: {'resolve': '${sw.elapsedMilliseconds}ms'});
+        // 无痕（2.1.18）：闭眼时不记审计日志（片名会进日志管道）
+        if (!SiteController.to.isCurrentScopeIncognito) {
+          Audit.log('play.start',
+              target: '${site.name}·${vod.vodName} ${ep.name}',
+              after: {'resolve': '${sw.elapsedMilliseconds}ms'});
+        }
         unawaited(_prefetchNext());
       } else if (result.type == PlayType.parse && result.parseUrl != null) {
         _startDanmakuLoad(result);
@@ -1422,10 +1425,13 @@ class DetailController extends GetxController {
             mergeSniffHeaders(result.headers, sniffed.headers),
             seekSeconds: keepPosition ? plPlayer.position.value : seekSeconds,
           );
-          Audit.log('play.start',
-              target:
-                  '${site.name}·${vod.vodName} ${lines[lineIndex.value].episodes[episodeIndex.value].name}',
-              after: {'via': 'jx-sniff'});
+          // 无痕（2.1.18）：闭眼时不记审计日志（片名会进日志管道）
+          if (!SiteController.to.isCurrentScopeIncognito) {
+            Audit.log('play.start',
+                target:
+                    '${site.name}·${vod.vodName} ${lines[lineIndex.value].episodes[episodeIndex.value].name}',
+                after: {'via': 'jx-sniff'});
+          }
           unawaited(_prefetchNext());
         } else if (sniffed?.switchLine == true) {
           resolving.value = false;
@@ -1484,10 +1490,13 @@ class DetailController extends GetxController {
       directResult.headers,
       seekSeconds: keepPosition ? plPlayer.position.value : seekSeconds,
     );
-    Audit.log('play.start',
-        target:
-            '${site.name}·${vod.vodName} ${lines[lineIndex.value].episodes[episodeIndex.value].name}',
-        after: {'via': 'jx:${parser.name}'});
+    // 无痕（2.1.18）：闭眼时不记审计日志（片名会进日志管道）
+    if (!SiteController.to.isCurrentScopeIncognito) {
+      Audit.log('play.start',
+          target:
+              '${site.name}·${vod.vodName} ${lines[lineIndex.value].episodes[episodeIndex.value].name}',
+          after: {'via': 'jx:${parser.name}'});
+    }
     unawaited(_prefetchNext());
   }
 
@@ -2270,6 +2279,9 @@ class DetailController extends GetxController {
   }
 
   void _record([int? seconds]) {
+    // 无痕（2.1.18）：当前接口眼睛闭着 → 不写历史。片头/片尾记忆长在历史
+    // 条目里，同样不记；读侧不动——旧历史照常恢复续播与跳过记忆。
+    if (SiteController.to.isCurrentScopeIncognito) return;
     final plPlayer = player;
     HistoryService.to.record(
       tuple: SiteTuple(key: site.key, api: site.api, ext: site.ext, sourceType: site.sourceType),

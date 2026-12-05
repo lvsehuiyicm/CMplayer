@@ -276,7 +276,7 @@ class _HomePageState extends State<HomePage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: 12,
                 height: 1.2,
                 fontWeight: FontWeight.w700,
               ),
@@ -718,7 +718,19 @@ class _HomePageState extends State<HomePage> {
                       style:
                           TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                     ),
-                    trailing: check(p.id == activeId),
+                    // 接口眼睛（2.1.18）：行尾睁眼/闭眼管本接口无痕；
+                    // 选中勾放眼睛右边
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _InterfaceIncognitoEye(
+                          profileId: p.id,
+                          profileName: p.name,
+                        ),
+                        if (p.id == activeId)
+                          Icon(Icons.check, size: 18, color: cs.primary),
+                      ],
+                    ),
                     onTap: () => Navigator.pop(context, p.id),
                   ),
                 // ▎本地文件夹（Stage 7）：导入的文件夹名 + 源个数；点一个只看
@@ -882,6 +894,60 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
+    );
+  }
+}
+
+/// 接口眼睛（2.1.18）：「切换接口」面板每行接口右边的无痕开关。
+/// 睁眼 = 该接口看片记历史（默认，全部接口初始都是睁眼）；闭眼 = 该接口
+/// 全无痕（看片不写历史）。面板打开时只快照一次、不响应式重建，眼睛
+/// 自持图标态；点一下切换并弹提示说明，点眼睛不触发行选中
+/// （IconButton 自己接手势，不冒泡到行 onTap）。
+class _InterfaceIncognitoEye extends StatefulWidget {
+  const _InterfaceIncognitoEye({
+    super.key,
+    required this.profileId,
+    required this.profileName,
+  });
+
+  final String profileId;
+  final String profileName;
+
+  @override
+  State<_InterfaceIncognitoEye> createState() =>
+      _InterfaceIncognitoEyeState();
+}
+
+class _InterfaceIncognitoEyeState extends State<_InterfaceIncognitoEye> {
+  late bool _incognito;
+
+  @override
+  void initState() {
+    super.initState();
+    _incognito =
+        SiteController.to.isScopeIncognito('profile:${widget.profileId}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return IconButton(
+      icon: Icon(
+        _incognito
+            ? Icons.visibility_off_outlined
+            : Icons.visibility_outlined,
+        size: 20,
+        color: _incognito ? AppColors.text2 : cs.primary,
+      ),
+      onPressed: () {
+        final next = !_incognito;
+        setState(() => _incognito = next);
+        SiteController.to
+            .setScopeIncognito('profile:${widget.profileId}', next);
+        SmartDialog.showToast(next
+            ? '「${widget.profileName}」已闭眼：这个接口看片不记历史'
+            : '「${widget.profileName}」已睁眼：这个接口看片记历史');
+      },
     );
   }
 }

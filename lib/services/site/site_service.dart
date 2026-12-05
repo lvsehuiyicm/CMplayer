@@ -217,6 +217,11 @@ class SiteController extends GetxController {
   static const _lastSiteScopePrefix = 'lastSiteKey:scope:';
   static const _homeSiteScopePrefix = 'homeSiteKey:scope:';
 
+  /// 无痕眼睛（2.1.18）：按作用域存的接口眼睛。`incognito:scope:<作用域>` = true
+  /// → 闭眼，该接口全无痕（看片不写历史）；缺 key = 睁眼，正常记历史。
+  /// 只有接口行有眼睛（文件夹/「不使用接口」没有），所以实际只会存
+  /// `profile:<id>` 的键；profile 改名不改 id，眼睛状态跟随。
+
   /// 禁用 key 集（内存 Rx：源管理页灰显/检测页批量操作响应式刷新）
   final disabledKeys = <String>{}.obs;
 
@@ -1406,10 +1411,12 @@ class SiteController extends GetxController {
     GStorage.site.delete(_profileSitesKey(id));
     GStorage.site.delete('profileParses:$id');
     GStorage.site.delete('profileParsesDisabled:$id');
-    // 该接口的排序与选源记忆一并清（2.1.15），防删后重建同 id 接口复活旧记忆
+    // 该接口的排序与选源记忆、无痕眼睛一并清（2.1.15/2.1.18），防删后重建
+    // 同 id 接口复活旧记忆
     GStorage.site.delete('${_siteOrderPrefix}profile:$id');
     GStorage.site.delete('${_lastSiteScopePrefix}profile:$id');
     GStorage.site.delete('${_homeSiteScopePrefix}profile:$id');
+    GStorage.site.delete('${_incognitoPrefix}profile:$id');
     if (activeProfileId.value == id) {
       activeProfileId.value = profiles.firstOrNull?.id ?? '';
       if (activeProfileId.value.isNotEmpty) {
@@ -1762,6 +1769,23 @@ class SiteController extends GetxController {
       orderedKeys.where(live.contains).toList(),
     );
     _applySiteOrder();
+  }
+
+  /// 该作用域是否无痕（2.1.18）：缺 key = 睁眼，正常记历史
+  bool isScopeIncognito(String scopeKey) =>
+      GStorage.site.get('$_incognitoPrefix$scopeKey') == true;
+
+  /// 当前作用域是否无痕（2.1.18）：详情页 _record() 门口拦历史写入用
+  bool get isCurrentScopeIncognito => isScopeIncognito(_siteScopeKey);
+
+  /// 接口眼睛开关（2.1.18）：true = 闭眼（该接口全无痕）；false = 睁眼，
+  /// 删 key（缺 key 即默认睁眼，存量与默认一致）
+  void setScopeIncognito(String scopeKey, bool incognito) {
+    if (incognito) {
+      GStorage.site.put('$_incognitoPrefix$scopeKey', true);
+    } else {
+      GStorage.site.delete('$_incognitoPrefix$scopeKey');
+    }
   }
 
   // ===== 自定义标签页源作用域（docs/ui/CUSTOM-NAV-TAB-DESIGN.md §三）=====

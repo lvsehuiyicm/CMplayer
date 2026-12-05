@@ -70,8 +70,10 @@ abstract final class PlayerOsd {
 /// 视觉沿用 KernelInfoOverlay 同款（11.5px `rgba(255,255,255,.94)`、
 /// text-shadow `0 1px 3px rgba(0,0,0,.65)`）。
 /// 与 KernelInfoOverlay 的关键区别：本浮层与控制层平级（不进控制层
-/// AnimatedOpacity），控制栏自动隐藏后仍在；控制栏可见时四角上下让位
-/// （顶 56 / 底 108，200ms 跟随控制栏淡入淡出），不与顶/底栏重叠。
+/// AnimatedOpacity），控制栏自动隐藏后仍在；控制栏可见时整个藏起来
+/// （2.1.18）：控制栏上标题/进度/网速都有，四角让位（顶 56/底 108）在
+/// 小窗口画面矮、让位不够，全屏也还落在控制栏上、两份信息叠在一起。
+/// 控制栏隐藏时再出来，分项开关照常管隐藏时显不显。
 /// 每行有内容才渲染（分辨率未知、网速空闲、直播无总时长时对应行不出）。
 class KernelOsdOverlay extends StatefulWidget {
   const KernelOsdOverlay({
@@ -125,10 +127,11 @@ class _KernelOsdOverlayState extends State<KernelOsdOverlay> {
       final dur = widget.kernel.duration.value;
       final controlsVisible = widget.kernel.showControls.value &&
           !widget.kernel.controlsLock.value;
-      // 控制栏可见时四角让位（顶栏 44 + 余量 / 底栏进度行 + 底栏约 100），
-      // 隐藏时贴角（用户截图的常态）；200ms 跟随控制栏淡入淡出
-      final top = controlsVisible ? 56.0 : 10.0;
-      final bottom = controlsVisible ? 108.0 : 10.0;
+      // 控制栏可见时屏显整个藏起来（2.1.18）：控制栏上标题/进度/网速
+      // 都有，再贴四角只会重叠；控制栏隐藏时再出来，贴角（用户截图的常态）
+      if (controlsVisible) return const SizedBox.shrink();
+      const top = 10.0;
+      const bottom = 10.0;
       final title = showTitle ? widget.title.trim() : '';
       final resText = showResolution && res.isNotEmpty
           ? res.replaceFirst('x', ' x ')

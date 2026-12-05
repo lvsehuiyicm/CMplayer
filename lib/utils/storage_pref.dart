@@ -1743,6 +1743,7 @@ abstract final class Pref {
   /// - prunedSitesPending → 待剪枝标记
   /// - lastSiteKey:scope:* / homeSiteKey:scope:* / siteOrder:scope:* →
   ///   按接口的选源记忆与排序（2.1.15）
+  /// - incognito:scope:* → 接口眼睛无痕（2.1.18）
   static bool _isSiteUiStateKey(String k) =>
       k == 'activeProfileId' ||
       k == 'homeSiteKey' ||
@@ -1754,7 +1755,8 @@ abstract final class Pref {
       k.startsWith('lastSiteKey:tab:') ||
       k.startsWith('lastSiteKey:scope:') ||
       k.startsWith('homeSiteKey:scope:') ||
-      k.startsWith('siteOrder:scope:');
+      k.startsWith('siteOrder:scope:') ||
+      k.startsWith('incognito:scope:');
 
   /// 恢复出厂设置：UI 状态全回默认，用户配置保留。
   /// 返回清除的 setting 键数。
