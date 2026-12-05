@@ -285,7 +285,8 @@ abstract final class SiteTrash {
   /// 本地源真源文件路径（null = 非本地源 / 无法判定）：
   /// - qjs-local / drpy3-local：api = 裸绝对路径
   /// - dr2local：ext = `file://`绝对路径（api 是引擎哨兵）
-  /// - py-local：api 恒空，按 key 规则推 spider/hipy/`<stem>`.py
+  /// - py-local：api = 文件绝对路径（2.1.21 起；旧记录 api 为空时按
+  ///   key 规则推 spider/hipy/`<stem>`.py）
   static String? sourceFileOf(T4Site s) {
     if (s.key.startsWith('dr2local_')) {
       return s.ext.startsWith('file://') ? s.ext.substring(7) : null;

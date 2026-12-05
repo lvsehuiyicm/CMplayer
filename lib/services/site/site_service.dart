@@ -161,14 +161,27 @@ class SiteController extends GetxController {
     return i >= 0 && i < t.length - 1 ? t.substring(i + 1) : t;
   }
 
-  /// 本地源的真实文件路径（只认内存索引/站点 api，不做 IO 探测——
-  /// _rebuildSites 高频调用，探测会掉帧）：
-  /// py-local 走 PySourceStore 已解析路径（启动同步后即有）；
+  /// py-local 顶层路径探测缓存（2.1.21）：记录/内存索引都缺时才探测；
+  /// 同步完成后内存索引命中，不再走探测。进程内有效即可——记录由同步
+  /// 维护，探测只补首装/升级后首次启动。
+  static final _pyPathProbeCache = <String, String?>{};
+
+  /// 本地源的真实文件路径（热路径不做深扫）：
+  /// py-local 三步回落——① 同步后的内存索引（最准，含子目录与三形态
+  /// 归并）；② 持久化记录里的 api（2.1.21 起写入文件绝对路径；文件
+  /// 移走/改名后 stale，存在性校验失败则回落第 ③ 步）；③ 顶层探测
+  /// （只查内置目录 + 各导入文件夹顶层的 .so/.pyc/.py，不做深扫；
+  /// 仅首装/升级后首次启动、记录尚未迁移时走，结果按 key 缓存）。
   /// 其余 -local 源（qjs/drpy3/web）的 api 本身就是文件绝对路径；
   /// 其它源返回 null（无文件夹归属）。
   static String? _localSourcePath(T4Site s) {
     if (s.key.startsWith(PySourceStore.localKeyPrefix)) {
-      return PySourceStore.resolvedPathOf(s.key);
+      final resolved = PySourceStore.resolvedPathOf(s.key);
+      if (resolved != null) return resolved;
+      if (s.api.isNotEmpty && s.api.startsWith('/')) {
+        if (File(s.api).existsSync()) return s.api;
+      }
+      return _probeTopLevelPyPath(s.key);
     }
     if (s.sourceType.endsWith('-local') &&
         s.api.isNotEmpty &&
@@ -176,6 +189,31 @@ class SiteController extends GetxController {
       return s.api;
     }
     return null;
+  }
+
+  /// py-local 顶层路径探测（2.1.21）：key → stem，按形态优先级在内置
+  /// 目录与各导入文件夹顶层找文件。只做顶层 exists，不做深扫——子目录
+  /// 源首启动认不出，等同步后由内存索引覆盖（次启动记录里已有路径）。
+  static String? _probeTopLevelPyPath(String key) {
+    if (_pyPathProbeCache.containsKey(key)) return _pyPathProbeCache[key];
+    String? found;
+    final stem = key.substring(PySourceStore.localKeyPrefix.length);
+    final dirs = <String>[
+      PySourceStore.localDirPath,
+      ...Pref.importedSourceFolders,
+    ];
+    for (final dir in dirs) {
+      for (final ext in const ['.so', '.pyc', '.py']) {
+        final p = '$dir/$stem$ext';
+        if (File(p).existsSync()) {
+          found = p;
+          break;
+        }
+      }
+      if (found != null) break;
+    }
+    _pyPathProbeCache[key] = found;
+    return found;
   }
 
   /// 本地源归属的导入文件夹（最长前缀匹配——允许嵌套导入；未命中返回 null）。
@@ -763,14 +801,22 @@ class SiteController extends GetxController {
             addSite(site);
             toMark[site.key] = s.sha;
           } else if (applied == s.sha && !titleLegacy) {
-            // 文件未变且名称符合现行规则：不动（管理页用户设置保留）
+            // 文件未变且名称符合现行规则：不动（管理页用户设置保留）。
+            // 例外——路径迁移（2.1.21）：旧记录 api 为空、扫描已知路径时
+            // 只补 api；启动首遍 _rebuildSites 靠记录里的路径认文件夹，
+            // 不补则旧源永远走不到第二步回落（顶层探测只补首启动）。
+            if (existing.api.isEmpty && site.api.isNotEmpty) {
+              updateSite(_withApi(existing, site.api));
+            }
           } else {
-            // 文件变化 / 从未应用 / title 旧规则名称迁移：按头+文件名刷新
+            // 文件变化 / 从未应用 / title 旧规则名称迁移：按头+文件名刷新。
+            // api 取新扫描到的路径（2.1.21）：此前取 existing.api，旧记录
+            // api 恒空，文件一变路径迁移就断在这里。
             updateSite(
               T4Site(
                 key: existing.key,
                 name: site.name,
-                api: existing.api,
+                api: site.api,
                 ext: existing.ext,
                 searchable: site.searchable,
                 quickSearch: site.quickSearch,
@@ -2049,12 +2095,13 @@ class SiteController extends GetxController {
     var ext = site.ext;
     if (site.key.startsWith(QjsSourceStore.localKeyPrefix) ||
         site.key.startsWith(Drpy3SourceStore.localKeyPrefix) ||
-        site.key.startsWith(WebSourceStore.localKeyPrefix)) {
+        site.key.startsWith(WebSourceStore.localKeyPrefix) ||
+        site.key.startsWith(PySourceStore.localKeyPrefix)) {
       api = newPath;
     } else if (site.key.startsWith(Dr2SourceStore.localKeyPrefix)) {
       ext = 'file://$newPath';
     }
-    // py-local 的 api 恒空，不动
+    // py-local 的 api 自 2.1.21 起即新文件路径（与 qjs/drpy3/web 同口径）
     return T4Site(
       key: newKey,
       name: newName,
@@ -2072,6 +2119,24 @@ class SiteController extends GetxController {
       moreActions: site.moreActions,
     );
   }
+
+  /// 只换 api 的新条目（2.1.21 路径迁移用，其余字段原样带走）
+  T4Site _withApi(T4Site site, String api) => T4Site(
+        key: site.key,
+        name: site.name,
+        api: api,
+        ext: site.ext,
+        jar: site.jar,
+        searchable: site.searchable,
+        quickSearch: site.quickSearch,
+        filterable: site.filterable,
+        mergeList: site.mergeList,
+        icon: site.icon,
+        category: site.category,
+        fromProfile: site.fromProfile,
+        sourceType: site.sourceType,
+        moreActions: site.moreActions,
+      );
 
   /// 只改名的新条目（key 不变，手动/接口源改名用）
   T4Site _withName(T4Site site, String newName) => T4Site(

@@ -307,7 +307,14 @@ abstract final class PySourceStore {
   /// [header] 为源文件头 @header 元数据（[PyFileHeader.parse] 结果）：有声明则
   /// 采纳（名称用 title、类型/图标/三开关照抄），否则按默认规则（名称=文件名
   /// 去 .py、三开关全关、类型影视）。名称统一带 (PY) 后缀与线上源 (hipy) 对仗。
-  static T4Site siteFromLocalFile(String fileName, {PyFileHeaderMeta? header}) {
+  /// [filePath] 为真源文件绝对路径（2.1.21）：扫描入口传入，写入 api 并持久
+  /// 化进记录——启动首遍 _rebuildSites 靠它认文件夹归属；此前 api 恒空串，
+  /// 路径只在内存索引里，首遍重建认不出 py 源，记住的首页源被删、回落首个源。
+  static T4Site siteFromLocalFile(
+    String fileName, {
+    PyFileHeaderMeta? header,
+    String? filePath,
+  }) {
     final stem = PyBinarySource.stemOf(fileName);
     // 名称恒用文件名去 .py（用户定稿+七猫[书]实锤）：@header.title 只供
     // 线上源命名，本地源若采用 title 会丢掉文件名的 [书] 等标识成分。
@@ -316,7 +323,7 @@ abstract final class PySourceStore {
       key: '$localKeyPrefix$stem',
       // 名称带 (PY) 后缀（用户定稿）：换源列表与线上源 (hipy) 对仗，一眼区分 sdcard 本地源
       name: '$stem$displayNameSuffix',
-      api: '',
+      api: filePath ?? '',
       searchable: header?.searchable ?? 0,
       quickSearch: header?.quickSearch ?? 0,
       filterable: header?.filterable ?? 0,
@@ -332,8 +339,10 @@ abstract final class PySourceStore {
   ///（编译工具链产出；缺侧车回退默认元数据，三开关全关）。
   /// [baseDir] 供后台 isolate 显式传入扫描根（isolate 内 localDirPath 的
   /// late final 依赖不可用）；主链缺省用 [localDirPath]。
+  /// [filePath] 为真源文件绝对路径（2.1.21）：扫描入口传入，见
+  /// [siteFromLocalFile]；不传则 api 仍为空（旧行为）。
   static ({T4Site site, String sha, PyFileHeaderMeta? header}) parseLocalSource(
-      String fileName, List<int> bytes, {String? baseDir}) {
+      String fileName, List<int> bytes, {String? baseDir, String? filePath}) {
     final kind = PyBinarySource.kindOf(bytes);
     PyFileHeaderMeta? header;
     if (kind == 'py') {
@@ -342,7 +351,8 @@ abstract final class PySourceStore {
       final sidecar = _readSidecarByName(fileName, baseDir: baseDir);
       if (sidecar != null) header = PyFileHeaderMeta.fromJson(sidecar);
     }
-    final site = siteFromLocalFile(fileName, header: header);
+    final site =
+        siteFromLocalFile(fileName, header: header, filePath: filePath);
     return (site: site, sha: sha256.convert(bytes).toString(), header: header);
   }
 
@@ -797,9 +807,12 @@ List<PyScannedSource> _scanLocalSourcesParsed(String dirPath) {
   for (final f in files.values) {
     final fileName = f.uri.pathSegments.last;
     try {
-      final parsed =
-          PySourceStore.parseLocalSource(fileName, f.readAsBytesSync(),
-              baseDir: dirPath);
+      final parsed = PySourceStore.parseLocalSource(
+        fileName,
+        f.readAsBytesSync(),
+        baseDir: dirPath,
+        filePath: f.path,
+      );
       out.add((
         path: f.path,
         stem: PyBinarySource.stemOf(fileName),

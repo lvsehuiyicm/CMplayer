@@ -430,12 +430,17 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
           children: [
             Positioned.fill(child: viewWithError),
             Obx(() {
-              // 防双圈（2026-09-12 用户反馈）：内核加载占位/缓冲圈
-              // （dataStatus==loading 或 isBuffering）显示期间覆盖层整体
-              // 让位——loading 视觉只属于一层；控制栏唤起时同样让位
-              if (player.showControls.value ||
+              // jx 解析中例外（2.1.21）：解析全程内核都是 loading，旧逻辑
+              // 让整个覆盖层给内核转圈让位，「正在试第几个」永远看不到。
+              // 解析时覆盖层照常显示（控制栏唤起仍让位）；内核自己的圈
+              // 还在，只是不再叠加覆盖层自己的圈，避免双圈。
+              final jxResolving = c.resolveStage.value == ResolveStage.jx &&
+                  c.resolving.value;
+              final kernelBusy =
                   player.dataStatus.value == DataStatus.loading ||
-                  player.isBuffering.value) {
+                      player.isBuffering.value;
+              if (player.showControls.value ||
+                  (!jxResolving && kernelBusy)) {
                 return const SizedBox.shrink();
               }
               // busy 中文案只描述「获取播放地址」阶段（详情加载期的
@@ -454,28 +459,33 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 重绘隔离（PERF B0-1）：转圈 60fps 止步于此
-                      const RepaintBoundary(
-                        child: SizedBox(
-                          width: 26,
-                          height: 26,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
+                      // 内核忙时不叠加自己的圈（2.1.21）：内核转圈已在，只留文案
+                      if (!kernelBusy) ...[
+                        // 重绘隔离（PERF B0-1）：转圈 60fps 止步于此
+                        const RepaintBoundary(
+                          child: SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
+                        const SizedBox(height: 8),
+                      ],
                       Text(hint, style: const TextStyle(color: Colors.white70)),
-                      // jx 轮询进度（2.1.19）：「正在试第几个」——5 个解析器
-                      // 顺序轮询最长 75 秒，不显示进度用户只觉得卡死
+                      // jx 轮询进度（2.1.21 竞速口径）：5 个解析器同时试，
+                      // 不再是顺序「第几个」——2.1.19 的「第 N/M 个」在竞速下
+                      // 恒为「第 5/5 个」，且旧覆盖层让位逻辑让它从未显示；
+                      // 手选单个解析器时仍显示正在试谁
                       if (c.resolveStage.value == ResolveStage.jx &&
-                          c.tryingParse.value != null &&
-                          c.tryingParse.value!.index != null &&
-                          c.tryingParse.value!.total != null) ...[
+                          c.tryingParse.value != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          '正在试 ${c.tryingParse.value!.name}（第 ${c.tryingParse.value!.index}/${c.tryingParse.value!.total} 个）',
+                          (c.tryingParse.value!.total ?? 1) > 1
+                              ? '${c.tryingParse.value!.total} 个解析接口同时尝试中'
+                              : '正在试 ${c.tryingParse.value!.name}…',
                           style: const TextStyle(
                               color: Colors.white54, fontSize: 12),
                         ),

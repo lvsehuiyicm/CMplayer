@@ -64,7 +64,8 @@ class T4Site {
   /// 站点来源协议（docs/plugin/PY-PLUGIN-DESIGN.md §6.3）：
   /// 't4'=drpyS JS 源（HTTP 直连，默认）；'py-online'=在线 py 源（接口 type=3
   /// 条目，api 存原始脚本 URL，本体下载缓存后由插件执行）；'py-local'=sdcard
-  /// 本地 py 源（api 为空，直接读 /sdcard/cmplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
+  /// 本地 py 源（api 为真源文件绝对路径，2.1.21 起持久化、供启动时文件夹
+  /// 归属判定；此前恒空串，直接读 /sdcard/cmplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
   /// 'qjs-online'=在线 JS 爬虫源（type=3 api 含 .js，QuickJS 插件执行，
   /// docs/plugin/QJS-PLUGIN-DESIGN.md §6.1）；'qjs-local'=sdcard 本地 JS 源；
   /// 'jar-online'=jar 爬虫源（type=3 api 为 csp_XXX，DexClassLoader 加载
@@ -140,8 +141,8 @@ class T4Site {
           : -1;
 
   /// 搜索/分类等请求是否走通用 HTTP api 地址。引擎类源（py/qjs/drpy3/jar/cms/web）
-  /// 由 T4Client 分发给各自通道执行、不消费 api 地址（py-local 的 api 恒空串，
-  /// web 的 api 是 HTML 页面地址），
+  /// 由 T4Client 分发给各自通道执行、不消费 api 地址（py-local 的 api 是文件
+  /// 绝对路径，仅文件夹归属/改名/回收站判定读它，web 的 api 是 HTML 页面地址），
   /// 入口过滤（如聚合搜索「可搜索源」）不得拿 api 空否挡它们。
   bool get usesHttpApi =>
       !isPy && !isQjs && !isDrpy3 && !isJar && !isCms && !isWeb;

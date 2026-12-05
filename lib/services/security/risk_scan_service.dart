@@ -47,7 +47,8 @@ class RiskScanService {
     final api = s.api.trim();
     switch (st) {
       case 'py-local':
-        // api 恒空，路径反解（stem → .so>.pyc>.py 优先级）
+        // 路径反解（stem → .so>.pyc>.py 优先级；api 自 2.1.21 起也是文件
+        // 路径，但反解仍走 localSourcePath——子目录源只认得到它）
         return RiskTarget._(site: s, path: PySourceStore.localSourcePath(s.key), lang: 'py');
       case 'py-online':
         // <appSupport>/py_cache/<sha256>.py（site box pyCacheIndex）

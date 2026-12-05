@@ -1358,26 +1358,34 @@ class DetailController extends GetxController {
       platformFlag: flag,
       manualId: manualParserId,
       sniff: _parseSniffer,
-      // 过期即停（PERF B1-3）：旧轮询不再逐个开 WebView 空烧
-      isStale: () => seq != _playSeq,
+      // 过期即停（PERF B1-3）：旧轮询不再逐个开 WebView 空烧；
+      // 详情页关闭也停（2.1.21）：关详情后迟到的解析结果一律作废
+      isStale: () => _closed || seq != _playSeq,
       // 弹窗诊断态：每个解析器开试前记录「谁 + 完整解析请求串」
       // （seq 过期守卫：解析中切集/换解析器，旧轮回调不得写入新轮状态）
       onTrying: (p, requestUrl) {
-        if (seq != _playSeq) return;
-        // 轮询进度（2.1.19）：第几个/共几个按解析池口径算，忙碌层展示
+        if (_closed || seq != _playSeq) return;
+        // 轮询进度（2.1.19）：第几个/共几个按解析池口径算，忙碌层展示；
+        // 手选单跑（manualParserId 非空）时竞速池只有这一个，index/total
+        // 按 1/1 算——否则池口径会算出「第 3/5 个」之类的错数
         final pool = ParseManager.to.resolvePool();
         final at = pool.indexWhere((x) => x.id == p.id);
         tryingParse.value = ActiveParse(
           name: p.name,
           parserUrl: p.url,
           isJson: p.isJson,
-          index: at >= 0 ? at + 1 : null,
-          total: pool.isEmpty ? null : pool.length,
+          index:
+              manualParserId != null ? 1 : (at >= 0 ? at + 1 : null),
+          total: manualParserId != null
+              ? 1
+              : (pool.isEmpty ? null : pool.length),
         );
       },
     );
-    // 解析期间用户切换解析器/切集 → 本轮编排已过期，结果作废
-    if (seq != _playSeq) return;
+    // 解析期间用户切换解析器/切集 → 本轮编排已过期，结果作废；
+    // 详情页已关闭 → 迟到的结果一律作废（2.1.21：关详情停解析，不再
+    // 追着用户 toast/亮卡片）
+    if (_closed || seq != _playSeq) return;
     switch (outcome) {
       case ParserPollHit(:final parser, :final direct):
         await _playParserDirect(
@@ -1390,35 +1398,39 @@ class DetailController extends GetxController {
           seekSeconds: seekSeconds,
         );
       case ParserPollNeedConfig():
-        // 防污染自愈（2026-09-12）：官源常规池失败后用停用中的解析器
-        // 再搏一轮——一键探活在弱网设备会把全部解析器误杀并永久落库，
-        // 此路径是自愈出口（命中即自动复活该解析器）
-        if (await _parserDisabledPoolFallback(
-          parseUrl: parseUrl,
-          sourceResult: result,
-          seq: seq,
-          keepPosition: keepPosition,
-          seekSeconds: seekSeconds,
-        )) {
-          return;
-        }
+        // 主池为空：先亮失败卡片（2.1.21：不等停用池兜底那轮，约 15 秒
+        // 就有反馈），停用池兜底改后台跑、命中即接上播
+        if (_closed) return;
         resolving.value = false;
         jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该平台需要专用解析接口，请到 设置-播放-解析管理 配置');
-      case ParserPollAllFailed():
-        if (await _parserDisabledPoolFallback(
+        // 防污染自愈（2026-09-12）：停用中的解析器再搏一轮——一键探活在
+        // 弱网设备会把全部解析器误杀并永久落库，此路径是自愈出口
+        // （命中即自动复活该解析器）
+        unawaited(_parserDisabledPoolFallback(
           parseUrl: parseUrl,
           sourceResult: result,
           seq: seq,
           keepPosition: keepPosition,
           seekSeconds: seekSeconds,
-        )) {
-          return;
-        }
+        ));
+      case ParserPollAllFailed():
+        // 主竞速已败：先亮失败卡片（2.1.21：以前等停用池兜底再亮，两轮
+        // 30 秒才有反馈），停用池兜底改后台跑、命中即接上播
+        if (_closed) return;
         resolving.value = false;
         jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该平台的解析接口均失败，可换线路或更换解析接口');
+        unawaited(_parserDisabledPoolFallback(
+          parseUrl: parseUrl,
+          sourceResult: result,
+          seq: seq,
+          keepPosition: keepPosition,
+          seekSeconds: seekSeconds,
+        ));
       case ParserPollSingleFailed():
+        // 页面已关闭：不亮卡片、不 toast（2.1.21）
+        if (_closed) return;
         resolving.value = false;
         jxAllFailed.value = true; // 持久失败卡片（2.1.19）：别只剩 toast 黑屏
         SmartDialog.showToast('该解析接口未获取到视频地址，可尝试其他解析接口或换线路');
@@ -1433,8 +1445,9 @@ class DetailController extends GetxController {
           timeoutMs: Pref.snifferTimeoutMs,
           siteKey: site.key,
         );
-        // 嗅探期间用户切换解析器/切集 → 过期结果作废（resolving 归新轮次管）
-        if (seq != _playSeq) return;
+        // 嗅探期间用户切换解析器/切集 → 过期结果作废（resolving 归新轮次管）；
+        // 页面已关闭 → 同样作废（2.1.21）
+        if (_closed || seq != _playSeq) return;
         if (sniffed?.isHit == true) {
           final plPlayer = await ensureLiveKernel();
           // 兜底直连也算解析（2026-09-13 用户裁决）：解析池全败后嗅探原页
@@ -1541,6 +1554,8 @@ class DetailController extends GetxController {
     required bool keepPosition,
     required int seekSeconds,
   }) async {
+    // 页面已退出：不再开新一轮、也不 toast（2.1.21：关详情停解析）
+    if (_closed) return true; // 已过期，调用方不再落失败提示
     final pool = ParseManager.to.disabledPool();
     if (pool.isEmpty) return false;
     SmartDialog.showToast('正在尝试已停用的解析接口…');
@@ -1548,9 +1563,9 @@ class DetailController extends GetxController {
       parseUrl: parseUrl,
       pool: pool,
       sniff: _parseSniffer,
-      isStale: () => seq != _playSeq,
+      isStale: () => _closed || seq != _playSeq,
     );
-    if (seq != _playSeq) return true; // 过期：新轮次已接管
+    if (_closed || seq != _playSeq) return true; // 过期/已关闭：新轮次已接管或页面已退出
     if (outcome is! ParserPollHit) return false;
     ParseManager.to.revive(outcome.parser);
     SmartDialog.showToast('解析接口「${outcome.parser.name}」已自动恢复');

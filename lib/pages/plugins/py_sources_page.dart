@@ -517,7 +517,12 @@ class _PySourcesPageState extends State<PySourcesPage>
       try {
         final f = File(PySourceStore.localSourcePath(site.key));
         final parsed = PySourceStore.parseLocalSource(
-            f.uri.pathSegments.last, f.readAsBytesSync());
+          f.uri.pathSegments.last,
+          f.readAsBytesSync(),
+          // 记录里的路径一并带上（2.1.21）：重置只重读文件头，不得把
+          // 已持久化的 api 路径清回空串
+          filePath: f.path,
+        );
         SiteController.to.updateSite(parsed.site.copyWithLocal(
           ext: site.ext,
         ));
