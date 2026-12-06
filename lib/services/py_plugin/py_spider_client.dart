@@ -260,7 +260,17 @@ class PySpiderClient {
     if (result.classes.isNotEmpty || result.list.isNotEmpty) {
       PyResultCache.put(site.key, ck, result);
     }
-    return result;
+    // 拷贝出队：返回的 record 必须与缓存对象解耦。调用方拿到后会改动
+    // （home_controller 把 classes 挂上 RxList，换源清场时 classes.clear()
+    // 直接改的就是这份 list）——返回同一对象等于把缓存的 classes 也清了，
+    // 之后 5min 内全部撞脏缓存 0ms 秒回空（2.1.29 缓存投毒实锤）。
+    // 命中分支已拷贝，缺失分支同样拷贝，两路同口径。
+    return (
+      classes: List<T4Category>.of(result.classes),
+      filters: result.filters
+          .map((k, v) => MapEntry(k, List<T4FilterGroup>.of(v))),
+      list: List<T4Vod>.of(result.list),
+    );
   }
 
   /// 分类：extend 直接传对象（本地调用不走 HTTP，无需 base64）。
@@ -302,7 +312,10 @@ class PySpiderClient {
           PyResultCache.keyOf(site.key, 'category', [tid, pg, 1, ext]), page);
     }
     if (!prefetch) _prefetchNextPage(tid, pg, ext, page);
-    return page;
+    // 拷贝出队：与缓存的 T4Page 解耦（同 home 的投毒问题，调用方改动
+    // page.list 不再污染缓存；命中分支已拷贝，两路同口径）。
+    return T4Page(
+        list: List.of(page.list), page: page.page, hasNext: page.hasNext);
   }
 
   /// 空闲预取下一页：延迟 500ms（错开当前页渲染帧）后后台拉取；引擎忙

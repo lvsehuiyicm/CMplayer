@@ -204,7 +204,15 @@ class JarSpiderClient {
     if (result.classes.isNotEmpty || result.list.isNotEmpty) {
       PyResultCache.put(site.key, ck, result);
     }
-    return result;
+    // 拷贝出队：返回的 record 必须与缓存对象解耦（py home 同款投毒问题：
+    // 调用方改动 classes/list 会直接改缓存，之后 5min 内全部撞脏缓存
+    // 0ms 秒回空；命中分支已拷贝，两路同口径）。
+    return (
+      classes: List<T4Category>.of(result.classes),
+      filters: result.filters
+          .map((k, v) => MapEntry(k, List<T4FilterGroup>.of(v))),
+      list: List<T4Vod>.of(result.list),
+    );
   }
 
   /// 分类：结果缓存 60s；空页仅在已到底时缓存（「空页+还有下一页」是
@@ -235,7 +243,10 @@ class JarSpiderClient {
     if (page.list.isNotEmpty || !page.hasNext) {
       PyResultCache.put(site.key, ck, page);
     }
-    return page;
+    // 拷贝出队：与缓存的 T4Page 解耦（py _categoryRemote 同款投毒问题；
+    // 命中分支已拷贝，两路同口径）。
+    return T4Page(
+        list: List.of(page.list), page: page.page, hasNext: page.hasNext);
   }
 
   /// 详情：ids 按 spider 语义传数组；回显缺 vod_id 时用请求参数回填

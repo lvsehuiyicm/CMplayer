@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert' show jsonEncode;
 
+import 'package:ds_player/utils/utf16_sanitize.dart';
+
 /// 源声明静态动作（site 配置 more.actions 数组，对齐 DrPlayer
 /// GlobalActionDialog 数据源格式：{name, action}；action 为纯文本指令
 /// 或动作配置 JSON 串——字符串先原样保存，解析交给 ActionConfig 层）
@@ -231,8 +233,8 @@ class T4Category {
   const T4Category({required this.typeId, required this.name});
 
   factory T4Category.fromJson(Map<String, dynamic> json) => T4Category(
-    typeId: json['type_id']?.toString() ?? '',
-    name: json['type_name']?.toString() ?? '',
+    typeId: sanitizeUtf16(json['type_id']?.toString() ?? ''),
+    name: sanitizeUtf16(json['type_name']?.toString() ?? ''),
   );
 }
 
@@ -244,11 +246,12 @@ class T4FilterOption {
   factory T4FilterOption.fromJson(dynamic v) {
     if (v is Map) {
       return T4FilterOption(
-        value: v['v']?.toString() ?? '',
-        label: v['n']?.toString() ?? '',
+        value: sanitizeUtf16(v['v']?.toString() ?? ''),
+        label: sanitizeUtf16(v['n']?.toString() ?? ''),
       );
     }
-    return T4FilterOption(value: v.toString(), label: v.toString());
+    final s = sanitizeUtf16(v.toString());
+    return T4FilterOption(value: s, label: s);
   }
 }
 
@@ -263,8 +266,8 @@ class T4FilterGroup {
   });
 
   factory T4FilterGroup.fromJson(Map<String, dynamic> json) => T4FilterGroup(
-    key: json['key']?.toString() ?? '',
-    name: json['name']?.toString() ?? '',
+    key: sanitizeUtf16(json['key']?.toString() ?? ''),
+    name: sanitizeUtf16(json['name']?.toString() ?? ''),
     options: (json['value'] as List? ?? [])
         .map(T4FilterOption.fromJson)
         .toList(),
@@ -324,7 +327,11 @@ class T4Vod {
 
   factory T4Vod.fromJson(dynamic raw) {
     final json = raw is Map ? raw : const <String, dynamic>{};
-    String s(String key) => json[key]?.toString() ?? '';
+    // 模型层兜底清洗（2.1.29）：孤立代理（lone surrogate）进 Text 即炸
+    // TextSpan（2.1.28 14:59:28 实锤）。JsonUtils.parse 只洗它解过的
+    // JSON；磁盘快照等不走 JsonUtils 的路径会把坏字符原样带进来，这里
+    // 是全部 Vod 字段进 UI 前的最后一道关。干净串原样返回（零分配）。
+    String s(String key) => sanitizeUtf16(json[key]?.toString() ?? '');
     return T4Vod(
       vodId: s('vod_id'),
       vodName: s('vod_name'),
