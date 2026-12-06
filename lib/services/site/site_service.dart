@@ -1555,8 +1555,7 @@ class SiteController extends GetxController {
         .map((s) => s.key)
         .toList();
     final idx = importedFolders.indexOf(folder);
-    final folders = [...Pref.importedSourceFolders];
-    folders.remove(folder);
+    final folders = [...Pref.importedSourceFolders]..remove(folder);
     Pref.importedSourceFolders = folders;
     importedFolders.assignAll(folders);
     for (final key in keys) {
