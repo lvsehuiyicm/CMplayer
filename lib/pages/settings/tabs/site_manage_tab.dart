@@ -1452,8 +1452,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                   physics: const NeverScrollableScrollPhysics(),
                   buildDefaultDragHandles: false,
                   // onReorderItem 的 newIndex 已按移除位预校正，直接插入
-                  onReorderItem: (oldIndex, newIndex) =>
-                      site.reorderOnlineProfiles(oldIndex, newIndex),
+                  onReorderItem: site.reorderOnlineProfiles,
                   // 拖起的卡片抬起来（阴影），看得出正在拖（site_picker 同款）
                   proxyDecorator: (child, index, animation) => Material(
                     elevation: 6,
