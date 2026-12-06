@@ -129,7 +129,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
   /// UI 编号 +1）；colorIndex = colorThemeTypes 下标
   static const _presets =
       <({String name, String colorLabel, int colorIndex, int bgIndex})>[
-        (name: '道长主题', colorLabel: '森野晨绿', colorIndex: 19, bgIndex: 12),
+        (name: '森野晨绿', colorLabel: '森野晨绿', colorIndex: 19, bgIndex: 12),
         (name: '琥珀黄昏', colorLabel: '琥珀黄昏', colorIndex: 21, bgIndex: 0),
         (name: '蜜桃仙境', colorLabel: '蜜桃仙境', colorIndex: 22, bgIndex: 4),
       ];
@@ -420,14 +420,14 @@ class _AppearanceTabState extends State<AppearanceTab> {
             if (mounted) setState(() {});
           },
         ),
-        // 推荐配置：弹选择小盒（三套预设：道长/琥珀黄昏/蜜桃仙境），
+        // 推荐配置：弹选择小盒（三套预设：森野晨绿/琥珀黄昏/蜜桃仙境），
         // 点选即全量落盘+刷新
         ListTile(
           dense: true,
           leading: const Icon(Icons.palette_outlined, size: 20),
           title: const Text('推荐配置', style: TextStyle(fontSize: 13)),
           subtitle: const Text(
-            '道长主题 · 琥珀黄昏 · 蜜桃仙境，点按选用',
+            '森野晨绿 · 琥珀黄昏 · 蜜桃仙境，点按选用',
             style: TextStyle(fontSize: 11),
           ),
           onTap: _showPresetPicker,
@@ -676,6 +676,8 @@ class _AppearanceTabState extends State<AppearanceTab> {
   }
 
   /// 统一滑条行：拖动实时预览（本地态），松手 onChangeEnd 落盘
+  /// compact：去掉占位的空 title 行（背景图三根滑条用——空 title 在滑条
+  /// 上方留了一行约 16dp 的死空隙；玻璃浓度那根不用，保持原样）
   Widget _sliderTile(
     BuildContext context, {
     required String title,
@@ -686,11 +688,12 @@ class _AppearanceTabState extends State<AppearanceTab> {
     required String label,
     required ValueChanged<double> onChanged,
     required ValueChanged<double> onChangeEnd,
+    bool compact = false,
   }) {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      title: const Text('', style: TextStyle(fontSize: 13)),
+      title: compact ? null : const Text('', style: TextStyle(fontSize: 13)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -885,8 +888,12 @@ class _AppearanceTabState extends State<AppearanceTab> {
           ),
         ),
         if (enabled) ...[
+          // 缩略图与第一根滑条之间只留 8dp（ListTile 自带 4dp 顶垫，
+          // 合计约 12dp；原来空 title 行占了约 16dp 死空隙，已由 compact 去掉）
+          const SizedBox(height: 8),
           _sliderTile(
             context,
+            compact: true,
             title: '背景透明度',
             value: _opacityEditing ?? Pref.bgOpacity,
             min: 0,
@@ -899,6 +906,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
           if (isImageBg)
             _sliderTile(
               context,
+              compact: true,
               title: '模糊强度',
               value: _blurEditing ?? Pref.bgBlurSigma,
               min: 0,
@@ -912,6 +920,7 @@ class _AppearanceTabState extends State<AppearanceTab> {
             ),
           _sliderTile(
             context,
+            compact: true,
             title: '蒙层浓度',
             value: _dimPreview,
             min: 0,

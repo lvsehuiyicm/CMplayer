@@ -825,6 +825,8 @@ class DetailController extends GetxController {
               subs: result.subs,
             ),
             site.api,
+            // 嗅探产物不进磁盘缓存（2.1.27 收口口径：只缓存源站自声明的直链）
+            allowDiskCache: false,
           );
         } else if (outcome?.switchLine == true) {
           resolving.value = false;
@@ -1513,6 +1515,8 @@ class DetailController extends GetxController {
         subs: sourceResult.subs,
       ),
       site.api,
+      // 解析产物不进磁盘缓存（2.1.27 收口口径：只缓存源站自声明的直链）
+      allowDiskCache: false,
     );
     final plPlayer = await ensureLiveKernel();
     if (seq != _playSeq) return; // 解析窗口内已换集/换轮：本轮作废防抢内核

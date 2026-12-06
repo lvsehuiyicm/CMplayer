@@ -4,6 +4,8 @@ import 'dart:convert' show base64Url, jsonEncode, utf8;
 import 'dart:io' show HttpClient, HttpClientResponse;
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/gateway/direct_link_cache.dart'
+    show DirectLinkCache;
 import 'package:ds_player/services/gateway/fixad_m3u8.dart' show FixAdService;
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_level.dart';
@@ -169,6 +171,7 @@ class PlayResolver {
       // jx 解析：url 为待解析页/接口
       final direct = await ParserService.tryParse(url);
       if (direct != null) {
+        // 解析产物不进磁盘缓存（2.1.27 收口口径：只缓存源站自声明的直链）
         return applyPlayRewrites(
           T4PlayResult(
             type: PlayType.direct,
@@ -178,6 +181,7 @@ class PlayResolver {
           subs: subs,
           ),
           client.site.api,
+          allowDiskCache: false,
         );
       }
       return T4PlayResult(
@@ -259,6 +263,7 @@ class PlayResolver {
         final direct = await ParserService.tryParse(url);
         debugPrint('[dr3diag] tryParse=${direct == null ? "null" : "hit"}');
         if (direct != null) {
+          // 解析产物不进磁盘缓存（2.1.27 收口口径：只缓存源站自声明的直链）
           return applyPlayRewrites(
             T4PlayResult(
               type: PlayType.direct,
@@ -268,6 +273,7 @@ class PlayResolver {
           subs: subs,
             ),
             client.site.api,
+            allowDiskCache: false,
           );
         }
         return T4PlayResult(
@@ -565,11 +571,82 @@ class PlayResolver {
     );
   }
 
-  /// 播放 URL 双层收口（各 resolve 出口统一替换点）：applyProxy（远程
-  /// 代理模板）在内、applyFixAd 在外——顺序不可反，drpyS 服务端够不到
-  /// 本机 127.0.0.1，fixad 必须是最外层。两开关彼此独立，各自短路。
-  static T4PlayResult applyPlayRewrites(T4PlayResult result, String siteApi) =>
-      applyFixAd(applyProxy(result, siteApi));
+  /// 直链磁盘缓存准入（2.1.27）：单文件渐进式视频容器后缀。
+  /// 仅 mp4/mkv/webm/avi/mov/m4v/flv——HLS（.m3u8）、DASH（.mpd）、音频
+  /// （.mp3/.m4a/.aac）与分片（.ts）一律不进缓存；判定走改写前原始直链
+  /// （rawUrl），代理/去广告改写后的地址不含明文后缀。无后缀地址（如
+  /// `x.php?id=1`）也不进——与 2.1.2 直链快路径同口径。
+  static bool isCacheableDirectLink(String url) {
+    final path = url.toLowerCase().split('?').first.split('#').first;
+    const exts = ['.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v', '.flv'];
+    for (final e in exts) {
+      if (path.endsWith(e)) return true;
+    }
+    return false;
+  }
+
+  /// 直链磁盘缓存收口（2.1.27）：仅 direct + http 上游为渐进式视频容器
+  /// 时，把播放 URL 包本机 `/directCache` 代理（Range 分块落盘；路由侧
+  /// 任何失败 302 回源直连，缓存永不阻断播放）。headers 保留注入播放器
+  /// （与 applyProxy 清空不同：源站头同时编进网关 URL 供回源请求用）。
+  /// 原始直链存档 rawUrl/rawHeaders 供内核 error 直连自愈；已有 raw
+  /// （applyProxy 已改写）不覆盖，保持指向最原始直链。
+  /// [allow] = false 时跳过（嗅探/jx 解析产物不进缓存的显式开关）。
+  static T4PlayResult applyDirectCache(T4PlayResult result,
+      {bool allow = true}) {
+    if (!allow) return result;
+    if (result.type != PlayType.direct) return result;
+    if (result.musicHint) return result;
+    // 本机资源主动豁免（与 applyFixAd 同理）：本地文件不是 http 上游，
+    // 本机回环地址（/fixad、/file、已包过一次的 /directCache）再套一层
+    // 零收益；回环判定同时挡住重复包裹（push 递归的二次改写）。
+    if (isLocalOrLoopbackUrl(result.url)) return result;
+    if (!result.url.startsWith('http')) return result;
+    final port = LocalGatewayPort.value;
+    if (port == null) return result; // 网关未起（理论不可达，兜底）
+    final upstream = result.rawUrl ?? result.url;
+    if (!isCacheableDirectLink(upstream)) return result;
+    String wrap(String u) =>
+        DirectLinkCache.buildCacheUrl(u, result.headers, port);
+    // 完整构造复制（copyWith 无 rawUrl 参数；字段集与 applyFixAd 同构）
+    return T4PlayResult(
+      type: result.type,
+      url: wrap(result.url),
+      qualities: [
+        for (final q in result.qualities)
+          T4Quality(
+            name: q.name,
+            // 画质项无独立 rawUrl：按自身地址判定（代理改写后的画质项
+            // 无明文后缀，自然跳过，仍走代理直连）
+            url: q.url.startsWith('http') && isCacheableDirectLink(q.url)
+                ? wrap(q.url)
+                : q.url,
+          ),
+      ],
+      headers: result.headers,
+      danmakuUrl: result.danmakuUrl,
+      sniffScript: result.sniffScript,
+      parseExtra: result.parseExtra,
+      parseUrl: result.parseUrl,
+      lrc: result.lrc,
+      pic: result.pic,
+      musicHint: result.musicHint,
+      subs: result.subs,
+      rawUrl: result.rawUrl ?? result.url,
+      rawHeaders: result.rawHeaders ?? result.headers,
+    );
+  }
+
+  /// 播放 URL 三层收口（各 resolve 出口统一替换点）：applyProxy（远程
+  /// 代理模板）在内、applyFixAd 居中、applyDirectCache 在外——顺序不可反，
+  /// drpyS 服务端够不到本机 127.0.0.1，fixad 必须在 proxy 外；缓存最外，
+  /// 因它按改写前 rawUrl 判定容器后缀、包改写后地址。三开关彼此独立，
+  /// 各自短路。[allowDiskCache] = false 供嗅探/jx 解析产物调用点显式
+  /// 关缓存（只缓存源站自声明的直链）。
+  static T4PlayResult applyPlayRewrites(T4PlayResult result, String siteApi,
+          {bool allowDiskCache = true}) =>
+      applyDirectCache(applyFixAd(applyProxy(result, siteApi)),
+          allow: allowDiskCache);
 
   static List<T4Quality> _parseQualities(List raw) {
     final result = <T4Quality>[];

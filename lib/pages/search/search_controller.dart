@@ -77,6 +77,22 @@ class SearchController extends GetxController {
   /// 结果视图：-1 = 全部聚合，>=0 = states 下标
   final selectedIndex = (-1).obs;
 
+  /// 聚合搜索结算快照（2.1.27 失败汇总卡 + 状态行）：只在每轮全部
+  /// 结算时由 _maybeSettle 更新；重试进行中保持上一轮快照不动，
+  /// 结算后一次刷新——卡片读快照，不直接读各源 status，避免
+  /// 重试中途数字乱跳
+  final summaryVisible = false.obs;
+  final summaryDone = 0.obs;
+  final summaryTotal = 0.obs;
+  final summaryResults = 0.obs;
+  final summaryElapsedMs = 0.obs;
+
+  /// 本轮结算时失败的源（快照，顺序 = states 顺序）；空 = 本轮无失败
+  final failedSites = <T4Site>[].obs;
+
+  /// 失败源重试进行中：防重复提交，重试结算后由 _maybeSettle 复位
+  final retryingFailed = false.obs;
+
   final searchHistory = <String>[].obs;
 
   /// 指定搜索源勾选（站点 key），持久化；存过的空列表不代表选择——
@@ -115,6 +131,10 @@ class SearchController extends GetxController {
   var _drpy3Active = 0;
   var _jarActive = 0;
   final List<SiteSearchState> _queue = [];
+
+  /// 本轮聚合搜索开始时间（毫秒 epoch），结算时算用时；非 Rx，
+  /// 只在 search() 写、_maybeSettle() 读
+  int _searchStartedMs = 0;
 
   /// 可搜索源（勾选面板与生效源计算共用）。
   /// api 空否只约束 http 源；引擎类源（py-local 的 api 恒空串）不消费 api，
@@ -211,6 +231,12 @@ class SearchController extends GetxController {
     GStorage.addSearchHistory(kw);
     searchHistory.value = GStorage.getSearchHistory();
 
+    // 新一轮：结算快照复位（搜索中卡片/状态行隐藏，结算后由 _maybeSettle 重算）
+    _searchStartedMs = DateTime.now().millisecondsSinceEpoch;
+    summaryVisible.value = false;
+    failedSites.clear();
+    retryingFailed.value = false;
+
     // 旧轮取消（PERF B1-3）：排队任务清空、在途标记取消——孤儿请求不再
     // 占并发槽空烧（py/qjs 名额尤其宝贵）
     _queue.clear();
@@ -291,6 +317,9 @@ class SearchController extends GetxController {
   void clearKeyword() {
     keyword.value = '';
     states.clear();
+    // 结算快照同步清掉：回搜索首页时卡片/状态行不残留
+    summaryVisible.value = false;
+    failedSites.clear();
   }
 
   void _pump() {
@@ -364,10 +393,46 @@ class SearchController extends GetxController {
     if (state.site.isDrpy3) _drpy3Active--;
     if (state.site.isJar) _jarActive--;
     _pump();
+    // 本轮可能刚结算：快照落点（2.1.27）
+    _maybeSettle();
+  }
+
+  /// 每轮结算（2.1.27）：全部源状态 ≥2（完成/失败）、无排队、无在途
+  /// 时落一次结算快照，供失败汇总卡与状态行读取。重试轮同样走这里，
+  /// 结算后快照一次刷新（仍失败的源留卡上，全过则卡消失）。
+  void _maybeSettle() {
+    if (states.isEmpty || _queue.isNotEmpty || _active != 0) return;
+    if (states.any((s) => s.status.value < 2)) return;
+    summaryDone.value = states.where((s) => s.status.value >= 2).length;
+    summaryTotal.value = states.length;
+    summaryResults.value =
+        states.fold<int>(0, (n, s) => n + s.results.length);
+    summaryElapsedMs.value =
+        DateTime.now().millisecondsSinceEpoch - _searchStartedMs;
+    failedSites.value =
+        states.where((s) => s.status.value == 3).map((s) => s.site).toList();
+    retryingFailed.value = false;
+    summaryVisible.value = true;
   }
 
   Future<void> retry(SiteSearchState state) async {
     _queue.add(state);
+    _pump();
+  }
+
+  /// 只重搜本轮失败的源（失败汇总卡「重试」）：复用单源 retry 的
+  /// 入队 + _run 路径；已成功的源不重跑，已有结果原地保留——
+  /// 失败源的 results 本就为空，重跑成功后 _run 的
+  /// `results.value = page.list` 只把新结果并进聚合视图，
+  /// 不清掉任何已有结果。重试中重复点按直接丢弃。
+  void retryFailed() {
+    if (retryingFailed.value) return;
+    final failed = states.where((s) => s.status.value == 3).toList();
+    if (failed.isEmpty) return;
+    retryingFailed.value = true;
+    for (final state in failed) {
+      _queue.add(state);
+    }
     _pump();
   }
 

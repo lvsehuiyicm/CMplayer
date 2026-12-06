@@ -15,6 +15,7 @@ import 'package:ds_player/common/widgets/vod_grid.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/shared/vod_entry.dart';
 import 'package:ds_player/pages/search/search_controller.dart';
+import 'package:ds_player/pages/search/search_failure_card.dart';
 import 'package:ds_player/pages/search/search_source_sheet.dart';
 import 'package:ds_player/services/site/detail_prefetcher.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -909,11 +910,81 @@ class _SearchPageState extends State<SearchPage> {
       }
       final sel = controller.selectedIndex.value;
       if (sel == -1) {
-        return _allGrid(context, states);
+        // 聚合视图：结算行 + 失败汇总卡在上，结果网格/列表在下
+        //（2.1.27；单源视图失败态仍走 _singleGrid 的 ErrorRetry）
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _aggregateSummary(),
+            Expanded(child: _allGrid(context, states)),
+          ],
+        );
       }
       final state = states[sel.clamp(0, states.length - 1)];
       return _singleGrid(context, state);
     });
+  }
+
+  /// 聚合搜索结算行 + 失败汇总卡（2.1.27）：仅聚合视图、仅本轮结算后
+  /// 出现（搜索中由左侧栏显示进度）；读 controller 的结算快照，
+  /// 重试进行中快照冻结、结算后一次刷新。零失败时只留状态行、不出卡。
+  Widget _aggregateSummary() {
+    return Obx(() {
+      if (!controller.summaryVisible.value) return const SizedBox.shrink();
+      final failed = controller.failedSites;
+      final elapsed =
+          (controller.summaryElapsedMs.value / 1000).toStringAsFixed(1);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Text(
+              '已搜 ${controller.summaryDone.value} / ${controller.summaryTotal.value} · 找到 ${controller.summaryResults.value} 个结果 · 用时 $elapsed 秒',
+              style: TextStyle(fontSize: 12, color: AppColors.text3),
+            ),
+          ),
+          if (failed.isNotEmpty)
+            SearchFailureCard(
+              failedNames: [for (final site in failed) site.name],
+              retrying: controller.retryingFailed.value,
+              onRetry: controller.retryFailed,
+              onShowAll: () =>
+                  _showFailedSources(List<T4Site>.of(failed)),
+            ),
+        ],
+      );
+    });
+  }
+
+  /// 全部失败源列表（失败汇总卡「查看全部失败源 ›」）：只列源名，
+  /// 不复用搜索源面板（那是勾选面板，不是失败清单）
+  void _showFailedSources(List<T4Site> failed) {
+    showAppSheet<void>(
+      context,
+      title: '${failed.length} 个源搜索失败',
+      child: ListView.builder(
+        shrinkWrap: true,
+        itemCount: failed.length,
+        itemBuilder: (context, i) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.warning, size: 16, color: AppColors.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    failed[i].name,
+                    style: TextStyle(fontSize: 14, color: AppColors.text1),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// 全部聚合：多源结果混排，卡片带源名标注。

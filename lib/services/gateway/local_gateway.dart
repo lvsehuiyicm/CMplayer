@@ -11,6 +11,7 @@ import 'package:ds_player/services/jar_plugin/jar_spider_client.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/py_plugin/py_spider_client.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
+import 'package:ds_player/services/gateway/direct_link_cache.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart';
 import 'package:ds_player/services/gateway/gateway_home.dart';
 import 'package:ds_player/services/gateway/t4_export.dart';
@@ -296,6 +297,9 @@ class LocalGateway {
         // 语义由标杆源 gwUrl 的 `indexOf('/webResource')` 驱动，两路径
         // 同后端（302 转发 isolate），query 同构（url/headers/thread）
         await _handleMediaProxy(req);
+      } else if (path == '/directCache') {
+        // 直链磁盘缓存（2.1.27）：Range 分块缓存，失败 302 回源直连
+        await DirectLinkCache.instance.handle(req);
       } else if (path == '/fixad') {
         // m3u8 智能去广告（FIXAD-M3U8-DESIGN）：qjs 清洗清单，
         // 失败一律 302 mediaProxy 透传——去广告永不阻断播放
