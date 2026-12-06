@@ -38,6 +38,12 @@ abstract class PagedController<T extends Object> extends GetxController {
   /// 语义，上提供 PagedVodScrollView 等通用视图消费
   final scrollResetSignal = 0.obs;
 
+  /// 首屏加载失败是否直接空白、不置 error（2.1.30，首页覆写为 true）：
+  /// 源坏了（文件丢了/蜘蛛报错）整页报错会把顶栏接口行 +「切换」一起盖掉，
+  /// 用户没法自己切源；直接空白出空态，顶栏留着他自己切源，不自动切源、
+  /// 不拿别的内容顶替。precheck（没配首页源）不受影响，仍走 error 提示。
+  bool get blankOnLoadFailure => false;
+
   // ===== 冷启动自愈退避（R3-1 收敛，2026-10-02）=====
   // home/vod 两份手写的 3/6/12s 退避同源归一（原两处靠注释互相同步口径）：
   // 成功即复位 [resetBootHeal]；用户驱动的重试窗口（切 tab 补拉等）也应复位。
@@ -134,7 +140,14 @@ abstract class PagedController<T extends Object> extends GetxController {
     } catch (e) {
       if (seq != _reloadSeq) return;
       loading.value = false;
-      error.value = '加载失败：$e';
+      if (blankOnLoadFailure) {
+        // 源坏了直接空白（2.1.30）：不置 error，列表清掉出空态，顶栏接口行
+        // +「切换」留着用户自己切源；不自动切源、不拿别的内容顶替。
+        error.value = '';
+        list.clear();
+      } else {
+        error.value = '加载失败：$e';
+      }
       return;
     }
     await _autoFillIfNeeded(seq);

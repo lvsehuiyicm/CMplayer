@@ -145,6 +145,20 @@ abstract final class PySourceStore {
     return '$localDirPath/$stem.py'; // 不存在时按明文缺省（调用点会判 exists）
   }
 
+  /// py-local 源的真实文件路径（2.1.30）：key 解析 + 记录 api 回落。
+  /// 冷启动时文件夹同步还没填内存索引，hipy 默认路径又不存在，api（2.1.21
+  /// 起写入文件绝对路径）是唯一知道真文件在哪的记录；存在才用，不存在时
+  /// 按原缺省返回，调用点报原来的「本地源文件不存在」。
+  static String localSourcePathForSite(T4Site site) {
+    final byKey = localSourcePath(site.key);
+    if (File(byKey).existsSync()) return byKey;
+    final api = site.api;
+    if (api.isNotEmpty && api.startsWith('/') && File(api).existsSync()) {
+      return api;
+    }
+    return byKey;
+  }
+
   /// 源文件形态（'py' / 'pyc' / 'so'）——按路径后缀判定（文件已按形态命名）。
   /// 供管理页角标与诊断用；文件不存在按明文返回。
   static String localSourceKind(String path) {
@@ -519,7 +533,7 @@ class Spider:
   /// 的重下载自愈通道（引擎侧确定性错误本就秒回，不自愈也不慢）
   static Future<String> ensureReady(T4Site site) {
     if (site.sourceType == 'py-local') {
-      final path = localSourcePath(site.key);
+      final path = localSourcePathForSite(site);
       final f = File(path);
       if (f.existsSync()) {
         final st = f.statSync();
@@ -544,7 +558,7 @@ class Spider:
   }
 
   static Future<String> _ensureLocal(T4Site site) async {
-    final path = localSourcePath(site.key);
+    final path = localSourcePathForSite(site);
     final f = File(path);
     if (!f.existsSync()) throw PyPluginException('本地源文件不存在：$path');
     final st = f.statSync();

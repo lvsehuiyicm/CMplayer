@@ -49,6 +49,12 @@ class HomeController extends PagedController<T4Vod>
   String get sourceMode =>
       ProCatalog.homeSourceModeEffective(Pref.homeSourceMode);
 
+  /// 首页加载失败直接空白、不整页报错（2.1.30）：源坏了（文件丢了/蜘蛛报
+  /// 错）整页报错会把顶栏接口行 +「切换」一起盖掉，用户没法自己切源；直接
+  /// 空白出空态，顶栏留着他自己切源，不自动切源、不拿别的内容顶替。
+  @override
+  bool get blankOnLoadFailure => true;
+
   T4Client? _clientOf() {
     // 首页用独立配置的首页源（设置-源管理），点播换源不影响首页
     final site = SiteController.to.homeSite;
