@@ -169,6 +169,62 @@ void main() {
     expect(reloaded.profiles.map((p) => p.id).toList(), ['x2', 'x1', 'x3']);
   });
 
+  test('isOnlineProfile：http/https 算在线，file:// 与空地址不算', () {
+    expect(
+      SiteController.isOnlineProfile(
+        SourceProfile(id: 'a', name: 'A', url: 'http://x/config'),
+      ),
+      isTrue,
+    );
+    expect(
+      SiteController.isOnlineProfile(
+        SourceProfile(id: 'b', name: 'B', url: 'https://x/config'),
+      ),
+      isTrue,
+    );
+    expect(
+      SiteController.isOnlineProfile(
+        SourceProfile(id: 'c', name: 'C', url: 'file:///sdcard/x.json'),
+      ),
+      isFalse,
+    );
+    expect(
+      SiteController.isOnlineProfile(
+        SourceProfile(id: 'd', name: 'D', url: ''),
+      ),
+      isFalse,
+    );
+  });
+
+  test('在线/本地子集排序：只动本子集相对顺序，另一子集位置不动并持久化', () {
+    final c = newController();
+    c.profiles.addAll([
+      SourceProfile(id: 'o1', name: '在线1', url: 'http://o1/config'),
+      SourceProfile(id: 'l1', name: '本地1', url: 'file:///sdcard/l1.json'),
+      SourceProfile(id: 'o2', name: '在线2', url: 'https://o2/config'),
+      SourceProfile(id: 'l2', name: '本地2', url: 'file:///sdcard/l2.json'),
+      SourceProfile(id: 'o3', name: '在线3', url: 'http://o3/config'),
+    ]);
+    // 在线子集 [o1, o2, o3]，把 o1 拖到末尾（onReorderItem 预校正口径）
+    c.reorderOnlineProfiles(0, 2);
+    expect(
+      c.profiles.map((p) => p.id).toList(),
+      ['o2', 'l1', 'o3', 'l2', 'o1'],
+    );
+    // 本地子集 [l1, l2]，把 l2 上移到首位
+    c.reorderLocalProfiles(1, 0);
+    expect(
+      c.profiles.map((p) => p.id).toList(),
+      ['o2', 'l2', 'o3', 'l1', 'o1'],
+    );
+    // 持久化后新实例恢复
+    final reloaded = newController();
+    expect(
+      reloaded.profiles.map((p) => p.id).toList(),
+      ['o2', 'l2', 'o3', 'l1', 'o1'],
+    );
+  });
+
   test('importConfigUrl 格式错误返回 null 且 profile 不炸', () async {
     final c = newController();
     // 无网络场景下 URL 请求失败 → null（profile 可保留）

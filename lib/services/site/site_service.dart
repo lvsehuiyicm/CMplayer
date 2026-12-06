@@ -1034,6 +1034,11 @@ class SiteController extends GetxController {
       s.key.startsWith('local_web_') ||
       s.sourceType.endsWith('-local');
 
+  /// 在线接口判定（2.1.34）：配置 URL 是 http/https 的 profile；
+  /// file:// 本地配置与空地址 profile 不算在线。
+  static bool isOnlineProfile(SourceProfile p) =>
+      p.url.startsWith('http://') || p.url.startsWith('https://');
+
   /// sites = 当前选中项的源（Stage 7 严格单选，三选一）：
   /// 文件夹 → 仅该文件夹的源；profile → 仅该 profile 的站点；
   /// 「不使用接口」→ 全部手动/本地源。手动源不再混进接口里。
@@ -1489,6 +1494,53 @@ class SiteController extends GetxController {
     if (newIndex > oldIndex) newIndex--;
     final p = profiles.removeAt(oldIndex);
     profiles.insert(newIndex.clamp(0, profiles.length), p);
+    _persistProfiles();
+  }
+
+  /// 在线接口卡内拖拽排序（2.1.34，onReorderItem 已预校正口径）：只动
+  /// 在线子集的相对顺序，本地接口位置不动。
+  void reorderOnlineProfiles(int oldIndex, int newIndex) {
+    _reorderProfileSubset(
+      profiles.where(isOnlineProfile).toList(),
+      oldIndex,
+      newIndex,
+    );
+  }
+
+  /// 本地接口子集内移动排序（2.1.34）：与 reorderOnlineProfiles 同口径，
+  /// 供菜单「上移/下移」用。
+  void reorderLocalProfiles(int oldIndex, int newIndex) {
+    _reorderProfileSubset(
+      profiles.where((p) => !isOnlineProfile(p)).toList(),
+      oldIndex,
+      newIndex,
+    );
+  }
+
+  /// 子集内重排合并回全量（site_picker _onReorderItem 同款）：子集按
+  /// 新顺序写回原来占的位置，子集外的接口不动。
+  void _reorderProfileSubset(
+    List<SourceProfile> subset,
+    int oldIndex,
+    int newIndex,
+  ) {
+    if (oldIndex < 0 ||
+        oldIndex >= subset.length ||
+        newIndex < 0 ||
+        newIndex > subset.length) {
+      return;
+    }
+    final item = subset.removeAt(oldIndex);
+    var at = newIndex;
+    if (at > subset.length) at = subset.length;
+    subset.insert(at, item);
+    final subsetIds = subset.map((p) => p.id).toSet();
+    var si = 0;
+    final merged = <SourceProfile>[
+      for (final p in profiles)
+        subsetIds.contains(p.id) ? subset[si++] : p,
+    ];
+    profiles.value = merged;
     _persistProfiles();
   }
 
