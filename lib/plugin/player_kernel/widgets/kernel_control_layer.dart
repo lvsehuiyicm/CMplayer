@@ -823,7 +823,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                             if (total != null && total > 1)
                               _centerEpisodeBtn(
                                 icon: KernelIcons.skipPrev(
-                                  size: 26,
+                                  size: 20,
                                   color: Colors.white,
                                 ),
                                 enabled: hasPrev,
@@ -833,10 +833,10 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                               icon: const Icon(
                                 Icons.play_arrow_rounded,
                                 color: Colors.white,
-                                size: 36,
+                                size: 28,
                               ),
-                              size: 76,
-                              circleSize: 76,
+                              size: 56,
+                              circleSize: 56,
                               enabled: true,
                               onTap: kernel.replayOrToggle,
                             ),
@@ -844,7 +844,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                             if (total != null && total > 1)
                               _centerEpisodeBtn(
                                 icon: KernelIcons.skipNext(
-                                  size: 26,
+                                  size: 20,
                                   color: Colors.white,
                                 ),
                                 enabled: hasNext,
@@ -859,7 +859,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                             total != null &&
                             total > 1)
                           Padding(
-                            padding: const EdgeInsets.only(top: 14),
+                            padding: const EdgeInsets.only(top: 10),
                             child: _episodeProgressBar(
                               label: label,
                               index: idx,
@@ -1004,8 +1004,9 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
 
   /// 遥控键位提示卡内容（文案对齐 TvKeys 语义：←→ 移焦点/长按连续进退、
   /// ↑↓ 切集、OK 播放暂停、返回退全屏、菜单更多面板）
-  /// 2.1.24 中央三联钮：单个圆形按钮（跳集 56、播放 76；播放键图标 36，
-  /// 其余图标由 KernelIcons 自带尺寸决定）。
+  /// 2.1.24 中央三联钮（2.1.31 改小：跳集 44、播放 56；播放键图标 28，
+  /// 其余图标 20）：单个圆形按钮。原来跳集 56、播放 76，整坨太大，盖住
+  /// 底栏正常进度条（xu 2026-12-06 截图实锤）。
   ///
   /// 结构：外层半透明圆底（点按命中区）+ 内层图标。置灰时图标 38% 透
   /// 明、圆底 50% 透明；点置灰按钮仍触发 onTap——首/末集靠宿主
@@ -1016,8 +1017,8 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
     required Widget icon,
     required bool enabled,
     required VoidCallback? onTap,
-    double size = 56,
-    double circleSize = 56,
+    double size = 44,
+    double circleSize = 44,
   }) {
     final child = GestureDetector(
       onTap: onTap,
@@ -1055,6 +1056,8 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
   }
 
   /// 2.1.24 中央集数条（方案 B）：「第12集 · 共40集」+ 细进度条。
+  /// 2.1.31 改小（原来字 13、条 180 宽，整坨太大盖住底栏正常进度条）：
+  /// 字 12、条 140 宽、胶囊收窄。
   ///
   /// 进度 = (index + 1) / total（本集已看完一半也按集数算，不按播放
   /// 进度）。半透明圆角胶囊底托住文字和进度条，贴在中央按钮下方。
@@ -1065,7 +1068,7 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
   }) {
     final fraction = total > 0 ? (index + 1) / total : 0.0;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: const Color(0xB816161A).withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(18),
@@ -1077,18 +1080,18 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
             '$label · 共$total集',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           SizedBox(
-            width: 180,
+            width: 140,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: LinearProgressIndicator(
                 value: fraction,
-                minHeight: 4,
+                minHeight: 3,
                 backgroundColor: Colors.white.withValues(alpha: 0.25),
                 valueColor: AlwaysStoppedAnimation<Color>(
                   AppColors.warning,
