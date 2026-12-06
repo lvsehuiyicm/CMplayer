@@ -195,11 +195,12 @@ class DirectLinkCache {
     final total = entry.total!;
     if (req.method == 'HEAD') {
       final res = req.response;
-      res
-        ..statusCode = 200
-        ..headers.set(HttpHeaders.contentTypeHeader, _contentTypeOf(url))
-        ..headers.set(HttpHeaders.contentLengthHeader, total)
-        ..headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      final headers = res.headers;
+      headers
+        ..set(HttpHeaders.contentTypeHeader, _contentTypeOf(url))
+        ..set(HttpHeaders.contentLengthHeader, total)
+        ..set(HttpHeaders.acceptRangesHeader, 'bytes');
+      res.statusCode = 200;
       return;
     }
     final rangeHeader = req.headers.value('range');
