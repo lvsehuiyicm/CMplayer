@@ -66,6 +66,7 @@ class MpvVideoView extends StatefulWidget {
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
+       danmuWidgetBuilder = config.danmuWidgetBuilder,
        externalSub = config.externalSub,
        repeatIcon = config.repeatIcon,
        repeatLabel = config.repeatLabel,
@@ -125,6 +126,9 @@ class MpvVideoView extends StatefulWidget {
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
+
+  /// 弹幕层实时取值 getter（2.1.26）：透传给全屏页，见 KernelViewConfig
+  final Widget? Function()? danmuWidgetBuilder;
 
   /// 外挂字幕状态（mpv 走原生 sub-add 管线，本视图不挂自绘 Overlay；
   /// 字段保留给控制层的字幕面板入口消费）
@@ -272,6 +276,7 @@ class _MpvVideoViewState extends State<MpvVideoView>
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
+          danmuWidgetBuilder: widget.danmuWidgetBuilder,
           externalSub: widget.externalSub,
           repeatIcon: widget.repeatIcon,
           repeatLabel: widget.repeatLabel,

@@ -49,6 +49,12 @@ class KernelViewConfig {
     this.onSpeedChanged,
     this.onEnterPip,
     this.danmuWidget,
+    /// 弹幕层实时取值 getter（2.1.26）：有数据返回弹幕层、无数据返回
+    /// null；getter 而非静态值——全屏路由页不随宿主 body Obx 重建，
+    /// 静态 danmuWidget 会把进屏时「匹配未完成 = null」钉死（弹幕下
+    /// 完也不显示、顶栏开关恒灰，实锤）。全屏页在 Obx 里调它重建配置；
+    /// 不传 = 老宿主静态快照，逐字节不变
+    this.danmuWidgetBuilder,
     /// 外挂字幕自绘层状态（SUBTITLE-DESIGN.md §4.4）：宿主传入即挂
     /// SubtitleOverlay（内核视图内部、弹幕层之前）；电视等无字幕场景
     /// 不传即零开销。mpv 管线不消费（渲染走 SubtitleView）
@@ -148,6 +154,9 @@ class KernelViewConfig {
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
+
+  /// 弹幕层实时取值 getter（2.1.26，见构造器注释）
+  final Widget? Function()? danmuWidgetBuilder;
   final ExternalSubController? externalSub;
   final IconData? Function()? repeatIcon;
   final String? Function()? repeatLabel;

@@ -62,6 +62,7 @@ class IjkVideoView extends StatefulWidget {
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
+       danmuWidgetBuilder = config.danmuWidgetBuilder,
        externalSub = config.externalSub,
        repeatIcon = config.repeatIcon,
        repeatLabel = config.repeatLabel,
@@ -125,6 +126,9 @@ class IjkVideoView extends StatefulWidget {
   final ValueChanged<double>? onSpeedChanged;
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
+
+  /// 弹幕层实时取值 getter（2.1.26）：透传给全屏页，见 KernelViewConfig
+  final Widget? Function()? danmuWidgetBuilder;
 
   /// 外挂字幕自绘层状态（null 不挂 Overlay）
   final ExternalSubController? externalSub;
@@ -247,6 +251,7 @@ class _IjkVideoViewState extends State<IjkVideoView> {
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
+          danmuWidgetBuilder: widget.danmuWidgetBuilder,
           externalSub: widget.externalSub,
           repeatIcon: widget.repeatIcon,
           repeatLabel: widget.repeatLabel,

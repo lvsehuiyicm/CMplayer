@@ -262,16 +262,20 @@ class _KernelTopBarState extends State<KernelTopBar> {
                   },
                 ),
               // 屏显 OSD 总开关（2.1.6）：字幕钮同款 _ibtn + 激活态着色，
-              // 常驻（不依赖字幕/弹幕源）；点一下开关整个屏显
+              // 常驻（不依赖字幕/弹幕源）；点一下开关整个屏显。图标不用
+              // ⓘ——用户不知道那是什么意思，改成汉字「显」（屏显的显）
               Obx(
                 () => _ibtn(
                   'player.osd',
-                  Icon(
-                    Icons.info_outline,
-                    size: 19,
-                    color: PlayerOsd.enabled.value
-                        ? _kMockupBlue
-                        : Colors.white,
+                  Text(
+                    '显',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      color: PlayerOsd.enabled.value
+                          ? _kMockupBlue
+                          : Colors.white,
+                    ),
                   ),
                   PlayerOsd.toggleEnabled,
                 ),

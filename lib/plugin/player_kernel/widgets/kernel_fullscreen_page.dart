@@ -53,6 +53,9 @@ class KernelFullscreenPage extends StatelessWidget {
     this.onSpeedChanged,
     this.onEnterPip,
     this.danmuWidget,
+    /// 弹幕层实时取值 getter（2.1.26）：_buildView 在 Obx 里调它取现值，
+    /// 见 KernelViewConfig 同名字段注释；null = 老宿主静态快照
+    this.danmuWidgetBuilder,
     this.externalSub,
     this.repeatIcon,
     this.repeatLabel,
@@ -118,6 +121,9 @@ class KernelFullscreenPage extends StatelessWidget {
   final VoidCallback? onEnterPip;
   final Widget? danmuWidget;
 
+  /// 弹幕层实时取值 getter（2.1.26，见构造器注释）
+  final Widget? Function()? danmuWidgetBuilder;
+
   /// 外挂字幕自绘层状态（全屏中 Overlay 同挂；null 不挂）
   final ExternalSubController? externalSub;
   final IconData? Function()? repeatIcon;
@@ -159,7 +165,11 @@ class KernelFullscreenPage extends StatelessWidget {
   }
 
   Widget _buildView(BuildContext context, PlayerKernel kernel) {
-    return KeyedSubtree(
+    // 弹幕层实时取值（2.1.26）：builder 非空时在 Obx 里调它取现值——
+    // 进屏时匹配未完成是 null，匹配完成宿主 danmakuHasItems 翻转即重建
+    // 配置，弹幕层挂载、顶栏开关同步由灰变亮；builder 为空的老宿主
+    // 走静态快照，逐字节不变
+    Widget view(Widget? danmu) => KeyedSubtree(
       // 内核实例作 key：换面时旧视图 State 整体重建，杜绝旧 State 残留
       key: ValueKey(kernel),
       child: buildKernelView(
@@ -190,7 +200,7 @@ class KernelFullscreenPage extends StatelessWidget {
         tailSkipRx: tailSkipRx,
         onSpeedChanged: onSpeedChanged,
         onEnterPip: onEnterPip,
-        danmuWidget: danmuWidget,
+        danmuWidget: danmu,
         externalSub: externalSub,
         repeatIcon: repeatIcon,
         repeatLabel: repeatLabel,
@@ -207,6 +217,9 @@ class KernelFullscreenPage extends StatelessWidget {
         ),
       ),
     );
+    final builder = danmuWidgetBuilder;
+    if (builder == null) return view(danmuWidget);
+    return Obx(() => view(builder()));
   }
 
   @override

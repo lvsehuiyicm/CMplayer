@@ -69,6 +69,7 @@ class ExoVideoView extends StatefulWidget {
        onSpeedChanged = config.onSpeedChanged,
        onEnterPip = config.onEnterPip,
        danmuWidget = config.danmuWidget,
+       danmuWidgetBuilder = config.danmuWidgetBuilder,
        externalSub = config.externalSub,
        repeatIcon = config.repeatIcon,
        repeatLabel = config.repeatLabel,
@@ -141,6 +142,9 @@ class ExoVideoView extends StatefulWidget {
 
   /// 弹幕层（挂视频 Stack 顶层）
   final Widget? danmuWidget;
+
+  /// 弹幕层实时取值 getter（2.1.26）：透传给全屏页，见 KernelViewConfig
+  final Widget? Function()? danmuWidgetBuilder;
 
   /// 外挂字幕自绘层状态（null 不挂 Overlay）
   final ExternalSubController? externalSub;
@@ -312,6 +316,7 @@ class _ExoVideoViewState extends State<ExoVideoView> {
           onSpeedChanged: widget.onSpeedChanged,
           onEnterPip: widget.onEnterPip,
           danmuWidget: widget.danmuWidget,
+          danmuWidgetBuilder: widget.danmuWidgetBuilder,
           externalSub: widget.externalSub,
           repeatIcon: widget.repeatIcon,
           repeatLabel: widget.repeatLabel,

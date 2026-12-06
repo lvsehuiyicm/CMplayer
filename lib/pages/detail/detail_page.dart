@@ -326,6 +326,11 @@ class _DetailPageState extends State<DetailPage> with WidgetsBindingObserver {
             // 列表/设置钮不渲染；开关自 2.1.24 起常驻置灰，点它打开
             // 弹幕列表手动搜索（旧「整体不渲染」已废止）
             danmuWidget: c.danmakuHasItems.value ? _danmakuLayer(c) : null,
+            // 弹幕层实时取值（2.1.26）：全屏页在 Obx 里调它取现值——进屏
+            // 时匹配未完成是 null，匹配完成即重建全屏配置挂弹幕层；小窗
+            // 仍走上面静态值（_playerArea 的 Obx 已实时重建）
+            danmuWidgetBuilder: () =>
+                c.danmakuHasItems.value ? _danmakuLayer(c) : null,
             // 外挂字幕自绘层状态（Exo/IJK 管线消费；mpv 渲染走 SubtitleView）
             externalSub: c.subtitle,
             qualities: c.currentPlayResult.value?.qualities,
