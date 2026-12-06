@@ -754,16 +754,6 @@ class _AppearanceTabState extends State<AppearanceTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 8),
-        // 当前背景预览（真实渲染含蒙层，所见即所得）
-        if (enabled)
-          Container(
-            height: 110,
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AppBackground.layerOf(cs.brightness),
-            ),
-          ),
         // 夜场提示：亮色背景自动垫暗（docs/ui/UI-REDESIGN-PHASE3.md §5.2）
         if (enabled &&
             AppColors.isDark &&

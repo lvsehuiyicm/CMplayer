@@ -158,7 +158,10 @@ abstract final class AppBackground {
   static Widget globalWrapper(BuildContext context, Widget child) {
     final brightness = Theme.of(context).colorScheme.brightness;
     final layer = layerOf(brightness);
-    if (layer == null) return child;
+    // 结构恒定：背景层恒占 0 号位、Navigator 恒占 1 号位。enabled 翻转只换
+    // 0 号位的内容（背景层 ↔ 空盒），Navigator 的挂载位置永不变——否则
+    // Stack↔child 的结构翻转会把 Navigator 子树卸载重挂，TabBarView 的
+    // 页位置丢掉、设置页从「外观」滑回「播放器」（2.1.28 根修）。
     // 沉浸式状态栏：背景层铺满全屏（含状态栏区域），状态栏透明浮于其上——
     // 旧方案在状态栏区垫 surface 会造成背景图与状态栏「颜色脱节」，
     // 丧失沉浸感（详情页对照实锤）。
@@ -169,10 +172,12 @@ abstract final class AppBackground {
     return Stack(
       children: [
         Positioned.fill(
-          child: ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: layer,
-          ),
+          child: layer == null
+              ? const SizedBox.shrink()
+              : ColoredBox(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: layer,
+                ),
         ),
         child,
       ],

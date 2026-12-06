@@ -270,7 +270,7 @@ class _KernelTopBarState extends State<KernelTopBar> {
                   Text(
                     '显',
                     style: TextStyle(
-                      fontSize: 19,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: PlayerOsd.enabled.value
                           ? _kMockupBlue
