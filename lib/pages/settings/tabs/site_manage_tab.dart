@@ -71,6 +71,9 @@ class _SiteManageTabState extends State<SiteManageTab> {
   /// 在线接口卡展开/收起（2.1.34）：默认展开
   bool _onlineExpanded = true;
 
+  /// 本地包接口卡展开/收起（2.2.2）：默认展开
+  bool _localExpanded = true;
+
   /// 回收站条目数（「回收站 N」入口角标，SOURCE-CHECK-DESIGN §4.1；
   /// 删除/恢复动作后随 setState 重拉）
   int _trashCount = 0;
@@ -132,6 +135,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
       'site.online.add': _addProfile,
       'site.online.toggle': () =>
           setState(() => _onlineExpanded = !_onlineExpanded),
+      // 本地包接口卡（2.2.2）：+ 从 sdcard 选本地配置、展开/收起
+      'site.local.add': _addLocalProfile,
+      'site.local.toggle': () =>
+          setState(() => _localExpanded = !_localExpanded),
     });
     // 回收站角标（删除/恢复后随 setState 重拉）
     _reloadTrashCount();
@@ -638,29 +645,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
             ),
           ),
         // 在线接口卡（2.1.34）：在线 profile 集中到此卡，+ 添加、展开/收起、
-        // 行内编辑/刷新/删除、长按拖拽换位置；本地配置仍在下方「接口配置」
+        // 行内编辑/刷新/删除、长按拖拽换位置；本地包接口卡在下面（2.2.2）
         _onlineProfilesCard(context, cs),
+        _localProfilesCard(context, cs),
         _groupTitle(context, '接口配置'),
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.folder_open, size: 18),
-            title: const Text('从 sdcard 选本地配置', style: TextStyle(fontSize: 13)),
-            subtitle: const Text(
-              '选手机上的配置文件（.json），直接读原文件',
-              style: TextStyle(fontSize: 11),
-            ),
-            onTap: () async {
-              final phys = await PathPicker.pickFile();
-              if (phys == null) return; // 用户取消静默；解析失败已由封装 toast 引导
-              await _addProfile(
-                (p.basenameWithoutExtension(phys), 'file://$phys'),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
         // 源检测功能卡（SOURCE-CHECK-DESIGN §4.1 唯一功能入口；与首页源卡
         // 同构：ListTile + ⚡ 图标 + 上次检测摘要副题 + chevron）
         Card(
@@ -690,12 +678,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
             },
           ),
         ),
-        // profile 列表（可拖拽排序）+ 顶部固定「不使用接口」哨兵条目
-        // 在线接口已挪进上方的在线接口卡（2.1.34），此处只剩本地配置
+        // 「不使用接口」哨兵条目（固定置顶）
+        // 在线接口已挪进上方的在线接口卡（2.1.34），本地配置已挪进
+        // 本地包接口卡（2.2.2），此处只剩哨兵条目
         Obx(() {
-          final profiles = site.profiles
-              .where((p) => !SiteController.isOnlineProfile(p))
-              .toList();
           return Column(
             children: [
               Card(
@@ -740,33 +726,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
                   onTap: _activateNone,
                 ),
               ),
-              if (profiles.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Center(
-                    child: Text(
-                      '暂无本地接口，可从 sdcard 选本地配置文件',
-                      style: TextStyle(fontSize: 12, color: cs.outline),
-                    ),
-                  ),
-                )
-              else
-                // TV 遥控（2026-09-27）：ReorderableListView 是独立
-                // Scrollable，方向遍历的 same-scrollable 过滤会把整个列表
-                // 从候选滤掉（焦点跳过）——排序降级为菜单内「上移/下移」，
-                // 列表改 Column 融入外层遍历域
-                Column(
-                  children: [
-                    for (var i = 0; i < profiles.length; i++)
-                      _profileTile(
-                        context,
-                        cs,
-                        i,
-                        profiles[i],
-                        profiles.length,
-                      ),
-                  ],
-                ),
             ],
           );
         }),
@@ -1625,7 +1584,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                   ),
                   IconButton(
                     tooltip: '删除',
-                    onPressed: () => site.removeProfile(p.id),
+                    onPressed: () => _confirmDeleteProfile(p),
                     icon: const Icon(Icons.delete_outline, size: 20),
                   ),
                 ],
@@ -1635,6 +1594,267 @@ class _SiteManageTabState extends State<SiteManageTab> {
         ),
       ),
     );
+  }
+
+  /// 本地包接口卡（2.2.2）：在线接口卡的镜像，本地 file:// profile 集中到
+  /// 此卡，+ 从 sdcard 选本地配置、展开/收起、行内编辑/刷新/删除、长按拖拽
+  /// 换位置；TV 同在线卡：卡头与行各成卡，行复用 _profileTile 的三点菜单。
+  Widget _localProfilesCard(BuildContext context, ColorScheme cs) {
+    return Obx(() {
+      final local = site.profiles
+          .where((p) => !SiteController.isOnlineProfile(p))
+          .toList();
+      final header = _localHeaderTile(context, cs, local.length);
+      if (PlatformUtils.isTv) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Card(margin: const EdgeInsets.only(bottom: 6), child: header),
+            if (_localExpanded) ...[
+              if (local.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无本地接口，点 + 添加',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                for (var i = 0; i < local.length; i++)
+                  _profileTile(context, cs, i, local[i], local.length),
+            ],
+          ],
+        );
+      }
+      return Card(
+        margin: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            if (_localExpanded) ...[
+              const Divider(height: 1),
+              if (local.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无本地接口，点 + 添加',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  // onReorderItem 的 newIndex 已按移除位预校正，直接插入
+                  onReorderItem: site.reorderLocalProfiles,
+                  // 拖起的卡片抬起来（阴影），看得出正在拖（site_picker 同款）
+                  proxyDecorator: (child, index, animation) => Material(
+                    elevation: 6,
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: child,
+                  ),
+                  itemCount: local.length,
+                  itemBuilder: (context, i) =>
+                      _localProfileTile(context, cs, i, local[i]),
+                ),
+            ],
+          ],
+        ),
+      );
+    });
+  }
+
+  /// 本地包接口卡头（2.2.2）：在线卡头的镜像，盒子图标 + 标题 16 加粗 +
+  /// 数量 12 灰；右边琥珀圆形 + 号点它从 sdcard 选本地配置，最右边是
+  /// 展开/收起钮。
+  Widget _localHeaderTile(BuildContext context, ColorScheme cs, int count) {
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.inventory_2_outlined, size: 20),
+      title: Row(
+        children: [
+          const Text(
+            '本地包接口',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count 个接口',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '添加本地包接口',
+            onPressed: _addLocalProfile,
+            icon: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: cs.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.add, size: 18, color: Colors.white),
+            ),
+          ),
+          IconButton(
+            tooltip: _localExpanded ? '收起' : '展开',
+            onPressed: () =>
+                setState(() => _localExpanded = !_localExpanded),
+            icon: Icon(
+              _localExpanded
+                  ? Icons.keyboard_arrow_up
+                  : Icons.keyboard_arrow_down,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 本地包接口行（手机，2.2.2）：在线接口行的镜像，长按整行拖拽换位置，
+  /// 左侧把手按住即拖；点行启用接口；行尾三钮直达编辑/刷新/删除（删除先
+  /// 弹确认框）。接口名 14、副标题 12。
+  Widget _localProfileTile(
+    BuildContext context,
+    ColorScheme cs,
+    int i,
+    SourceProfile p,
+  ) {
+    final isActive = p.id == site.activeProfileId.value;
+    final count = site.profileSiteCount(p.id);
+    final lastRefresh = p.lastRefresh == 0
+        ? ''
+        : ' · 上次刷新 ${DateTime.fromMillisecondsSinceEpoch(p.lastRefresh).toString().substring(11, 16)}';
+    return DsFocusable(
+      key: ValueKey(p.id),
+      showBadge: false,
+      borderRadius: 12,
+      onActivate: () => _activate(p),
+      child: ReorderableDelayedDragStartListener(
+        index: i,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _activate(p),
+            // 长按语义留给拖拽排序（site_picker 同款：InkWell 挂
+            // onLongPress 会在手势竞技场抢赢、拖拽全废）
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Row(
+                children: [
+                  // 拖拽把手（site_picker 同款）：按住即拖；长按行内任意处同样拖拽
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Icon(
+                      Icons.drag_indicator,
+                      size: 18,
+                      color: cs.outline,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                            if (isActive) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '当前使用',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          count > 0
+                              ? '$count 个源$lastRefresh'
+                              : '未拉取到源$lastRefresh',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '编辑',
+                    onPressed: () => _rename(p),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '刷新',
+                    onPressed: () => _refresh(p),
+                    icon: const Icon(Icons.refresh, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '删除',
+                    onPressed: () => _confirmDeleteProfile(p),
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「从 sdcard 选本地配置」（2.2.2）：原「接口配置」卡那行的功能，挪到
+  /// 本地包接口卡头的 + 号上；选文件后预填进添加弹窗（名称取文件名、地址
+  /// 取 file:// 路径），确认后添加并启用。
+  Future<void> _addLocalProfile() async {
+    final phys = await PathPicker.pickFile();
+    if (phys == null) return; // 用户取消静默；解析失败已由封装 toast 引导
+    await _addProfile(
+      (p.basenameWithoutExtension(phys), 'file://$phys'),
+    );
+  }
+
+  /// 删除接口确认（2.2.2）：在线/本地两张卡的删除钮 + TV 三点菜单的删除
+  /// 都先弹确认框防误删，确认后才调 removeProfile。
+  Future<void> _confirmDeleteProfile(SourceProfile p) async {
+    final ok = await confirmAction(
+      context,
+      content: '确定删除「${p.name}」吗？删除后，这个接口和它里面的源都会从列表里拿掉。',
+    );
+    if (!ok) return;
+    site.removeProfile(p.id);
   }
 
   /// 接口配置条目（原 itemBuilder 内容提取）：TV 遥控下排序走菜单
@@ -1659,7 +1879,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
         (label: '编辑', onPressed: () => _rename(p)),
         if (i > 0) (label: '上移', onPressed: () => _moveProfile(p, -1)),
         if (i < total - 1) (label: '下移', onPressed: () => _moveProfile(p, 1)),
-        (label: '删除', onPressed: () => site.removeProfile(p.id)),
+        (label: '删除', onPressed: () => _confirmDeleteProfile(p)),
       ],
       anchor: (menuContext, toggle) => Card(
         key: ValueKey(p.id),
@@ -1892,8 +2112,8 @@ class _SiteManageTabState extends State<SiteManageTab> {
                   hintText: urlHint,
                 ),
               ),
-              // 本地接口文件（入口在接口配置组「从 sdcard 选本地配置」行，
-              // 选完预填进添加对话框；编辑接口时本分支仍在）：PathPicker 选
+              // 本地接口文件（入口在本地包接口卡头 + 号，2.2.2 起；选完预填
+              // 进添加对话框；编辑接口时本分支仍在）：PathPicker 选
               // sdcard 上的配置 json → 物理路径写入 file:// 地址。不走
               // file_picker——它返回的是 cache 拷贝路径，系统清缓存后接口刷新
               // 即失效；SAF 解码是真实路径，刷新重读即改即生效

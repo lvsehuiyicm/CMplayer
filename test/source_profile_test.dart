@@ -196,6 +196,22 @@ void main() {
     );
   });
 
+  test('在线/本地两卡分区（2.2.2）：在线卡只含 http/https，本地卡只含 file:// 与空地址', () {
+    final profiles = [
+      SourceProfile(id: 'o1', name: '在线1', url: 'http://o1/config'),
+      SourceProfile(id: 'l1', name: '本地1', url: 'file:///sdcard/l1.json'),
+      SourceProfile(id: 'o2', name: '在线2', url: 'https://o2/config'),
+      SourceProfile(id: 'l2', name: '本地2', url: 'file:///sdcard/l2.json'),
+      SourceProfile(id: 'e1', name: '空地址', url: ''),
+    ];
+    final online =
+        profiles.where(SiteController.isOnlineProfile).toList();
+    final local =
+        profiles.where((p) => !SiteController.isOnlineProfile(p)).toList();
+    expect(online.map((p) => p.id).toList(), ['o1', 'o2']);
+    expect(local.map((p) => p.id).toList(), ['l1', 'l2', 'e1']);
+  });
+
   test('在线/本地子集排序：只动本子集相对顺序，另一子集位置不动并持久化', () {
     final c = newController();
     c.profiles.addAll([
