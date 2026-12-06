@@ -195,8 +195,7 @@ class DirectLinkCache {
     final total = entry.total!;
     if (req.method == 'HEAD') {
       final res = req.response;
-      final headers = res.headers;
-      headers
+      res.headers
         ..set(HttpHeaders.contentTypeHeader, _contentTypeOf(url))
         ..set(HttpHeaders.contentLengthHeader, total)
         ..set(HttpHeaders.acceptRangesHeader, 'bytes');
