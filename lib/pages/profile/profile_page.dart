@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:ds_player/utils/theme_utils.dart';
 import 'package:ds_player/main.dart' show MyApp;
 import 'package:ds_player/models/common/theme/theme_color_type.dart';
@@ -19,8 +20,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
-/// 「我的」tab：统计卡 + 主题卡 + 菜单组（docs/ui/PROFILE-DESIGN.md）。
-/// 布局：三张卡自上而下贴着排，菜单组不再贴底（Stage 8 跟进：主题色下边
+/// 「我的」tab：统计卡 + 源管理卡 + 主题卡 + 菜单组（docs/ui/PROFILE-DESIGN.md）。
+/// 布局：四张卡自上而下贴着排，菜单组不再贴底（Stage 8 跟进：主题色下边
 /// 空太多，Spacer 拿掉，卡片往上收）；内容超高时整页可滚。
 /// 取色全部运行时经 Theme.of(context).colorScheme 派生，跟随「外观-主体色」。
 class ProfilePage extends StatefulWidget {
@@ -68,8 +69,8 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.stat.fav': () => Get.toNamed(Routes.favorite),
       'profile.stat.history': () => Get.toNamed(Routes.history),
       'profile.stat.sources': _openSourceManage,
-      // 源管理入口（独立源管理页；与「源」统计同款）
-      'profile.menu.py': () => Get.toNamed(Routes.sourceManage),
+      // 源管理卡入口（独立源管理页；整卡可点，原菜单组「源管理」行已拿掉）
+      'profile.sourceCard.open': _openSourceManage,
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
       'profile.menu.settings': () => Get.toNamed(Routes.settings),
@@ -116,6 +117,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                       child: _buildHero(context),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                      child: _buildSourceCard(context),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -241,6 +246,110 @@ class _ProfilePageState extends State<ProfilePage> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white.withValues(alpha: alpha),
+      ),
+    );
+  }
+
+  // ── 源管理卡（2026-12-06：从菜单组独立出来，放在主题卡上边）────────
+  // 只显示，不带按钮/不带数（数在上边统计卡的「源」里有了，重复不放）：
+  // 「源管理」标题 +「接口与站点管理」副标题 +「当前接口」+「当前源」两行。
+  // 接口是选的配置、源是接口里边的，不能混着写。整卡点进源管理页。
+  // 当前接口名与当前源名是 Obx 响应式，切换后自动刷新。
+  // 字体：标题 16 加粗、副标题 12 灰色、两行 13 深色。
+  Widget _buildSourceCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color:
+          AppBackground.glassSurface(cs.brightness) ?? cs.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: DsFocusBox(
+        onActivate: _openSourceManage,
+        child: InkWell(
+          onTap: _openSourceManage,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 卡头：图标砖 + 标题/副标题 + 箭头
+                Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        color: cs.surfaceContainerHigh,
+                      ),
+                      child: Icon(
+                        Icons.manage_search,
+                        size: 16,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '源管理',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '接口与站点管理',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.outline,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 16, color: cs.outline),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // 当前接口 + 当前源（Obx 同步段快照，见 GetX 纪律）
+                Obx(() {
+                  final site = SiteController.to;
+                  final activeId = site.activeProfileId.value;
+                  final folder = site.activeFolder.value;
+                  final all = site.profiles.toList();
+                  final homeSite = site.homeSite;
+                  final interfaceName = folder.isNotEmpty
+                      ? SiteController.folderDisplayName(folder)
+                      : all.firstWhereOrNull((p) => p.id == activeId)?.name ??
+                          '不使用接口';
+                  final sourceName = homeSite?.name ?? '未配置源';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '当前接口：$interfaceName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: cs.onSurface),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '当前源：$sourceName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: cs.onSurface),
+                      ),
+                    ],
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -784,15 +893,9 @@ class _ProfilePageState extends State<ProfilePage> {
           // 书架（2026-10-20 用户拍板）：**不在「我的」页给入口**——它是
           // 「系统可选开启的常驻底栏 tab」，开关就在外观页；没开就当作
           // 用户不需要这个功能，不在别处留后门入口。
+          // 「源管理」行已独立成卡（_buildSourceCard，主题卡上边），
+          // 不再占菜单组一行。
           _cacheRow(context),
-          Container(height: 1, color: cs.outlineVariant),
-          _menuRow(
-            context,
-            icon: Icons.manage_search,
-            title: '源管理',
-            subtitle: '接口与站点管理',
-            onTap: () => Get.toNamed(Routes.sourceManage),
-          ),
           Container(height: 1, color: cs.outlineVariant),
           _menuRow(
             context,
