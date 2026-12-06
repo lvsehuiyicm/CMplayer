@@ -866,6 +866,13 @@ class _KernelControlLayerState extends State<KernelControlLayer> {
                               total: total,
                             ),
                           ),
+                        // 2.1.32 底部留白：把整坨往上抬。2.1.31 只改小了，
+                        // 没挪位置——xu 2026-12-06 截图实锤：竖屏播放器矮，
+                        // 「第1集 · 共5集」胶囊底边还是压在底栏正常进度条上。
+                        // Center 按整列（含这段留白）居中，视觉上整坨上移
+                        // 14dp，集数条底边离进度条留出空，上面也不碰顶栏；
+                        // 全屏时只高 14dp，基本看不出来。大小一律不动。
+                        const SizedBox(height: 28),
                       ],
                     ),
                   ),
