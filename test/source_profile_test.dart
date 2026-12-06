@@ -5,6 +5,7 @@ import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/storage.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/site_backup.dart';
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -239,6 +240,87 @@ void main() {
       reloaded.profiles.map((p) => p.id).toList(),
       ['o2', 'l2', 'o3', 'l1', 'o1'],
     );
+  });
+
+  test('文件夹排序（2.2.3）：拖动只改文件夹顺序并持久化', () {
+    Pref.importedSourceFolders = [
+      '/sdcard/影视py',
+      '/sdcard/优质源',
+      '/sdcard/测试源',
+    ];
+    final c = newController();
+    expect(
+      c.importedFolders.toList(),
+      ['/sdcard/影视py', '/sdcard/优质源', '/sdcard/测试源'],
+    );
+    // 把第一个拖到末尾（onReorderItem 预校正口径）
+    c.reorderFolders(0, 2);
+    expect(
+      c.importedFolders.toList(),
+      ['/sdcard/优质源', '/sdcard/测试源', '/sdcard/影视py'],
+    );
+    expect(
+      Pref.importedSourceFolders,
+      ['/sdcard/优质源', '/sdcard/测试源', '/sdcard/影视py'],
+    );
+    // 持久化后新实例恢复
+    final reloaded = newController();
+    expect(
+      reloaded.importedFolders.toList(),
+      ['/sdcard/优质源', '/sdcard/测试源', '/sdcard/影视py'],
+    );
+  });
+
+  test('文件夹删除切下一个（2.2.3）：删正在用的文件夹切到下一个，没有就回不使用接口', () async {
+    Pref.importedSourceFolders = [
+      '/sdcard/影视py',
+      '/sdcard/优质源',
+      '/sdcard/测试源',
+    ];
+    final c = newController();
+    // 每文件夹一个 JS 源（qjs-local 直接认 api，不用真文件落盘）
+    c.addSite(
+      T4Site(
+        key: 'local_js_a',
+        name: 'a',
+        api: '/sdcard/影视py/a.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    c.addSite(
+      T4Site(
+        key: 'local_js_b',
+        name: 'b',
+        api: '/sdcard/优质源/b.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    c.addSite(
+      T4Site(
+        key: 'local_js_c',
+        name: 'c',
+        api: '/sdcard/测试源/c.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    await c.activateFolder('/sdcard/优质源');
+    expect(c.activeFolder.value, '/sdcard/优质源');
+    expect(c.sites.map((s) => s.key).toList(), ['local_js_b']);
+    // 删正在用的中间文件夹 → 切到下一个，源也从注册表拿掉
+    c.removeFolder('/sdcard/优质源');
+    expect(c.importedFolders.toList(), ['/sdcard/影视py', '/sdcard/测试源']);
+    expect(c.activeFolder.value, '/sdcard/测试源');
+    expect(c.manualSiteKeys.contains('local_js_b'), isFalse);
+    expect(c.sites.map((s) => s.key).toList(), ['local_js_c']);
+    // 删正在用的末尾文件夹 → 切到上一个
+    c.removeFolder('/sdcard/测试源');
+    expect(c.importedFolders.toList(), ['/sdcard/影视py']);
+    expect(c.activeFolder.value, '/sdcard/影视py');
+    // 删最后一个 → 回不使用接口
+    c.removeFolder('/sdcard/影视py');
+    expect(c.importedFolders.toList(), isEmpty);
+    expect(c.activeFolder.value, isEmpty);
+    expect(c.manualSiteKeys.contains('local_js_a'), isFalse);
   });
 
   test('importConfigUrl 格式错误返回 null 且 profile 不炸', () async {

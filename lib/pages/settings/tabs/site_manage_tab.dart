@@ -43,6 +43,7 @@ import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/utils/platform_utils.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/common/widgets/dialog_actions.dart';
 
 /// 源管理（含「接口配置」多 profile 分组）
 class SiteManageTab extends StatefulWidget {
@@ -73,6 +74,9 @@ class _SiteManageTabState extends State<SiteManageTab> {
 
   /// 本地包接口卡展开/收起（2.2.2）：默认展开
   bool _localExpanded = true;
+
+  /// 文件夹接口卡展开/收起（2.2.3）：默认展开
+  bool _folderExpanded = true;
 
   /// 回收站条目数（「回收站 N」入口角标，SOURCE-CHECK-DESIGN §4.1；
   /// 删除/恢复动作后随 setState 重拉）
@@ -139,6 +143,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
       'site.local.add': _addLocalProfile,
       'site.local.toggle': () =>
           setState(() => _localExpanded = !_localExpanded),
+      // 文件夹接口卡（2.2.3）：+ 导入文件夹、展开/收起
+      'site.folder.add': _addFolder,
+      'site.folder.toggle': () =>
+          setState(() => _folderExpanded = !_folderExpanded),
     });
     // 回收站角标（删除/恢复后随 setState 重拉）
     _reloadTrashCount();
@@ -645,9 +653,11 @@ class _SiteManageTabState extends State<SiteManageTab> {
             ),
           ),
         // 在线接口卡（2.1.34）：在线 profile 集中到此卡，+ 添加、展开/收起、
-        // 行内编辑/刷新/删除、长按拖拽换位置；本地包接口卡在下面（2.2.2）
+        // 行内编辑/刷新/删除、长按拖拽换位置；本地包接口卡在下面（2.2.2），
+        // 文件夹接口卡再下面（2.2.3）
         _onlineProfilesCard(context, cs),
         _localProfilesCard(context, cs),
+        _folderProfilesCard(context, cs),
         _groupTitle(context, '接口配置'),
         // 源检测功能卡（SOURCE-CHECK-DESIGN §4.1 唯一功能入口；与首页源卡
         // 同构：ListTile + ⚡ 图标 + 上次检测摘要副题 + chevron）
@@ -778,14 +788,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                 ),
               ),
             ),
-            // 导入文件夹（Stage 8：与 py 源管理页同款流程，见
-            // services/py_plugin/folder_import.dart；直接读原文件夹，
-            // .py/.js 一次全导；列表是 Obx 响应式的，导入后自动刷新）
-            TextButton.icon(
-              onPressed: () => FolderImport.importFolder(context),
-              icon: const Icon(Icons.folder_open, size: 16),
-              label: const Text('导入文件夹'),
-            ),
+            // 导入文件夹已挪到上方文件夹接口卡头的 + 号上（2.2.3），此处不再放
             // py 源文件入口（在线源缓存/本地源在 py 源管理页）
             TextButton.icon(
               onPressed: () => Get.toNamed(Routes.pySources),
@@ -1855,6 +1858,424 @@ class _SiteManageTabState extends State<SiteManageTab> {
     );
     if (!ok) return;
     site.removeProfile(p.id);
+  }
+
+  /// 文件夹接口卡（2.2.3）：在线/本地卡的同款结构，卡头文件夹图标 + 标题 +
+  /// 数量，右边琥珀圆形 + 号点它导入文件夹，最右边展开/收起；展开后一行
+  /// 一个导入文件夹，点行启用，长按拖拽换位置。TV 分支用三点菜单。
+  Widget _folderProfilesCard(BuildContext context, ColorScheme cs) {
+    return Obx(() {
+      // 依赖：文件夹列表（增删改名排序）+ 当前选中的文件夹（当前使用角标）。
+      final folders = site.importedFolders.toList();
+      final active = site.activeFolder.value;
+      final header = _folderHeaderTile(context, cs, folders.length);
+      if (PlatformUtils.isTv) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Card(margin: const EdgeInsets.only(bottom: 6), child: header),
+            if (_folderExpanded) ...[
+              if (folders.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无文件夹，点 + 导入',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                for (var i = 0; i < folders.length; i++)
+                  _folderTvTile(
+                    context,
+                    cs,
+                    i,
+                    folders[i],
+                    folders.length,
+                    folders[i] == active,
+                  ),
+            ],
+          ],
+        );
+      }
+      return Card(
+        margin: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            if (_folderExpanded) ...[
+              const Divider(height: 1),
+              if (folders.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无文件夹，点 + 导入',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  // onReorderItem 的 newIndex 已按移除位预校正，直接插入
+                  onReorderItem: site.reorderFolders,
+                  // 拖起的卡片抬起来（阴影），看得出正在拖（site_picker 同款）
+                  proxyDecorator: (child, index, animation) => Material(
+                    elevation: 6,
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: child,
+                  ),
+                  itemCount: folders.length,
+                  itemBuilder: (context, i) => _folderTile(
+                    context,
+                    cs,
+                    i,
+                    folders[i],
+                    folders[i] == active,
+                  ),
+                ),
+            ],
+          ],
+        ),
+      );
+    });
+  }
+
+  /// 文件夹接口卡头（2.2.3）：本地卡头的镜像，文件夹图标 + 标题 16 加粗 +
+  /// 数量 12 灰；右边琥珀圆形 + 号点它导入文件夹，最右边是展开/收起钮。
+  Widget _folderHeaderTile(BuildContext context, ColorScheme cs, int count) {
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.folder_outlined, size: 20),
+      title: Row(
+        children: [
+          const Text(
+            '文件夹接口',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count 个文件夹',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '导入文件夹',
+            onPressed: _addFolder,
+            icon: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: cs.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.add, size: 18, color: Colors.white),
+            ),
+          ),
+          IconButton(
+            tooltip: _folderExpanded ? '收起' : '展开',
+            onPressed: () =>
+                setState(() => _folderExpanded = !_folderExpanded),
+            icon: Icon(
+              _folderExpanded
+                  ? Icons.keyboard_arrow_up
+                  : Icons.keyboard_arrow_down,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 文件夹行（手机，2.2.3）：本地接口行的镜像，长按整行拖拽换位置，左侧
+  /// 把手按住即拖；点行启用该文件夹；行尾三钮直达改名/刷新/删除（删除先弹
+  /// 确认框，只从列表拿掉）。文件夹名 14、副标题 12（个数 · 路径）。
+  Widget _folderTile(
+    BuildContext context,
+    ColorScheme cs,
+    int i,
+    String folder,
+    bool isActive,
+  ) {
+    final count = site.folderSiteCount(folder);
+    final name = p.basename(folder);
+    return DsFocusable(
+      key: ValueKey(folder),
+      showBadge: false,
+      borderRadius: 12,
+      onActivate: () => site.activateFolder(folder),
+      child: ReorderableDelayedDragStartListener(
+        index: i,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => site.activateFolder(folder),
+            // 长按语义留给拖拽排序（site_picker 同款：InkWell 挂
+            // onLongPress 会在手势竞技场抢赢、拖拽全废）
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Row(
+                children: [
+                  // 拖拽把手（site_picker 同款）：按住即拖；长按行内任意处同样拖拽
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Icon(
+                      Icons.drag_indicator,
+                      size: 18,
+                      color: cs.outline,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                            if (isActive) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '当前使用',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          '$count 个源 · $folder',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '改名',
+                    onPressed: () => _renameFolder(folder),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '刷新',
+                    onPressed: () => _refreshFolder(folder),
+                    icon: const Icon(Icons.refresh, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '删除',
+                    onPressed: () => _confirmDeleteFolder(folder),
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 文件夹行（电视，2.2.3）：接口电视行的镜像，三点菜单走 刷新/改名/
+  /// 上移/下移/删除，点行启用；单选圆钮跟当前文件夹走。
+  Widget _folderTvTile(
+    BuildContext context,
+    ColorScheme cs,
+    int i,
+    String folder,
+    int total,
+    bool isActive,
+  ) {
+    final count = site.folderSiteCount(folder);
+    final name = p.basename(folder);
+    return _tvMenuAnchor(
+      menuActionId: 'sites.folder.$i.menu',
+      menuChildren: [
+        (label: '刷新', onPressed: () => _refreshFolder(folder)),
+        (label: '改名', onPressed: () => _renameFolder(folder)),
+        if (i > 0) (label: '上移', onPressed: () => _moveFolder(folder, -1)),
+        if (i < total - 1)
+          (label: '下移', onPressed: () => _moveFolder(folder, 1)),
+        (label: '删除', onPressed: () => _confirmDeleteFolder(folder)),
+      ],
+      anchor: (menuContext, toggle) => Card(
+        key: ValueKey(folder),
+        margin: const EdgeInsets.only(bottom: 6),
+        child: DsFocusable(
+          showBadge: false,
+          borderRadius: 12,
+          onActivate: () => site.activateFolder(folder),
+          onMenu: toggle,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.drag_indicator, size: 18),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                if (isActive) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '当前使用',
+                      style: TextStyle(fontSize: 10, color: cs.primary),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            subtitle: Text(
+              '$count 个源 · $folder',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Radio<String>(
+                  value: folder,
+                  // ignore: deprecated_member_use
+                  groupValue: site.activeFolder.value,
+                  // ignore: deprecated_member_use
+                  onChanged: (_) => site.activateFolder(folder),
+                ),
+                // 三点钮触摸入口（TV 菜单键走行级 onMenu）
+                IconButton(
+                  tooltip: '更多操作',
+                  icon: const Icon(Icons.more_vert, size: 18),
+                  onPressed: toggle,
+                ),
+              ],
+            ),
+            onTap: () => site.activateFolder(folder),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「导入文件夹」（2.2.3）：原手动源区那行的功能，挪到文件夹接口卡头
+  /// 的 + 号上；选文件夹后一次全导（直接读原文件夹，不复制），导入完卡里
+  /// 即时出现新行（响应式镜像）。
+  Future<void> _addFolder() async {
+    await FolderImport.importFolder(context);
+  }
+
+  /// 文件夹改名（2.2.3）：只改文件夹名，手机上的文件夹跟着改名，改完
+  /// 重扫，里边的源跟着新名字走；改名失败 toast 说明原因。
+  Future<void> _renameFolder(String folder) async {
+    final nameCtrl = TextEditingController(text: p.basename(folder));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('改文件夹名', style: TextStyle(fontSize: 16)),
+        content: ClearableTextField(
+          controller: nameCtrl,
+          autofocus: true,
+        ),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('保存'),
+            ),
+          ]),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final newName = nameCtrl.text.trim();
+    if (newName.isEmpty || newName == p.basename(folder)) return;
+    SmartDialog.showLoading(msg: '正在改名…');
+    final done = await site.renameFolder(folder, newName);
+    SmartDialog.dismiss(status: SmartStatus.loading);
+    if (!mounted) return;
+    SmartDialog.showToast(done ? '已改名' : '改名失败：已有同名文件夹或没有权限');
+    if (done) setState(() {});
+  }
+
+  /// 文件夹刷新（2.2.3）：重扫该文件夹（全量同步，新增/删除的文件进出
+  /// 注册表），刷完重算个数。
+  Future<void> _refreshFolder(String folder) async {
+    SmartDialog.showLoading(msg: '正在扫描文件夹…');
+    await site.refreshFolder(folder);
+    SmartDialog.dismiss(status: SmartStatus.loading);
+    if (!mounted) return;
+    setState(() {});
+    SmartDialog.showToast('已刷新 ${p.basename(folder)}');
+  }
+
+  /// 删除文件夹确认（2.2.3）：点垃圾桶先弹确认框，确认后才从列表拿掉；
+  /// 只删列表，文件夹与文件留在手机上，以后还能再导。
+  Future<void> _confirmDeleteFolder(String folder) async {
+    final ok = await confirmAction(
+      context,
+      content:
+          '确定删除「${p.basename(folder)}」吗？删除后，这个文件夹和它里面的源都会从列表里拿掉，文件夹和文件留在手机上。',
+    );
+    if (!ok) return;
+    site.removeFolder(folder);
+  }
+
+  /// 电视文件夹上移/下移（2.2.3）：_moveProfile 同款，改完重建。
+  void _moveFolder(String folder, int delta) {
+    final folders = site.importedFolders.toList();
+    final i = folders.indexOf(folder);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= folders.length) return;
+    site.reorderFolders(i, j);
+    setState(() {});
   }
 
   /// 接口配置条目（原 itemBuilder 内容提取）：TV 遥控下排序走菜单

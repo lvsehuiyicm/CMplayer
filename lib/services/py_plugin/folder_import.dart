@@ -9,7 +9,6 @@ import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/recursive_list.dart';
-import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
@@ -92,11 +91,9 @@ abstract final class FolderImport {
         if (depth == dirDepth + 1 && jsPaths.contains(f.path)) continue;
         skipped++;
       }
-      // 持久化文件夹（去重）：以后同步时一并扫描
-      final folders = Pref.importedSourceFolders;
-      if (!folders.contains(folderPath)) {
-        Pref.importedSourceFolders = [...folders, folderPath];
-      }
+      // 持久化文件夹（去重）：以后同步时一并扫描；响应式镜像一并更新，
+      // 源管理页文件夹接口卡即时出现新行（2.2.3）。
+      SiteController.to.addImportedFolder(folderPath);
       // 同步（强制重扫，绕过 15s 去重窗口）
       // 报数按注册表口径（manualSiteKeys）：视图在文件夹/接口模式下是裁剪
       // 过的，按视图算会把已入库的源报成失败（2.1.1 实锤）。

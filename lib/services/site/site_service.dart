@@ -27,6 +27,7 @@ import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:ds_player/utils/url_normalize.dart';
 import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
 
 /// 当前源三元组（key+api+ext）——详情/收藏/历史必须携带，换源回跳不污染当前源
 class SiteTuple {
@@ -141,6 +142,11 @@ class SiteController extends GetxController {
   /// 启动恢复，文件夹不在导入列表里时回落 ''（删/移走）。
   /// Stage 7：切换列表「本地文件夹」一段 + 标题行文件夹名共用。
   final activeFolder = ''.obs;
+
+  /// 导入文件夹列表（Pref.importedSourceFolders 的响应式镜像，供源管理页
+  /// 文件夹接口卡 Obx 订阅；增删改名排序都走这里，Pref 与 Rx 双写，
+  /// 启动时从 Pref 恢复）。
+  final importedFolders = <String>[].obs;
 
   /// 当前是否只看一个文件夹的源
   bool get isFolderMode => activeFolder.value.isNotEmpty;
@@ -801,11 +807,13 @@ class SiteController extends GetxController {
             addSite(site);
             toMark[site.key] = s.sha;
           } else if (applied == s.sha && !titleLegacy) {
-            // 文件未变且名称符合现行规则：不动（管理页用户设置保留）。
-            // 例外——路径迁移（2.1.21）：旧记录 api 为空、扫描已知路径时
-            // 只补 api；启动首遍 _rebuildSites 靠记录里的路径认文件夹，
-            // 不补则旧源永远走不到第二步回落（顶层探测只补首启动）。
-            if (existing.api.isEmpty && site.api.isNotEmpty) {
+            // 文件未变且名称符合现行规则：不动名称与用户设置。
+            // 例外——路径迁移：旧记录 api 为空（2.1.21）、或文件夹改名/移走
+            // 后 api 变了（2.2.3），扫描已知新路径时只补 api（qjs 同款）；
+            // 启动首遍 _rebuildSites 靠记录里的路径认文件夹，不补则旧源
+            // 永远走不到第二步回落（顶层探测只补首启动），改名后冷启动也
+            // 会断在旧路径上。
+            if (site.api.isNotEmpty && existing.api != site.api) {
               updateSite(_withApi(existing, site.api));
             }
           } else {
@@ -969,6 +977,8 @@ class SiteController extends GetxController {
         savedFolder.isNotEmpty && Pref.importedSourceFolders.contains(savedFolder)
             ? savedFolder
             : '';
+    // 导入文件夹响应式镜像（文件夹接口卡订阅；之后增删改名排序都双写）。
+    importedFolders.assignAll(Pref.importedSourceFolders);
 
     // 旧 configUrls 非空 → 迁移为 profiles（异步，不阻塞 UI）
     final urls = GStorage.site.get('configUrls');
@@ -1495,6 +1505,106 @@ class SiteController extends GetxController {
     final p = profiles.removeAt(oldIndex);
     profiles.insert(newIndex.clamp(0, profiles.length), p);
     _persistProfiles();
+  }
+
+  // ============ 文件夹接口卡（2.2.3） ============
+
+  /// 导入文件夹入列（FolderImport.importFolder 成功后调）：去重，Pref
+  /// 与响应式镜像双写；同步由调用方跑（importFolder 已跑）。
+  void addImportedFolder(String folder) {
+    if (importedFolders.contains(folder)) return;
+    final folders = [...Pref.importedSourceFolders, folder];
+    Pref.importedSourceFolders = folders;
+    importedFolders.assignAll(folders);
+  }
+
+  /// 文件夹重排（2.2.3，onReorderItem 已预校正口径）：整列就是导入列表，
+  /// 直接移位；Pref 与响应式镜像双写。
+  void reorderFolders(int oldIndex, int newIndex) {
+    final folders = [...importedFolders];
+    if (oldIndex < 0 ||
+        oldIndex >= folders.length ||
+        newIndex < 0 ||
+        newIndex > folders.length) {
+      return;
+    }
+    final item = folders.removeAt(oldIndex);
+    var at = newIndex;
+    if (at > folders.length) at = folders.length;
+    folders.insert(at, item);
+    Pref.importedSourceFolders = folders;
+    importedFolders.assignAll(folders);
+  }
+
+  /// 文件夹重扫（2.2.3）：全量同步重扫全部导入文件夹（目标文件夹在其中），
+  /// 新增/删除的文件进注册表；单文件夹定向扫没有更便宜的口径。
+  Future<void> refreshFolder(String folder) async {
+    await syncPyLocalSources(force: true);
+    await syncQjsLocalSources();
+    _rebuildSites();
+  }
+
+  /// 删除文件夹（2.2.3）：只从列表拿掉，文件夹与文件留在手机上；该文件夹
+  /// 的源从应用里拿掉（直接删注册表，不走缺失文件两轮待删——那是文件丢了的
+  /// 兜底，主动删文件夹不等下一轮）。正在用的文件夹被删 → 切到下一个文件
+  /// 夹，没有下一个就切上一个，都没有回「不使用接口」。
+  void removeFolder(String folder) {
+    // 先收该文件夹的源（删后 folderOfSite 认不出，故先收）。
+    final keys = _manualSites.values
+        .where((s) => siteInFolder(s, folder))
+        .map((s) => s.key)
+        .toList();
+    final idx = importedFolders.indexOf(folder);
+    final folders = [...Pref.importedSourceFolders];
+    folders.remove(folder);
+    Pref.importedSourceFolders = folders;
+    importedFolders.assignAll(folders);
+    for (final key in keys) {
+      removeSite(key);
+    }
+    if (activeFolder.value == folder) {
+      if (folders.isEmpty) {
+        activeFolder.value = '';
+      } else if (idx >= 0 && idx < folders.length) {
+        activeFolder.value = folders[idx];
+      } else {
+        activeFolder.value = folders.last;
+      }
+      GStorage.site.put(SiteBoxKey.activeFolder, activeFolder.value);
+    }
+    _rebuildSites();
+  }
+
+  /// 文件夹改名（2.2.3）：手机上的文件夹跟着改名，改完重扫；返回 false
+  /// 表示改名失败（目标已存在 / 权限不够 / 名字不合法），调用方 toast。
+  Future<bool> renameFolder(String oldPath, String newName) async {
+    final name = newName.trim();
+    if (name.isEmpty || name.contains('/') || name.contains('\\')) {
+      return false;
+    }
+    final newPath = p.join(p.dirname(oldPath), name);
+    if (newPath == oldPath) return true; // 没改名，直接成功
+    if (Directory(newPath).existsSync()) return false; // 已有同名文件夹
+    try {
+      await Directory(oldPath).rename(newPath);
+    } catch (_) {
+      return false;
+    }
+    final folders = Pref.importedSourceFolders
+        .map((f) => f == oldPath ? newPath : f)
+        .toList();
+    Pref.importedSourceFolders = folders;
+    importedFolders.assignAll(folders);
+    if (activeFolder.value == oldPath) {
+      activeFolder.value = newPath;
+      GStorage.site.put(SiteBoxKey.activeFolder, newPath);
+    }
+    // 改名后重扫：py 同步的 unchanged 分支会把 api 换成新路径（2.2.3），
+    // qjs 同款；内存索引与新增文件一并补齐。
+    await syncPyLocalSources(force: true);
+    await syncQjsLocalSources();
+    _rebuildSites();
+    return true;
   }
 
   /// 在线接口卡内拖拽排序（2.1.34，onReorderItem 已预校正口径）：只动
