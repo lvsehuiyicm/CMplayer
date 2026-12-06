@@ -195,10 +195,11 @@ class DirectLinkCache {
     final total = entry.total!;
     if (req.method == 'HEAD') {
       final res = req.response;
-      res.statusCode = 200;
-      res.headers.set(HttpHeaders.contentTypeHeader, _contentTypeOf(url));
-      res.headers.set(HttpHeaders.contentLengthHeader, total);
-      res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      res
+        ..statusCode = 200
+        ..headers.set(HttpHeaders.contentTypeHeader, _contentTypeOf(url))
+        ..headers.set(HttpHeaders.contentLengthHeader, total)
+        ..headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       return;
     }
     final rangeHeader = req.headers.value('range');
@@ -323,9 +324,10 @@ class DirectLinkCache {
       return null;
     }
     entry ??= _Entry(key: key, dir: _dirFor(key));
-    entry.total = probe.total;
-    entry.noRangeSince = null;
-    entry.lastAccess = DateTime.now();
+    entry
+      ..total = probe.total
+      ..noRangeSince = null
+      ..lastAccess = DateTime.now();
     _entries[key] = entry;
     try {
       await entry.dir.create(recursive: true);
@@ -364,7 +366,7 @@ class DirectLinkCache {
     if (start >= total) throw StateError('chunk $index out of range');
     final expected = min(chunkSize, total - start);
     final file = File(_chunkPath(entry, index));
-    final stat = await file.stat();
+    final stat = file.statSync();
     if (stat.type == FileSystemEntityType.file) {
       if (stat.size == expected) return;
       // 损坏块：删盘 + 销账，再重拉。销账按记账时的期望长度（块只在长度
@@ -378,7 +380,7 @@ class DirectLinkCache {
       }
     }
     await _fetchChunk(entry, index, url, headers);
-    final after = await file.stat();
+    final after = file.statSync();
     if (after.type != FileSystemEntityType.file ||
         after.size != expected) {
       throw StateError('chunk $index invalid after fetch');
@@ -630,7 +632,7 @@ class DirectLinkCache {
     }
     entry.bytes = bytes;
     try {
-      entry.lastAccess = await metaFile.lastModified();
+      entry.lastAccess = metaFile.lastModifiedSync();
     } catch (_) {}
     _entries[key] = entry;
     _totalBytes += bytes;
@@ -690,7 +692,7 @@ class DirectLinkCache {
     await for (final ent in e.dir.list()) {
       if (ent is! File || !ent.path.endsWith('.chunk')) continue;
       try {
-        files.add((ent, await ent.lastModified()));
+        files.add((ent, ent.lastModifiedSync()));
       } catch (_) {}
     }
     files.sort((a, b) => a.$2.compareTo(b.$2));

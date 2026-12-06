@@ -37,7 +37,7 @@ class SearchFailureCard extends StatelessWidget {
     final amber = AppColors.warning;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: Container(
+      child: DecoratedBox(
         decoration: BoxDecoration(
           color: amber.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(12),
