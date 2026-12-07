@@ -331,5 +331,21 @@ void main() {
         isNull,
       );
     });
+
+    test('2.2.4 已拷进内置目录又撞文件夹：原名同内容副本不算已导入 → 加 (1)', () {
+      // 2.2.4 的导入把同名文件拷进了内置目录（原名），同步后仍算文件夹源、
+      // 单源卡里看不见；2.2.5 重导时若先判同内容会直接跳过、导入 0 个。
+      File('${dest.path}/a.py').writeAsBytesSync([1, 2, 3]);
+      File('${clash.path}/a.py').writeAsStringSync('old');
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        'a (1).py',
+      );
+    });
   });
 }

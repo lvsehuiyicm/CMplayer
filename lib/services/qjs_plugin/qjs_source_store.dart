@@ -63,10 +63,13 @@ class QjsSourceStore {
     return (imported: imported, errors: errors);
   }
 
-  /// 导入目标文件名（2.2.5，py uniqueImportName 同款）：原名在内置目录
-  /// 已有同内容副本 → null（跳过）；原名不跟导入文件夹撞 → 原名；撞了 →
-  /// stem 后加 " (1)"、" (2)"… 直到在内置目录与各导入文件夹里都不重名
-  /// （候选已在内置目录且同内容也返回 null，保证重导幂等）。
+  /// 导入目标文件名（2.2.5，py uniqueImportName 同款）：原名不跟导入文件夹
+  /// 撞 → 原名（内置目录已有同内容副本时返回 null，跳过）；撞了 → stem 后
+  /// 加 " (1)"、" (2)"… 直到在内置目录与各导入文件夹里都不重名（候选已在
+  /// 内置目录且同内容也返回 null，保证重导幂等）。
+  /// 注意顺序（2.2.5 补丁）：必须先看撞不撞文件夹——2.2.4 已把同名文件
+  /// 拷进内置目录，旧版重导时原名下的内置副本与源文件同内容，先判同内容
+  /// 会直接跳过、永远拿不到不重的名字，导入 0 个。
   static String? uniqueImportName(
     String name,
     List<int> srcBytes,
@@ -80,12 +83,14 @@ class QjsSourceStore {
       return false;
     }
 
-    final direct = File('$destDir/$name');
-    if (direct.existsSync() &&
-        _bytesEq.equals(srcBytes, direct.readAsBytesSync())) {
-      return null;
+    if (!inClash(name)) {
+      final direct = File('$destDir/$name');
+      if (direct.existsSync() &&
+          _bytesEq.equals(srcBytes, direct.readAsBytesSync())) {
+        return null;
+      }
+      return name;
     }
-    if (!inClash(name)) return name;
     final dot = name.lastIndexOf('.');
     final stem = dot > 0 ? name.substring(0, dot) : name;
     final ext = dot > 0 ? name.substring(dot) : '';
