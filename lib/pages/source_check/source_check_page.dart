@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
+import 'package:ds_player/pages/source_check/check_grouping.dart';
 import 'package:ds_player/pages/source_check/risk_check_body.dart';
 import 'package:ds_player/pages/source_check/site_trash_page.dart';
 import 'package:ds_player/pages/source_check/source_check_controller.dart';
@@ -16,7 +17,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// 批量源检测页（SOURCE-CHECK-DESIGN §4.2，原型 25 屏②③④⑤）：
 /// 配置区（范围/模式/参数摘要）→ 进度区（检测中）→ 统计五卡（点击筛选）→
-/// 逐源列表（点行展开四步明细）+ 多选批量底栏。TV 横屏同页单列适配，
+/// 按接口分组的逐源列表（2.2.10：每组一个接口，点组头收起/展开；点行展开
+/// 四步明细）+ 多选批量底栏。TV 横屏同页单列适配，
 /// 焦点线性遍历（DsFocusable 共享外壳）；行内操作在展开明细区内
 ///（重测/禁用/启用/删除——线性遍历可达，免弹出菜单）。
 class SourceCheckPage extends StatefulWidget {
@@ -31,6 +33,9 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
 
   /// 展开的明细 siteKey 集
   final _expanded = <String>{};
+
+  /// 收起的接口分组 key 集（2.2.10；仅内存，默认全展开）
+  final _collapsedGroups = <String>{};
 
   /// 配置卡收起态（「直接查看上次结果」进入：收起配置直达结果区，
   /// 2026-10-06 修订——此前按钮只设 filter 无感）
@@ -795,6 +800,24 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         ),
       ];
     }
+    // 按接口分组（2.2.10）：profile 组 / 文件夹组 / 单源组；组顺序 =
+    // displayList 里首次出现的顺序；没结果的组自然不存在。分组是纯展示层，
+    // displayList 已含范围/筛选/搜索过滤。
+    final site = SiteController.to;
+    final active = site.activeProfile;
+    final groups =
+        <String, ({String name, String cat, List<SiteCheckResult> rows})>{};
+    for (final r in list) {
+      final s = site.byKey(r.siteKey);
+      final folder = s == null ? null : SiteController.folderOfSite(s);
+      final g = checkGroupOf(folder: folder, activeProfile: active);
+      final entry = groups[g.key];
+      if (entry == null) {
+        groups[g.key] = (name: g.name, cat: g.cat, rows: [r]);
+      } else {
+        entry.rows.add(r);
+      }
+    }
     // 行级 UiActions id（§七）：item.<safeKey>=展开明细 + recheck/disable/
     // trash 三操作（覆盖式绑定独立 owner，随 build 刷新；禁坐标铁律）
     UiActions.bindScope('sitecheck.items', {
@@ -811,28 +834,75 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         'sitecheck.trash.${siteCheckSafeKeyOf(r.siteKey)}': () =>
             c.bulkTrash([r.siteKey]),
       },
+      // 组头收起/展开（2.2.10，同 owner，随 build 刷新）
+      for (final key in groups.keys)
+        'sitecheck.group.${siteCheckSafeKeyOf(key)}': () => setState(() {
+          _collapsedGroups.contains(key)
+              ? _collapsedGroups.remove(key)
+              : _collapsedGroups.add(key);
+        }),
     });
     return [
-      for (final r in list)
-        _SiteRow(
-          key: ValueKey(r.siteKey),
-          result: r,
-          expanded: _expanded.contains(r.siteKey),
-          selected: c.selected.contains(r.siteKey),
-          multiselect: c.multiselect.value,
-          disabled: SiteController.to.isSiteDisabled(r.siteKey),
-          onToggleExpand: () => setState(() {
-            _expanded.contains(r.siteKey)
-                ? _expanded.remove(r.siteKey)
-                : _expanded.add(r.siteKey);
-          }),
-          onLongPress: () => setState(() => c.enterMultiselect(r.siteKey)),
-          onToggleSelect: () => setState(() => c.toggleSelect(r.siteKey)),
-          onRecheck: () => c.recheckOne(r.siteKey),
-          onToggleDisable: () => _toggleOneDisable(r),
-          onTrash: () => c.bulkTrash([r.siteKey]),
-        ),
+      for (final e in groups.entries) ..._buildGroup(e.key, e.value),
     ];
+  }
+
+  /// 一组接口的检测行：组头 + 行（收起时只剩组头）。
+  List<Widget> _buildGroup(
+    String key,
+    ({String name, String cat, List<SiteCheckResult> rows}) g,
+  ) {
+    final collapsed = _collapsedGroups.contains(key);
+    final dead = g.rows.where((r) => r.verdict == SiteVerdict.dead).length;
+    final partial =
+        g.rows.where((r) => r.verdict == SiteVerdict.partial).length;
+    final label = checkGroupCountLabel(
+      total: g.rows.length,
+      dead: dead,
+      partial: partial,
+    );
+    final out = <Widget>[
+      _GroupHeader(
+        key: ValueKey('group:$key'),
+        name: g.name,
+        cat: g.cat,
+        count: label,
+        expanded: !collapsed,
+        onToggle: () => setState(() {
+          collapsed
+              ? _collapsedGroups.remove(key)
+              : _collapsedGroups.add(key);
+        }),
+      ),
+    ];
+    if (!collapsed) {
+      for (final r in g.rows) {
+        out.add(_siteRow(r));
+      }
+    }
+    return out;
+  }
+
+  /// 一行检测结果（原 _buildSiteList 内联体，2.2.10 抽出供分组复用）。
+  Widget _siteRow(SiteCheckResult r) {
+    return _SiteRow(
+      key: ValueKey(r.siteKey),
+      result: r,
+      expanded: _expanded.contains(r.siteKey),
+      selected: c.selected.contains(r.siteKey),
+      multiselect: c.multiselect.value,
+      disabled: SiteController.to.isSiteDisabled(r.siteKey),
+      onToggleExpand: () => setState(() {
+        _expanded.contains(r.siteKey)
+            ? _expanded.remove(r.siteKey)
+            : _expanded.add(r.siteKey);
+      }),
+      onLongPress: () => setState(() => c.enterMultiselect(r.siteKey)),
+      onToggleSelect: () => setState(() => c.toggleSelect(r.siteKey)),
+      onRecheck: () => c.recheckOne(r.siteKey),
+      onToggleDisable: () => _toggleOneDisable(r),
+      onTrash: () => c.bulkTrash([r.siteKey]),
+    );
   }
 
   Future<void> _toggleOneDisable(SiteCheckResult r) async {
@@ -981,6 +1051,104 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
 }
 
 // ============ 单源行 ============
+
+/// 接口分组头（2.2.10）：组标题样式（绿条 + 12px 加粗绿字）+ 分类小字 +
+/// 右侧计数（失效数标红 / 部分标 amber）+ 收起/展开 chevron；点按收起/展开本组。
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({
+    super.key,
+    required this.name,
+    required this.cat,
+    required this.count,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String name;
+  final String cat;
+  final ({String head, String tail, String tailKind}) count;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tailColor = switch (count.tailKind) {
+      'dead' => AppColors.danger,
+      'partial' => AppColors.warning,
+      _ => AppColors.text3,
+    };
+    return DsFocusable(
+      showBadge: false,
+      borderRadius: 8,
+      onActivate: onToggle,
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: cs.primary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.primary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (cat.isNotEmpty) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '· $cat',
+                  style: TextStyle(fontSize: 11, color: AppColors.text3),
+                ),
+              ],
+              const Spacer(),
+              Text.rich(
+                TextSpan(
+                  style: TextStyle(fontSize: 11, color: AppColors.text3),
+                  children: [
+                    TextSpan(text: count.head),
+                    TextSpan(
+                      text: count.tail,
+                      style: TextStyle(
+                        color: tailColor,
+                        fontWeight: count.tailKind == 'ok'
+                            ? null
+                            : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                expanded
+                    ? Icons.keyboard_arrow_down
+                    : Icons.chevron_right,
+                size: 16,
+                color: AppColors.text3,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _SiteRow extends StatelessWidget {
   const _SiteRow({

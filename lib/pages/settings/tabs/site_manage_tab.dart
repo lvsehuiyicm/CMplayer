@@ -671,8 +671,9 @@ class _SiteManageTabState extends State<SiteManageTab> {
         _localProfilesCard(context, cs),
         _folderProfilesCard(context, cs),
         _singleProfilesCard(context, cs),
-        // 源检测功能卡（SOURCE-CHECK-DESIGN §4.1 唯一功能入口；与首页源卡
-        // 同构：ListTile + ⚡ 图标 + 上次检测摘要副题 + chevron）
+        // 源检测（2.2.10，xu 2026-12-07 拍板）：和电视源一样的组标题 +
+        // 下面一张入口卡（只留上次检测摘要，点卡进检测页）
+        _groupTitle(context, '源检测'),
         Card(
           margin: const EdgeInsets.only(bottom: 6),
           child: Builder(
@@ -688,11 +689,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
                 child: ListTile(
                   dense: true,
                   leading: Icon(Icons.bolt, size: 20, color: cs.primary),
-                  title: const Text('源检测', style: TextStyle(fontSize: 13)),
-                  subtitle: Text(
-                    last,
-                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                  ),
+                  title: Text(last, style: const TextStyle(fontSize: 13)),
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   onTap: _openSourceCheck,
                 ),
