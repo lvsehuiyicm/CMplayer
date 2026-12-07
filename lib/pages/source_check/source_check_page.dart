@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 /// 批量源检测页（SOURCE-CHECK-DESIGN §4.2，原型 25 屏②③④⑤）：
 /// 配置区（范围/模式/参数摘要）→ 进度区（检测中）→ 统计五卡（点击筛选）→
 /// 按接口分组的逐源列表（2.2.10：每组一个接口，点组头收起/展开；点行展开
-/// 四步明细）+ 多选批量底栏。TV 横屏同页单列适配，
+/// 四步明细；2.2.11：组默认收起，点组头展开）+ 多选批量底栏。TV 横屏同页单列适配，
 /// 焦点线性遍历（DsFocusable 共享外壳）；行内操作在展开明细区内
 ///（重测/禁用/启用/删除——线性遍历可达，免弹出菜单）。
 class SourceCheckPage extends StatefulWidget {
@@ -34,8 +34,8 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
   /// 展开的明细 siteKey 集
   final _expanded = <String>{};
 
-  /// 收起的接口分组 key 集（2.2.10；仅内存，默认全展开）
-  final _collapsedGroups = <String>{};
+  /// 展开的接口分组 key 集（2.2.11；仅内存，默认全收起，点组头展开）
+  final _expandedGroups = <String>{};
 
   /// 配置卡收起态（「直接查看上次结果」进入：收起配置直达结果区，
   /// 2026-10-06 修订——此前按钮只设 filter 无感）
@@ -834,12 +834,12 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         'sitecheck.trash.${siteCheckSafeKeyOf(r.siteKey)}': () =>
             c.bulkTrash([r.siteKey]),
       },
-      // 组头收起/展开（2.2.10，同 owner，随 build 刷新）
+      // 组头收起/展开（2.2.11：默认收起，点按展开；同 owner，随 build 刷新）
       for (final key in groups.keys)
         'sitecheck.group.${siteCheckSafeKeyOf(key)}': () => setState(() {
-          _collapsedGroups.contains(key)
-              ? _collapsedGroups.remove(key)
-              : _collapsedGroups.add(key);
+          _expandedGroups.contains(key)
+              ? _expandedGroups.remove(key)
+              : _expandedGroups.add(key);
         }),
     });
     return [
@@ -852,7 +852,7 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
     String key,
     ({String name, String cat, List<SiteCheckResult> rows}) g,
   ) {
-    final collapsed = _collapsedGroups.contains(key);
+    final expanded = _expandedGroups.contains(key);
     final dead = g.rows.where((r) => r.verdict == SiteVerdict.dead).length;
     final partial =
         g.rows.where((r) => r.verdict == SiteVerdict.partial).length;
@@ -867,15 +867,15 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         name: g.name,
         cat: g.cat,
         count: label,
-        expanded: !collapsed,
+        expanded: expanded,
         onToggle: () => setState(() {
-          collapsed
-              ? _collapsedGroups.remove(key)
-              : _collapsedGroups.add(key);
+          expanded
+              ? _expandedGroups.remove(key)
+              : _expandedGroups.add(key);
         }),
       ),
     ];
-    if (!collapsed) {
+    if (!expanded) {
       for (final r in g.rows) {
         out.add(_siteRow(r));
       }
@@ -1102,7 +1102,7 @@ class _GroupHeader extends StatelessWidget {
                 child: Text(
                   name,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: cs.primary,
                   ),
@@ -1113,13 +1113,13 @@ class _GroupHeader extends StatelessWidget {
                 const SizedBox(width: 5),
                 Text(
                   '· $cat',
-                  style: TextStyle(fontSize: 11, color: AppColors.text3),
+                  style: TextStyle(fontSize: 12, color: AppColors.text3),
                 ),
               ],
               const Spacer(),
               Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 11, color: AppColors.text3),
+                  style: TextStyle(fontSize: 12, color: AppColors.text3),
                   children: [
                     TextSpan(text: count.head),
                     TextSpan(
