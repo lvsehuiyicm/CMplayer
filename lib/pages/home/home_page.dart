@@ -246,6 +246,8 @@ class _HomePageState extends State<HomePage> {
 
   /// 接口行标题（Stage 6：原「分类」标题位）：当前选中项名 + 「切换」钮。
   /// Stage 7：选中项三选一——文件夹名 / 接口名 / 「不使用接口」。
+  /// 2.2.8：单源激活时（无文件夹、无接口）显示当前首页源的名字，不再
+  /// 显示「不使用接口」（xu 2026-12-07：首页里应该显示单源的名字）。
   /// 点切换弹出切换列表，选后整体切换（activateProfile/activateFolder →
   /// _rebuildSites → HomeSiteFeed ever → 首页自动 reload，链路与设置页
   /// _activate 同款，此处不补 reload）。
@@ -263,7 +265,9 @@ class _HomePageState extends State<HomePage> {
       final all = site.profiles.toList();
       final name = folder.isNotEmpty
           ? SiteController.folderDisplayName(folder)
-          : all.firstWhereOrNull((p) => p.id == activeId)?.name ?? '不使用接口';
+          : all.firstWhereOrNull((p) => p.id == activeId)?.name ??
+              site.homeSite?.name ??
+              '不使用接口';
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [

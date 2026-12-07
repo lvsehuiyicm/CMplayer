@@ -1602,9 +1602,14 @@ class SiteController extends GetxController {
 
   /// 选中单源（2.2.4）：切到「不使用接口」（单源归属），再把该源设为
   /// 当前源；首页经 HomeSiteFeed ever 自动 reload。
+  /// 2.2.8：同时把首页源也设成该单源——首页读的是 homeSite（homeSiteKey
+  /// 驱动），只设 current 不改 homeSiteKey 时，_rebuildSites 会按本接口
+  /// 记忆把首页源恢复成旧源，首页就一直停在旧源上、单源打不开（xu 录屏
+  /// 实锤：切瓜子2K(1) 后首页仍是欣欣影视(PY) 且空白）。
   Future<void> activateSingleSite(T4Site s) async {
     await activateProfile(noneProfileId);
     setCurrent(s);
+    setHomeSiteKey(s.key);
   }
 
   /// 删除文件夹（2.2.3）：只从列表拿掉，文件夹与文件留在手机上；该文件夹

@@ -414,6 +414,43 @@ void main() {
     );
   });
 
+  test('单源激活（2.2.8）：点单源后首页源跟着切到该单源，不再停在旧首页源',
+      () async {
+    Pref.importedSourceFolders = [];
+    Pref.singleSourceOrder = [];
+    final c = newController();
+    c.addSite(
+      T4Site(
+        key: 'local_js_a',
+        name: 'a(JS)',
+        api: '/sdcard/other/a.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    c.addSite(
+      T4Site(
+        key: 'local_js_b',
+        name: 'b(JS)',
+        api: '/sdcard/other/b.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    // 先把首页源定在 a（模拟用户之前选过 a 当首页源，记在本接口记忆里）
+    c.setHomeSiteKey('local_js_a');
+    expect(c.homeSite?.key, 'local_js_a');
+    // 点单源 b（首页切换弹层单源组 / 单源卡点行同款入口）
+    final b = c.singleSources.firstWhere((s) => s.key == 'local_js_b');
+    await c.activateSingleSite(b);
+    expect(c.current.value?.key, 'local_js_b');
+    expect(
+      c.homeSite?.key,
+      'local_js_b',
+      reason: '只设 current 不改 homeSiteKey 时，_rebuildSites 按本接口记忆'
+          '把首页源恢复成旧源 a，首页仍读 a、打不开 b',
+    );
+    expect(c.homeSiteKey.value, 'local_js_b');
+  });
+
   test('importConfigUrl 格式错误返回 null 且 profile 不炸', () async {
     final c = newController();
     // 无网络场景下 URL 请求失败 → null（profile 可保留）
