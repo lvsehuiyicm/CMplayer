@@ -1,4 +1,5 @@
 // ignore_for_file: cascade_invocations
+import 'dart:convert' show base64Encode, utf8;
 import 'dart:io' show File;
 
 import 'package:ds_player/models/t4/t4.dart';
@@ -507,6 +508,26 @@ void main() {
     expect(SiteController.configMapOf('not json'), isNull);
     expect(SiteController.configMapOf('[1,2]'), isNull);
     expect(SiteController.configMapOf(null), isNull);
+  });
+
+  test('configMapOf：图里藏配置（嗷呜 /tv：小图 + XXXXXXXX** + Base64）解包', () {
+    // 嗷呜 /tv 实锤：302 到的火焰图后跟 `DhAHthsI2e**eyJ...`，解出配置
+    const marker = 'DhAHthsI2e**';
+    final configJson =
+        '{"sites":[{"key":"A","name":"源A","api":"http://a","type":4}]}';
+    final wrapped = 'PNG binary garbage \x00\x89PNG\r\n$marker'
+        '${base64Encode(utf8.encode(configJson))}';
+    final m = SiteController.configMapOf(wrapped);
+    expect(m, isNotNull);
+    expect(m!['sites'], isA<List>());
+    expect((m['sites'] as List).length, 1);
+    // 记号后不是合法 Base64 → null（不抛）
+    expect(SiteController.configMapOf('${marker}!!!'), isNull);
+    // 解出不是 Map → null
+    final notMap = '$marker${base64Encode(utf8.encode('[1,2]'))}';
+    expect(SiteController.configMapOf(notMap), isNull);
+    // 没记号 → null
+    expect(SiteController.unwrapEmbeddedConfig('plain text'), isNull);
   });
 
   test('importConfigJson：只有 sites 的极简配置正常导入', () {

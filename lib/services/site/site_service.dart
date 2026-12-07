@@ -1,4 +1,4 @@
-import 'dart:convert' show JsonEncoder, jsonEncode;
+import 'dart:convert' show JsonEncoder, base64Decode, jsonEncode, utf8;
 import 'dart:io' show Directory, File, FileSystemEntity, FileSystemEntityType;
 import 'dart:async' show unawaited;
 
@@ -1738,7 +1738,28 @@ class SiteController extends GetxController {
     if (data is String) {
       final json = JsonUtils.parse(data);
       if (json is Map) return Map<String, dynamic>.from(json);
+      // 图里藏配置（嗷呜 /tv 实锤）：响应是张小图 + `XXXXXXXX**` + Base64
+      // 配置，直接解析失败时按这个记号解包再解析
+      final embedded = unwrapEmbeddedConfig(data);
+      if (embedded != null) return embedded;
     }
+    return null;
+  }
+
+  /// 图里藏配置解包（纯函数）：在文本里找 `8 位字符 + **` 记号，取其后
+  /// Base64 解码成 JSON 文本再解析；找不到记号、解码失败、解出不是
+  /// Map 都返回 null。嗷呜 /tv 实锤：302 到的火焰图后跟
+  /// `DhAHthsI2e**eyJ...`，解出 86 源配置，与站自己解密页结果一致。
+  @visibleForTesting
+  static Map<String, dynamic>? unwrapEmbeddedConfig(String text) {
+    final match =
+        RegExp(r'[A-Za-z0-9]{8}\*\*([A-Za-z0-9+/=]+)').firstMatch(text);
+    if (match == null) return null;
+    try {
+      final decoded = utf8.decode(base64Decode(match.group(1)!));
+      final json = JsonUtils.parse(decoded);
+      if (json is Map) return Map<String, dynamic>.from(json);
+    } catch (_) {}
     return null;
   }
 
