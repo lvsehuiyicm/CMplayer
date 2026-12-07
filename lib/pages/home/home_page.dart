@@ -652,28 +652,62 @@ class _HomePageState extends State<HomePage> {
   /// 点播布局面板 showVodLayoutPicker（showAppSheetBox + glassSheet +
   /// sheetScrollBody，内容定高、超了内滚）；行样式对齐设置页 _profileTile
   ///（名字 + 个数 + 选中勾）。
+  /// 单源行副标题（源管理页单源卡 _singleSubtitle 同款，简化版）：
+  /// 类型标 +「 · 」+ 路径（去 file:// 前缀）；无路径时只显示类型标。
+  String _singleSubtitle(T4Site s) {
+    final label = switch (s.sourceType) {
+      'py-local' => 'py',
+      'qjs-local' => 'js',
+      'drpy3-local' => 'drpy3',
+      'web-local' => 'web',
+      'dr2-local' => 'dr2',
+      _ => s.sourceType,
+    };
+    var path = s.api;
+    if (path.startsWith('file://')) path = path.substring(7);
+    return path.isEmpty ? label : '$label · $path';
+  }
+
   Future<void> _showProfileSheet() async {
     final site = SiteController.to;
     final cs = Theme.of(context).colorScheme;
     // 打开时一次性快照（弹层模态，打开期间 profile 不会变；选完即关，
     // 无需响应式）
-    final rows = site.profiles
+    // 四类分组（2.2.7）：在线接口 / 本地包接口 / 文件夹接口 / 单源接口，
+    // 与源管理页四张卡同款；「不使用接口」行已拿掉（xu 2026-12-07 决定，
+    // 单源组点一行即切到那个源，没必要再单独占一行）。
+    final onlineRows = site.profiles
+        .where(SiteController.isOnlineProfile)
+        .map((p) => (p, site.profileSiteCount(p.id)))
+        .toList();
+    final localRows = site.profiles
+        .where((p) => !SiteController.isOnlineProfile(p))
         .map((p) => (p, site.profileSiteCount(p.id)))
         .toList();
     final activeId = site.activeProfileId.value;
-    final isNone = site.isNoProfileMode;
     // 导入文件夹（Stage 7）：名字 = 路径最后一段，个数按注册表归属口径。
     final folders = Pref.importedSourceFolders;
     final folderRows =
         folders.map((f) => (f, site.folderSiteCount(f))).toList();
     final activeFolder = site.activeFolder.value;
-    // 「不使用接口」当且仅当 profile 是哨兵且未选文件夹（文件夹模式下
-    // activeProfileId 同样是哨兵，不能只看 isNone）。
-    final isNoneSelected = isNone && activeFolder.isEmpty;
+    // 单源（2.2.7）：手动/本地源中不属于任何导入文件夹的源，与单源卡同款。
+    final singleRows = site.singleSources.toList();
+    final currentKey = site.current.value?.key;
     Widget? check(bool selected) =>
         selected ? Icon(Icons.check, size: 18, color: cs.primary) : null;
     Color iconColor(bool selected) =>
         selected ? cs.primary : AppColors.text2;
+    Widget sectionHeader(String title) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.text2,
+            ),
+          ),
+        );
     final picked = await showAppSheetBox<String>(
       context,
       backgroundColor: AppBackground.sheetColor(cs.brightness),
@@ -696,65 +730,74 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-                ListTile(
-                  leading: Icon(
-                    Icons.power_off_outlined,
-                    size: 22,
-                    color: iconColor(isNoneSelected),
-                  ),
-                  title:
-                      const Text('不使用接口', style: TextStyle(fontSize: 14)),
-                  subtitle: Text(
-                    '停用全部接口，仅保留手动添加与本地扫描的源',
-                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                  ),
-                  trailing: check(isNoneSelected),
-                  onTap: () =>
-                      Navigator.pop(context, SiteController.noneProfileId),
-                ),
-                for (final (p, count) in rows)
-                  ListTile(
-                    leading: Icon(
-                      Icons.link,
-                      size: 22,
-                      color: iconColor(p.id == activeId),
+                // ▎在线接口：http/https 的接口。
+                if (onlineRows.isNotEmpty) ...[
+                  sectionHeader('在线接口'),
+                  for (final (p, count) in onlineRows)
+                    ListTile(
+                      leading: Icon(
+                        Icons.link,
+                        size: 22,
+                        color: iconColor(p.id == activeId),
+                      ),
+                      title:
+                          Text(p.name, style: const TextStyle(fontSize: 14)),
+                      subtitle: Text(
+                        count > 0 ? '$count 个站点' : '未拉取到站点',
+                        style: TextStyle(
+                            fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                      // 接口眼睛（2.1.18）：行尾睁眼/闭眼管本接口无痕；
+                      // 选中勾放眼睛右边
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _InterfaceIncognitoEye(
+                            scopeKey: 'profile:${p.id}',
+                            displayName: p.name,
+                          ),
+                          if (p.id == activeId)
+                            Icon(Icons.check, size: 18, color: cs.primary),
+                        ],
+                      ),
+                      onTap: () => Navigator.pop(context, p.id),
                     ),
-                    title:
-                        Text(p.name, style: const TextStyle(fontSize: 14)),
-                    subtitle: Text(
-                      count > 0 ? '$count 个站点' : '未拉取到站点',
-                      style:
-                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ],
+                // ▎本地包接口：file:// 的本地配置文件接口。
+                if (localRows.isNotEmpty) ...[
+                  sectionHeader('本地包接口'),
+                  for (final (p, count) in localRows)
+                    ListTile(
+                      leading: Icon(
+                        Icons.link,
+                        size: 22,
+                        color: iconColor(p.id == activeId),
+                      ),
+                      title:
+                          Text(p.name, style: const TextStyle(fontSize: 14)),
+                      subtitle: Text(
+                        count > 0 ? '$count 个站点' : '未拉取到站点',
+                        style: TextStyle(
+                            fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _InterfaceIncognitoEye(
+                            scopeKey: 'profile:${p.id}',
+                            displayName: p.name,
+                          ),
+                          if (p.id == activeId)
+                            Icon(Icons.check, size: 18, color: cs.primary),
+                        ],
+                      ),
+                      onTap: () => Navigator.pop(context, p.id),
                     ),
-                    // 接口眼睛（2.1.18）：行尾睁眼/闭眼管本接口无痕；
-                    // 选中勾放眼睛右边
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _InterfaceIncognitoEye(
-                          scopeKey: 'profile:${p.id}',
-                          displayName: p.name,
-                        ),
-                        if (p.id == activeId)
-                          Icon(Icons.check, size: 18, color: cs.primary),
-                      ],
-                    ),
-                    onTap: () => Navigator.pop(context, p.id),
-                  ),
-                // ▎本地文件夹（Stage 7）：导入的文件夹名 + 源个数；点一个只看
+                ],
+                // ▎文件夹接口（Stage 7）：导入的文件夹名 + 源个数；点一个只看
                 // 该文件夹的源。无文件夹时整段不出现。
                 if (folderRows.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Text(
-                      '本地文件夹',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text2,
-                      ),
-                    ),
-                  ),
+                  sectionHeader('文件夹接口'),
                   for (final (folder, count) in folderRows)
                     ListTile(
                       leading: Icon(
@@ -790,7 +833,37 @@ class _HomePageState extends State<HomePage> {
                       onTap: () => Navigator.pop(context, folder),
                     ),
                 ],
-                if (rows.isEmpty && folderRows.isEmpty)
+                // ▎单源接口（2.2.7）：点一行切到那个源（走 activateSingleSite，
+                // 与单源卡点行启用同款）。无单源时整段不出现。
+                if (singleRows.isNotEmpty) ...[
+                  sectionHeader('单源接口'),
+                  for (final s in singleRows)
+                    ListTile(
+                      leading: Icon(
+                        Icons.insert_drive_file_outlined,
+                        size: 22,
+                        color: iconColor(s.key == currentKey),
+                      ),
+                      title: Text(
+                        s.name,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        _singleSubtitle(s),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: check(s.key == currentKey),
+                      onTap: () =>
+                          Navigator.pop(context, 'single:${s.key}'),
+                    ),
+                ],
+                if (onlineRows.isEmpty &&
+                    localRows.isEmpty &&
+                    folderRows.isEmpty &&
+                    singleRows.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Center(
@@ -808,10 +881,14 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (picked == null || !mounted) return;
-    if (picked == SiteController.noneProfileId) {
-      if (isNoneSelected) return;
-      await site.activateProfile(SiteController.noneProfileId);
-      SmartDialog.showToast('已停用接口，源列表只剩手动/本地源');
+    if (picked.startsWith('single:')) {
+      // 单源（2.2.7）：single:<siteKey>，切到那个源（与单源卡同款）。
+      final key = picked.substring('single:'.length);
+      if (key == currentKey) return;
+      final s = singleRows.firstWhereOrNull((e) => e.key == key);
+      if (s == null) return;
+      await site.activateSingleSite(s);
+      SmartDialog.showToast('已切换到「${s.name}」');
       return;
     }
     if (picked.startsWith('/')) {
