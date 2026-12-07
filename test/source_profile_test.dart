@@ -513,7 +513,7 @@ void main() {
   test('configMapOf：图里藏配置（嗷呜 /tv：小图 + XXXXXXXX** + Base64）解包', () {
     // 嗷呜 /tv 实锤：302 到的火焰图后跟 `DhAHthsI2e**eyJ...`，解出配置
     const marker = 'DhAHthsI2e**';
-    final configJson =
+    const configJson =
         '{"sites":[{"key":"A","name":"源A","api":"http://a","type":4}]}';
     final wrapped = 'PNG binary garbage \x00\x89PNG\r\n$marker'
         '${base64Encode(utf8.encode(configJson))}';
@@ -522,7 +522,7 @@ void main() {
     expect(m!['sites'], isA<List>());
     expect((m['sites'] as List).length, 1);
     // 记号后不是合法 Base64 → null（不抛）
-    expect(SiteController.configMapOf('${marker}!!!'), isNull);
+    expect(SiteController.configMapOf('$marker!!!'), isNull);
     // 解出不是 Map → null
     final notMap = '$marker${base64Encode(utf8.encode('[1,2]'))}';
     expect(SiteController.configMapOf(notMap), isNull);
