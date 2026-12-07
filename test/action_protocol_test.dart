@@ -17,6 +17,17 @@ void main() {
       expect((r as ToastResult).text, '设置成功');
     });
 
+    test('纯字符串含孤立代理 → toast 文案洗干净（2.2.22 配置中心闪退）', () {
+      // 蜘蛛 action 回纯文本（非 JSON）时 _parseMaybeJson 原样透传，
+      // 孤立代理进 toast 的 Text 排版直接抛 string is not well-formed
+      // UTF-16；合法代理对原样保留
+      final r = dispatchActionResult('设置成功\uD83D');
+      expect(r, isA<ToastResult>());
+      expect((r as ToastResult).text, '设置成功\uFFFD');
+      final ok = dispatchActionResult('ok\uD83D\uDE00');
+      expect((ok as ToastResult).text, 'ok\uD83D\uDE00');
+    });
+
     test('空字符串 → 关闭', () {
       expect(dispatchActionResult(''), isA<CloseResult>());
     });

@@ -3,6 +3,7 @@
 library;
 
 import 'package:ds_player/utils/json_utils.dart';
+import 'package:ds_player/utils/utf16_sanitize.dart';
 
 import 'package:ds_player/models/t4/action_config.dart';
 
@@ -54,9 +55,13 @@ class ErrorResult extends ActionResult {
 
 dynamic _parseMaybeJson(dynamic v) {
   if (v is String) {
-    // 解不出 JSON（toast 文案等纯文本）原样返回，不得吞成 null
+    // 解不出 JSON（toast 文案等纯文本）原样返回，不得吞成 null；
+    // 但纯文本也要洗 UTF-16 坏字符（2.2.22）：蜘蛛 action 回纯文本时
+    // 孤立代理原样进 toast 的 Text 排版，直接抛 string is not
+    // well-formed UTF-16 闪退——配置中心六张卡全走这条路，全崩。
+    // JSON 解出的已由 JsonUtils.parse 洗过，这里只补纯文本这条漏口。
     final parsed = JsonUtils.parse(v);
-    return parsed ?? v;
+    return parsed ?? sanitizeUtf16(v);
   }
   return v;
 }
