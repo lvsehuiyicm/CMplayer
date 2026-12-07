@@ -5,6 +5,7 @@ import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/source_check/check_grouping.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/log/audit_log.dart';
+import 'package:ds_player/services/site/site_check_crash_marker.dart';
 import 'package:ds_player/services/site/site_checker.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/utils/site_trash.dart' show SiteTrash;
@@ -53,6 +54,10 @@ class SourceCheckController extends GetxController {
   /// 上次报告（重进回看；新报告完成时覆盖）
   final lastReport = Rxn<SiteCheckReport>();
 
+  /// 上次闪退标记（2.2.15）：上次检测死在某个 jar 源上时，打开检测页
+  /// 显示「上次测到 XXX 时闪退」，点「知道了」清除；新一轮开始时清掉。
+  final crashMark = Rxn<Map<String, dynamic>>();
+
   // ── 结果消费 ──
   /// 列表筛选（统计卡点击）：all/healthy/partial/dead/not_supported
   final filter = 'all'.obs;
@@ -75,6 +80,10 @@ class SourceCheckController extends GetxController {
     final kw = Pref.siteCheckKeyword.trim();
     if (kw.isNotEmpty) keyword.value = kw;
     playCheck.value = Pref.siteCheckPlayCheck;
+    // 崩溃标记（2.2.15）：上次检测死在 jar 源上时，读出来给横幅显示。
+    unawaited(SiteCheckCrashMarker.read().then((m) {
+      if (m != null && !isClosed) crashMark.value = m;
+    }));
   }
 
   @override
@@ -202,6 +211,12 @@ class SourceCheckController extends GetxController {
 
   // ============ 调度（§2.3） ============
 
+  /// 清除闪退横幅（点「知道了」：清显示 + 删标记文件）。
+  Future<void> dismissCrashMark() async {
+    crashMark.value = null;
+    await SiteCheckCrashMarker.clear();
+  }
+
   /// 开始检测（全部接口 × 当前范围 chips；2.2.13：基底是全量，不再只看当前接口）。
   /// 双守卫：controller 态（重进即重置）+ 引擎静态态（随旧轮存活，退出页面
   /// 未停干净时仍真）——只看前者会放行被引擎秒拒的空转。
@@ -252,6 +267,8 @@ class SourceCheckController extends GetxController {
     final opt = buildOptions();
     _persistPrefs();
     results.clear();
+    // 新一轮开始，旧的闪退横幅作废（本轮的标记由 jar 桶现写现清）。
+    crashMark.value = null;
     _runSites = sites;
     pendingKeys.assignAll(sites.map((s) => s.key));
     isChecking.value = true;

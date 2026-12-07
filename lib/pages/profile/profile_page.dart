@@ -211,7 +211,7 @@ class _ProfilePageState extends State<ProfilePage> {
   // 「源管理」标题 +「接口与站点管理」副标题 +「当前接口」+「当前源」两行。
   // 接口是选的配置、源是接口里边的，不能混着写。整卡点进源管理页。
   // 当前接口名与当前源名是 Obx 响应式，切换后自动刷新。
-  // 字体：标题 16 加粗、副标题 12 灰色、两行 13 深色。
+  // 字体：标题 14 加粗 primary（与设置强调行同款）、副标题 12 灰色、两行 13 深色。
   Widget _buildSourceCard(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Material(
@@ -236,12 +236,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       height: 30,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(9),
-                        color: cs.surfaceContainerHigh,
+                        color: cs.primary.withValues(alpha: .12),
                       ),
                       child: Icon(
                         Icons.manage_search,
                         size: 16,
-                        color: cs.onSurfaceVariant,
+                        color: cs.primary,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -249,11 +249,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             '源管理',
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: 14,
                               fontWeight: FontWeight.w600,
+                              color: cs.primary,
                             ),
                           ),
                           const SizedBox(height: 2),

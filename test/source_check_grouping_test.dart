@@ -85,22 +85,41 @@ void main() {
 
   group('checkGroupCountLabel（组计数分段）', () {
     test('有失效 → 失效数段（dead）', () {
-      final l = checkGroupCountLabel(total: 216, dead: 12, partial: 3);
+      final l =
+          checkGroupCountLabel(total: 216, dead: 12, partial: 3, tested: 216);
       expect(l.head, '216 源 · ');
       expect(l.tail, '12 失效');
       expect(l.tailKind, 'dead');
     });
 
     test('无失效有部分 → 部分段（partial）', () {
-      final l = checkGroupCountLabel(total: 12, dead: 0, partial: 2);
+      final l =
+          checkGroupCountLabel(total: 12, dead: 0, partial: 2, tested: 12);
       expect(l.head, '12 源 · ');
       expect(l.tail, '2 部分');
       expect(l.tailKind, 'partial');
     });
 
     test('全正常 → 全部正常（ok）', () {
-      final l = checkGroupCountLabel(total: 76, dead: 0, partial: 0);
+      final l =
+          checkGroupCountLabel(total: 76, dead: 0, partial: 0, tested: 76);
       expect(l.head, '76 源 · ');
+      expect(l.tail, '全部正常');
+      expect(l.tailKind, 'ok');
+    });
+
+    test('一个都没测过 → 未检测（pending，2.2.15）', () {
+      final l =
+          checkGroupCountLabel(total: 207, dead: 0, partial: 0, tested: 0);
+      expect(l.head, '207 源 · ');
+      expect(l.tail, '未检测');
+      expect(l.tailKind, 'pending');
+    });
+
+    test('测过一部分且全正常 → 全部正常（ok）', () {
+      final l =
+          checkGroupCountLabel(total: 207, dead: 0, partial: 0, tested: 15);
+      expect(l.head, '207 源 · ');
       expect(l.tail, '全部正常');
       expect(l.tailKind, 'ok');
     });

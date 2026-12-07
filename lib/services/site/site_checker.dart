@@ -7,6 +7,7 @@ import 'package:ds_player/services/drpy3/drpy3_service.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/services/site/site_check_crash_marker.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/json_utils.dart';
@@ -814,12 +815,28 @@ class SiteChecker {
     final jarSites = [for (final s in engineSites) if (s.isJar) s];
 
     /// 引擎桶执行：[parallel]=1 顺序单流；>1 滑动窗口并发（py/qjs 桶）
-    /// ——与 HTTP 桶 worker 同款 cursor 模型
-    Future<void> engineLoop(List<T4Site> sites, {int parallel = 1}) async {
+    /// ——与 HTTP 桶 worker 同款 cursor 模型。
+    /// [crashMark]：jar 桶专用——测前写崩溃标记、测完清除（串行分支才写，
+    /// 单文件哨兵不支持并行；jar 桶恒 1，见下）。
+    Future<void> engineLoop(
+      List<T4Site> sites, {
+      int parallel = 1,
+      bool crashMark = false,
+    }) async {
       if (parallel <= 1 || sites.length <= 1) {
         for (final s in sites) {
           if (stale()) return;
-          await checkAndDeliver(s);
+          if (crashMark) {
+            await SiteCheckCrashMarker.mark(
+              siteKey: s.key,
+              siteName: s.name,
+            );
+          }
+          try {
+            await checkAndDeliver(s);
+          } finally {
+            if (crashMark) await SiteCheckCrashMarker.clear();
+          }
         }
         return;
       }
@@ -859,9 +876,11 @@ class SiteChecker {
         // 打死引擎进程时 IPC 自愈重绑（其余在跑源标失败重试，可接受）
         engineLoop(qjsSites, parallel: Pref.qjsEngineConcurrency),
         engineLoop(dr3Sites),
-        // jar 桶并发 4：桥侧 JarSpiderBridge 是固定 4 线程池，超了也在
-        // 桥侧排队；并行 4 与池子对齐，不额外积压
-        engineLoop(jarSites, parallel: 4),
+        // jar 桶串行（2.2.15，撒旦闪退：122 个 jar 源在主进程 DexClassLoader
+        // 并行加载，约 1 秒退回桌面、无日志；桥侧接 Throwable 故非 Java
+        // 异常，疑似原生层/内存。先串行排除并行加载干扰，配合崩溃标记定位
+        // 具体是哪个源；桥侧 JarSpiderBridge 固定 4 线程池，串行后不积压）。
+        engineLoop(jarSites, parallel: 1, crashMark: true),
       ]);
     } finally {
       if (seq == _seq) {

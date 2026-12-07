@@ -358,6 +358,10 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
                       padding: EdgeInsets.fromLTRB(12, 8, 12,
                           96 + MediaQuery.paddingOf(context).bottom),
                       children: [
+                        if (c.crashMark.value != null) ...[
+                          _crashBanner(),
+                          const SizedBox(height: 8),
+                        ],
                         if (checking)
                           _progressCard()
                         else if (_configCollapsed)
@@ -383,6 +387,61 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 上次闪退横幅（2.2.15）：上次检测死在某个 jar 源上时，打开检测页显示
+  /// 「上次检测到「XXX」时闪退」+ 时间；点「知道了」清除标记。新一轮开始
+  /// 时 controller 已清掉旧标记，检测中不显示。
+  Widget _crashBanner() {
+    final m = c.crashMark.value;
+    if (m == null) return const SizedBox.shrink();
+    final name = (m['siteName'] as String?) ?? '';
+    final at = (m['startedAt'] as num?)?.toInt() ?? 0;
+    final t = DateTime.fromMillisecondsSinceEpoch(at);
+    final time =
+        '${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.danger.withValues(alpha: .35)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 18,
+            color: AppColors.danger,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '上次检测到「$name」时闪退',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.danger,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$time · 再测这组如果还闪退，就是这个源的问题',
+                  style: TextStyle(fontSize: 11, color: AppColors.text2),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: c.dismissCrashMark,
+            child: const Text('知道了'),
+          ),
+        ],
       ),
     );
   }
@@ -875,10 +934,13 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
     final dead = g.rows.where((r) => r.verdict == SiteVerdict.dead).length;
     final partial =
         g.rows.where((r) => r.verdict == SiteVerdict.partial).length;
+    final tested =
+        g.rows.where((r) => r.verdict != SiteVerdict.pending).length;
     final label = checkGroupCountLabel(
       total: g.rows.length,
       dead: dead,
       partial: partial,
+      tested: tested,
     );
     final out = <Widget>[
       _GroupHeader(

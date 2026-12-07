@@ -112,16 +112,22 @@ String folderDisplayName(String folder) {
 
 /// 组计数分段：dead > 0 → "N 源 · " + "M 失效"（tailKind 'dead'，调用方
 /// 标红）；否则 partial > 0 → "N 源 · " + "P 部分"（'partial'，标 amber）；
+/// 否则一个都没测过 → "N 源 · " + "未检测"（'pending'，灰；2.2.15：此前
+/// 没测过的组也写「全部正常」，撒旦 207 源一个没测就显示全部正常，假的）；
 /// 否则 "N 源 · " + "全部正常"（'ok'）。
 ({String head, String tail, String tailKind}) checkGroupCountLabel({
   required int total,
   required int dead,
   required int partial,
+  required int tested,
 }) {
   final head = '$total 源 · ';
   if (dead > 0) return (head: head, tail: '$dead 失效', tailKind: 'dead');
   if (partial > 0) {
     return (head: head, tail: '$partial 部分', tailKind: 'partial');
+  }
+  if (total > 0 && tested == 0) {
+    return (head: head, tail: '未检测', tailKind: 'pending');
   }
   return (head: head, tail: '全部正常', tailKind: 'ok');
 }
