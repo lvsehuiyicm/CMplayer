@@ -988,9 +988,9 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   /// 全部聚合：多源结果混排，卡片带源名标注。条目来自 controller.allEntries
-  ///（已按片名相关度排好，2.2.16；不过滤）——页里不再按源拼前缀和，
-  /// 直接按下标取；Obx 粒度不变：外层只订阅排好序的表长 + 各源加载态，
-  /// 条目由 itemBuilder 惰性取。
+  ///（已按片名相关度排好、一个字都不沾的已藏起，2.2.16 排序 → 2.2.18 藏
+  /// 不沾边）——页里不再按源拼前缀和，直接按下标取；Obx 粒度不变：外层只
+  /// 订阅排好序的表长 + 各源加载态，条目由 itemBuilder 惰性取。
   Widget _allGrid(BuildContext context, List<SiteSearchState> states) {
     return Obx(() {
       final entries = controller.allEntries;

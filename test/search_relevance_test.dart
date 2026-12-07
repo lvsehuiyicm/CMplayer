@@ -1,4 +1,4 @@
-// 聚合搜索相关度排序（2.2.16）：只排序、不过滤。
+// 聚合搜索相关度排序（2.2.16 排序 → 2.2.18 藏不沾边）。
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/search/search_relevance.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +63,35 @@ void main() {
       ];
       final sorted = sortSearchEntries(entries, '南京十五日');
       expect(sorted.map((e) => e.value.vodName).toList(), ['洪武', '八月']);
+    });
+  });
+
+  group('sortSearchEntries hideUnrelated（聚合藏不沾边，2.2.18）', () {
+    test('4 档藏起，0–3 档留着，顺序不变', () {
+      final entries = [
+        MapEntry(_site('s1'), _vod('洪武')),
+        MapEntry(_site('s2'), _vod('南京十五日')),
+        MapEntry(_site('s3'), _vod('十五')),
+        MapEntry(_site('s4'), _vod('南京十五日完整版')),
+        MapEntry(_site('s5'), _vod('八月')),
+      ];
+      final sorted =
+          sortSearchEntries(entries, '南京十五日', hideUnrelated: true);
+      expect(sorted.map((e) => e.value.vodName).toList(), [
+        '南京十五日',
+        '南京十五日完整版',
+        '十五',
+      ]);
+    });
+
+    test('全都不沾边时表空', () {
+      final entries = [
+        MapEntry(_site('s1'), _vod('洪武')),
+        MapEntry(_site('s2'), _vod('八月')),
+      ];
+      expect(
+          sortSearchEntries(entries, '南京十五日', hideUnrelated: true),
+          isEmpty);
     });
   });
 }

@@ -407,8 +407,9 @@ class SearchController extends GetxController {
     _maybeSettle();
   }
 
-  /// 聚合视图重排（2.2.16）：把各源结果拼成一张按相关度排好的表。
-  /// 只在每源结算时重算一次；结果上千条时一次排序也是毫秒级。
+  /// 聚合视图重排（2.2.16 排序 → 2.2.18 藏不沾边）：把各源结果拼成一张
+  /// 按相关度排好的表，一个字都不沾的（4 档）不进表。只在每源结算时重算
+  /// 一次；结果上千条时一次排序也是毫秒级。
   /// 聚合视图不翻页（_allGrid 不调 loadMore），单源翻页不影响这张表。
   void _rebuildAllEntries() {
     final flat = <MapEntry<T4Site, T4Vod>>[];
@@ -417,7 +418,8 @@ class SearchController extends GetxController {
         flat.add(MapEntry(s.site, v));
       }
     }
-    allEntries.value = sortSearchEntries(flat, keyword.value);
+    allEntries.value =
+        sortSearchEntries(flat, keyword.value, hideUnrelated: true);
   }
 
   /// 每轮结算（2.1.27）：全部源状态 ≥2（完成/失败）、无排队、无在途
