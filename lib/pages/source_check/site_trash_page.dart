@@ -84,7 +84,7 @@ class _SiteTrashPageState extends State<SiteTrashPage> {
     final site = SiteController.to;
     final r = await SiteTrash.restore(
       e.file,
-      existsKey: (k) => site.byKey(k) != null,
+      existsKey: site.siteExists,
       onRestore: (s) {
         site
           ..addSite(s)
@@ -156,7 +156,7 @@ class _SiteTrashPageState extends State<SiteTrashPage> {
     for (final e in list) {
       final r = await SiteTrash.restore(
         e.file,
-        existsKey: (k) => site.byKey(k) != null,
+        existsKey: site.siteExists,
         onRestore: (s) {
           site
             ..addSite(s)

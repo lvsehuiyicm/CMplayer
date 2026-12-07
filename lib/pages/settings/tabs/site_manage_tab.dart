@@ -1452,7 +1452,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
         children: [
           const Text(
             '在线接口',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
           const SizedBox(width: 8),
           Text(
@@ -1690,7 +1690,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
         children: [
           const Text(
             '本地包接口',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
           const SizedBox(width: 8),
           Text(
@@ -1962,7 +1962,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
         children: [
           const Text(
             '文件夹接口',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
           const SizedBox(width: 8),
           Text(
@@ -2382,7 +2382,7 @@ class _SiteManageTabState extends State<SiteManageTab> {
         children: [
           const Text(
             '单源接口',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
           const SizedBox(width: 8),
           Text(

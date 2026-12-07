@@ -2,6 +2,7 @@ import 'dart:async' show Timer, unawaited;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/pages/source_check/check_grouping.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/site/site_checker.dart';
@@ -100,8 +101,48 @@ class SourceCheckController extends GetxController {
         slowMs: slowMs.value,
       );
 
-  /// 当前范围下的待测源（检测与启停正交：不过滤 disabled，§五-9）
-  List<T4Site> get scopeSites => SiteController.to.sites
+  // ============ 全量范围（2.2.13：检测页显示全部接口） ============
+
+  /// 全量待测源缓存：全部接口站点 + 全部手动/本地源（assembleAllCheckSites
+  /// 拼装）。页面打开时 refreshAllScope() 重算、每次开始检测时重算；同一
+  /// 轮内复用（displayList 每出一个结果就重建，逐次现算太贵）。
+  ({List<T4Site> sites, Map<String, T4Site> byKey, Map<String, SourceProfile> profileByKey})?
+      _allCache;
+
+  ({List<T4Site> sites, Map<String, T4Site> byKey, Map<String, SourceProfile> profileByKey})
+      _buildAllScope() => assembleAllCheckSites(
+            profiles: SiteController.to.profiles,
+            profileSitesOf: SiteController.to.profileSites,
+            manualSites: SiteController.to.allManualSites,
+          );
+
+  ({List<T4Site> sites, Map<String, T4Site> byKey, Map<String, SourceProfile> profileByKey})
+      get _allScope => _allCache ??= _buildAllScope();
+
+  /// 全部待测源（供范围 chips 计数与分组用）。
+  List<T4Site> get allScopeSites => _allScope.sites;
+
+  /// 全量 key→站点（替代 SiteController.to.byKey：后者只查当前接口视图，
+  /// 跨接口的源会被误判「已删」）。
+  T4Site? allSiteByKey(String key) => _allScope.byKey[key];
+
+  /// 某源所属接口（手动/本地源返回 null；供分组用）。
+  SourceProfile? profileOfSiteKey(String key) => _allScope.profileByKey[key];
+
+  /// 某源所属分组 key（与页面 _buildSiteList 的分组口径一致：文件夹优先，
+  /// 其次所属接口，无接口 → 单源组；供组检测取该组全部源）。
+  String groupKeyOfSite(T4Site s) {
+    final folder = SiteController.folderOfSite(s);
+    return checkGroupOf(folder: folder, profile: _allScope.profileByKey[s.key])
+        .key;
+  }
+
+  /// 页面打开 / 开始检测时重算全量缓存（源增删后重进即新数）。
+  void refreshAllScope() => _allCache = _buildAllScope();
+
+  /// 当前范围下的待测源（2.2.13：基底改成全量——全部接口 + 全部手动/本地
+  /// 源；范围 chips 再按类型过滤。检测与启停正交：不过滤 disabled，§五-9）
+  List<T4Site> get scopeSites => _allScope.sites
       .where((s) => scopeMatches(s, scope.value))
       .toList();
 
@@ -136,13 +177,12 @@ class SourceCheckController extends GetxController {
   /// 「全部」范围直接按存在性过滤；其余范围存在性 + scope 双重过滤
   Iterable<SiteCheckResult> _scopeFilterResults(
       Iterable<SiteCheckResult> src) sync* {
-    final site = SiteController.to;
     if (scope.value == SiteCheckScope.all) {
-      yield* src.where((r) => site.byKey(r.siteKey) != null);
+      yield* src.where((r) => _allScope.byKey.containsKey(r.siteKey));
       return;
     }
     for (final r in src) {
-      final s = site.byKey(r.siteKey);
+      final s = _allScope.byKey[r.siteKey];
       if (s == null || scopeMatches(s, scope.value)) yield r;
     }
   }
@@ -152,34 +192,67 @@ class SourceCheckController extends GetxController {
     if (isChecking.value) return 0;
     final last = lastReport.value?.results ?? const <SiteCheckResult>[];
     final run = resultMap;
-    final site = SiteController.to;
     return [
       ...results,
       ...last.where((r) => !run.containsKey(r.siteKey)),
-    ].where((r) => site.byKey(r.siteKey) == null).length;
+    ].where((r) => !_allScope.byKey.containsKey(r.siteKey)).length;
   }
 
   int get scopeCount => isChecking.value ? total.value : scopeSites.length;
 
   // ============ 调度（§2.3） ============
 
-  /// 开始检测（检测中重入 = 提示不叠加，设计裁决「实现取提示更简」）。
-  /// 双守卫：controller 态（重进即重置）+ 引擎静态态（随旧轮存活，
-  /// 退出页面未停干净时仍真）——只看前者会放行被引擎秒拒的空转
+  /// 开始检测（全部接口 × 当前范围 chips；2.2.13：基底是全量，不再只看当前接口）。
+  /// 双守卫：controller 态（重进即重置）+ 引擎静态态（随旧轮存活，退出页面
+  /// 未停干净时仍真）——只看前者会放行被引擎秒拒的空转。
   Future<void> start() async {
     if (isChecking.value || SiteChecker.isChecking) {
       SmartDialog.showToast(
           SiteChecker.isChecking ? '上一轮检测仍在收尾，请稍候' : '已有检测在进行，请先停止');
       return;
     }
+    refreshAllScope();
     final sites = scopeSites;
     if (sites.isEmpty) {
       SmartDialog.showToast('当前范围没有源');
       return;
     }
+    await _runChecks(sites, mergeIntoLastReport: false);
+  }
+
+  /// 单组检测（2.2.13：组头「检测」钮——只测这一个接口；范围 chips 不影响，
+  /// 本轮行在列表里一定显示）。
+  Future<void> startGroup(String groupKey) async {
+    if (isChecking.value || SiteChecker.isChecking) {
+      SmartDialog.showToast(
+          SiteChecker.isChecking ? '上一轮检测仍在收尾，请稍候' : '已有检测在进行，请先停止');
+      return;
+    }
+    refreshAllScope();
+    final sites =
+        _allScope.sites.where((s) => groupKeyOfSite(s) == groupKey).toList();
+    if (sites.isEmpty) {
+      SmartDialog.showToast('这个接口没有源');
+      return;
+    }
+    await _runChecks(sites, mergeIntoLastReport: true);
+  }
+
+  /// 本轮待测源（检测中列表用它判断哪些行是 pending；范围 chips 只过滤
+  /// 非本轮行，本轮行一定显示）。
+  List<T4Site> _runSites = const [];
+
+  /// 一轮检测的公共调度（start / startGroup 共用；双守卫见 start）。
+  /// [mergeIntoLastReport] 为真时新结果并入上次报告（组检测：其他接口的
+  /// 旧结果保留）；为假时整表就是本轮结果（全量检测）。
+  Future<void> _runChecks(
+    List<T4Site> sites, {
+    required bool mergeIntoLastReport,
+  }) async {
     final opt = buildOptions();
     _persistPrefs();
     results.clear();
+    _runSites = sites;
     pendingKeys.assignAll(sites.map((s) => s.key));
     isChecking.value = true;
     stopping.value = false;
@@ -218,11 +291,20 @@ class SourceCheckController extends GetxController {
       SmartDialog.showToast('上一轮检测仍在收尾，请稍后再试');
       return;
     }
-    // 报告整表持久化（已完成部分；停止亦保留）
+    // 报告持久化（已完成部分；停止亦保留）
+    List<SiteCheckResult> all = delivered;
+    if (mergeIntoLastReport) {
+      final deliveredKeys = delivered.map((r) => r.siteKey).toSet();
+      final old = lastReport.value?.results ?? const <SiteCheckResult>[];
+      all = [
+        ...delivered,
+        ...old.where((r) => !deliveredKeys.contains(r.siteKey)),
+      ];
+    }
     final report = SiteCheckReport(
       checkedAt: DateTime.now().millisecondsSinceEpoch,
       options: opt,
-      results: delivered,
+      results: all,
     )
       ..save();
     lastReport.value = report;
@@ -251,22 +333,34 @@ class SourceCheckController extends GetxController {
   /// 列表行模型：结果 + 运行态合并（两态都叠加搜索词过滤）
   List<SiteCheckResult> get displayList {
     if (isChecking.value) {
+      // 检测中：全量顺序出列表——本轮行（结果 / pending）一定显示；其余
+      // 行按范围 chips 过滤，有上次结果的显示上次结果（组检测时其他组
+      // 不消失；2.2.13）。
       final map = resultMap;
+      final last = lastReport.value?.results ?? const <SiteCheckResult>[];
+      final lastMap = {for (final r in last) r.siteKey: r};
+      final runKeys = _runSites.map((s) => s.key).toSet();
       final list = <SiteCheckResult>[];
-      for (final s in scopeSites) {
+      for (final s in _allScope.sites) {
         final r = map[s.key];
-        list.add(r ??
-            SiteCheckResult(
-              siteKey: s.key,
-              siteName: s.name,
-              siteType: typeBadgeOf(s),
-              verdict: SiteVerdict.pending,
-              okSteps: 0,
-              totalSteps: 0,
-              costMs: 0,
-              steps: const [],
-              checkedAt: 0,
-            ));
+        if (r != null) {
+          list.add(r);
+        } else if (runKeys.contains(s.key)) {
+          list.add(SiteCheckResult(
+            siteKey: s.key,
+            siteName: s.name,
+            siteType: typeBadgeOf(s),
+            verdict: SiteVerdict.pending,
+            okSteps: 0,
+            totalSteps: 0,
+            costMs: 0,
+            steps: const [],
+            checkedAt: 0,
+          ));
+        } else if (scopeMatches(s, scope.value)) {
+          final lr = lastMap[s.key];
+          if (lr != null) list.add(lr);
+        }
       }
       return _applyFilter(list);
     }
@@ -344,7 +438,7 @@ class SourceCheckController extends GetxController {
   Future<void> bulkDisable(List<String> keys) async {
     if (keys.isEmpty) return;
     final site = SiteController.to;
-    final alive = keys.where((k) => site.byKey(k) != null).toList();
+    final alive = keys.where(_allScope.byKey.containsKey).toList();
     final missing = keys.length - alive.length;
     if (alive.isEmpty) {
       SmartDialog.showToast('源已不存在');
@@ -367,7 +461,7 @@ class SourceCheckController extends GetxController {
   Future<void> bulkEnable(List<String> keys) async {
     if (keys.isEmpty) return;
     final site = SiteController.to;
-    final alive = keys.where((k) => site.byKey(k) != null).toList();
+    final alive = keys.where(_allScope.byKey.containsKey).toList();
     if (alive.isEmpty) {
       SmartDialog.showToast('源已不存在');
       exitMultiselect();
@@ -384,7 +478,7 @@ class SourceCheckController extends GetxController {
   Future<void> bulkTrash(List<String> keys) async {
     if (keys.isEmpty) return;
     final site = SiteController.to;
-    final alive = keys.where((k) => site.byKey(k) != null).toList();
+    final alive = keys.where(_allScope.byKey.containsKey).toList();
     final missing = keys.length - alive.length;
     if (alive.isEmpty) {
       SmartDialog.showToast('所选源已不在列表中');
@@ -436,7 +530,7 @@ class SourceCheckController extends GetxController {
 
   /// 单源重测（§2.4：列表 ⋮ → 重测，覆盖旧结果）
   Future<void> recheckOne(String key) async {
-    final site = SiteController.to.byKey(key);
+    final site = _allScope.byKey[key];
     if (site == null) {
       SmartDialog.showToast('源已不存在');
       return;

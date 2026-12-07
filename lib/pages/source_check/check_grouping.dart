@@ -1,17 +1,18 @@
+import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/site_service.dart';
 
 /// 源检测结果按接口分组（2.2.10，xu 2026-12-07 拍板：按每个接口名字分）。
 /// 纯函数（可测）：只决定展示层分组，不改检测本身、不改 displayList 的
 /// 行顺序之外的任何语义；没结果的组自然不存在。
 
-/// 接口分组归属：文件夹源 → 文件夹组（名 = 文件夹名）；其余 → 当前激活
-/// 接口组（名 = 接口名，在线/本地包）；无激活接口 → 单源组。
+/// 接口分组归属：文件夹源 → 文件夹组（名 = 文件夹名）；其余 → 该源所属
+/// 接口组（名 = 接口名，在线/本地包）；无所属接口 → 单源组。
 /// [folder] 为 SiteController.folderOfSite 的返回值（null = 不在文件夹）。
-/// 文件夹优先于激活接口：源的物理路径落在导入文件夹里时，按文件夹归属
+/// 文件夹优先于所属接口：源的物理路径落在导入文件夹里时，按文件夹归属
 /// （比接口归属更具体）。
 ({String key, String name, String cat}) checkGroupOf({
   required String? folder,
-  required SourceProfile? activeProfile,
+  required SourceProfile? profile,
 }) {
   if (folder != null) {
     return (
@@ -20,7 +21,7 @@ import 'package:ds_player/services/site/site_service.dart';
       cat: '文件夹',
     );
   }
-  final p = activeProfile;
+  final p = profile;
   if (p != null) {
     return (
       key: 'profile:${p.id}',
@@ -29,6 +30,40 @@ import 'package:ds_player/services/site/site_service.dart';
     );
   }
   return (key: 'single', name: '单源接口', cat: '');
+}
+
+/// 全量待测源拼装（2.2.13：检测不再只看当前接口，而是全部接口 + 全部手动/
+/// 本地源）。纯函数（可测）：只决定待测集合，不碰检测本身。
+/// [profiles] 全部接口（按源管理页顺序）；[profileSitesOf] 按接口 id 取
+/// 该接口的站点（调用方供数：SiteController.profileSites 同款含改名覆盖 +
+/// py/qjs-online 过滤）；[manualSites] 全部手动/本地源注册表。
+/// 顺序 = 接口顺序（各接口内保持原顺序）+ 手动/本地源；按 key 去重，先
+/// 出现者胜；同时返回 key→站点 与 key→所属接口（手动/本地源无所属接口）。
+({List<T4Site> sites, Map<String, T4Site> byKey, Map<String, SourceProfile> profileByKey})
+    assembleAllCheckSites({
+  required List<SourceProfile> profiles,
+  required List<T4Site> Function(String profileId) profileSitesOf,
+  required Iterable<T4Site> manualSites,
+}) {
+  final sites = <T4Site>[];
+  final byKey = <String, T4Site>{};
+  final profileByKey = <String, SourceProfile>{};
+  void add(T4Site s, SourceProfile? p) {
+    if (byKey.containsKey(s.key)) return;
+    byKey[s.key] = s;
+    sites.add(s);
+    if (p != null) profileByKey[s.key] = p;
+  }
+
+  for (final p in profiles) {
+    for (final s in profileSitesOf(p.id)) {
+      add(s, p);
+    }
+  }
+  for (final s in manualSites) {
+    add(s, null);
+  }
+  return (sites: sites, byKey: byKey, profileByKey: profileByKey);
 }
 
 /// 文件夹显示名：去尾斜杠后取最后一段；无斜杠 → 原样。

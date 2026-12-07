@@ -1058,6 +1058,22 @@ class SiteController extends GetxController {
   /// sites = 当前选中项的源（Stage 7 严格单选，三选一）：
   /// 文件夹 → 仅该文件夹的源；profile → 仅该 profile 的站点；
   /// 「不使用接口」→ 全部手动/本地源。手动源不再混进接口里。
+  /// 接口站点可用性过滤（2.2.13 抽出供 profileSites 与 _rebuildSites 共用；
+  /// 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能 api 为
+  /// .js（drpy2/catvod，非 py 脚本）——过滤防止误走 py 链路；qjs-online
+  /// 对称校验 api 必须含 .js）。
+  static bool isUsableProfileSite(T4Site s) =>
+      (s.sourceType != 'py-online' || s.api.contains('.py')) &&
+      (s.sourceType != 'qjs-online' || s.api.contains('.js'));
+
+  /// 某接口的全部站点（2.2.13：检测全量范围用；与 _rebuildSites 同口径：
+  /// 改名覆盖表 + py/qjs-online api 过滤）。
+  List<T4Site> profileSites(String id) =>
+      _loadProfileSites(id).where(isUsableProfileSite).toList();
+
+  /// 全部手动/本地源注册表（与选中项无关、永远完整；2.2.13：检测全量范围用）。
+  Iterable<T4Site> get allManualSites => _manualSites.values;
+
   /// 手动源取注册表 [_manualSites]（与选中项无关、永远完整），
   /// 不再从内存视图/快照播种（视图在文件夹模式下是裁剪过的）。
   void _rebuildSites() {
@@ -1074,16 +1090,8 @@ class SiteController extends GetxController {
     } else {
       if (active != null) {
         // 仅该 profile 的站点（Stage 7 严格单选：手动源不混入接口；
-        // 自愈过滤：旧持久化数据里 type=3 全量收录期的 py-online 条目可能
-        // api 为 .js（drpy2/catvod，非 py 脚本）——过滤防止误走 py 链路；
-        // qjs-online 对称校验 api 必须含 .js
-        merged.addAll(
-          _loadProfileSites(active.id).where(
-            (s) =>
-                (s.sourceType != 'py-online' || s.api.contains('.py')) &&
-                (s.sourceType != 'qjs-online' || s.api.contains('.js')),
-          ),
-        );
+        // 可用性过滤见 isUsableProfileSite）
+        merged.addAll(profileSites(active.id));
       } else {
         // 「不使用接口」：全部手动/本地源
         merged.addAll(_manualSites.values);
@@ -2605,6 +2613,17 @@ class SiteController extends GetxController {
 
   T4Site? byKey(String? key) =>
       key == null ? null : sites.firstWhereOrNull((s) => s.key == key);
+
+  /// 任意接口/手动源里是否已有该 key（2.2.13：回收站恢复的冲突判定——
+  /// byKey 只查当前接口视图，跨接口的源会被误判「不存在」而重复恢复；
+  /// 查原始持久化，不套 py/qjs-online 可用性过滤——冲突判定只认 key 在不在）。
+  bool siteExists(String key) {
+    if (_manualSites.containsKey(key)) return true;
+    for (final p in profiles) {
+      if (_loadProfileSites(p.id).any((s) => s.key == key)) return true;
+    }
+    return false;
+  }
 
   /// push_agent 站点（宽松匹配 endsWith，兼容 drpyS_push_agent，docs/t4/PUSH-PROTOCOL.md）
   T4Site? get pushAgent => sites.firstWhereOrNull(

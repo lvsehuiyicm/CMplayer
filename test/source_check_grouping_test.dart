@@ -1,13 +1,17 @@
+import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/source_check/check_grouping.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+T4Site _site(String key, [String? name]) =>
+    T4Site(key: key, name: name ?? key, api: 'https://x/$key');
 
 void main() {
   group('checkGroupOf（接口分组归属）', () {
     test('文件夹源 → 文件夹组，名取文件夹名', () {
       final g = checkGroupOf(
         folder: '/storage/emulated/0/影视py',
-        activeProfile: null,
+        profile: null,
       );
       expect(g.key, 'folder:/storage/emulated/0/影视py');
       expect(g.name, '影视py');
@@ -25,7 +29,7 @@ void main() {
         name: '撒旦',
         url: 'https://example.com/x.json',
       );
-      final g = checkGroupOf(folder: null, activeProfile: p);
+      final g = checkGroupOf(folder: null, profile: p);
       expect(g.key, 'profile:abc12345');
       expect(g.name, '撒旦');
       expect(g.cat, '在线');
@@ -37,29 +41,44 @@ void main() {
         name: '本地包',
         url: 'file:///sdcard/x.json',
       );
-      final g = checkGroupOf(folder: null, activeProfile: p);
+      final g = checkGroupOf(folder: null, profile: p);
       expect(g.key, 'profile:def67890');
       expect(g.name, '本地包');
       expect(g.cat, '本地包');
     });
 
-    test('文件夹优先于激活接口', () {
+    test('文件夹优先于所属接口', () {
       final p = SourceProfile(
         id: 'abc12345',
         name: '撒旦',
         url: 'https://example.com/x.json',
       );
-      final g = checkGroupOf(folder: '/sdcard/影视py', activeProfile: p);
+      final g = checkGroupOf(folder: '/sdcard/影视py', profile: p);
       expect(g.key, startsWith('folder:'));
       expect(g.name, '影视py');
       expect(g.cat, '文件夹');
     });
 
-    test('无文件夹无激活接口 → 单源组', () {
-      final g = checkGroupOf(folder: null, activeProfile: null);
+    test('无文件夹无所属接口 → 单源组', () {
+      final g = checkGroupOf(folder: null, profile: null);
       expect(g.key, 'single');
       expect(g.name, '单源接口');
       expect(g.cat, isEmpty);
+    });
+
+    test('所属接口不同 → 各归各的组（2.2.13：不再用当前激活接口）', () {
+      final p1 = SourceProfile(
+        id: 'p1',
+        name: '撒旦',
+        url: 'https://a/x.json',
+      );
+      final p2 = SourceProfile(
+        id: 'p2',
+        name: '群内',
+        url: 'https://b/x.json',
+      );
+      expect(checkGroupOf(folder: null, profile: p1).key, 'profile:p1');
+      expect(checkGroupOf(folder: null, profile: p2).key, 'profile:p2');
     });
   });
 
@@ -83,6 +102,82 @@ void main() {
       expect(l.head, '76 源 · ');
       expect(l.tail, '全部正常');
       expect(l.tailKind, 'ok');
+    });
+  });
+
+  group('assembleAllCheckSites（全量待测源拼装，2.2.13）', () {
+    test('顺序：接口顺序 + 手动源在后；profileByKey 只记接口源', () {
+      final p1 = SourceProfile(
+        id: 'p1',
+        name: '撒旦',
+        url: 'https://a/x.json',
+      );
+      final p2 = SourceProfile(
+        id: 'p2',
+        name: '本地包',
+        url: 'file:///sdcard/x.json',
+      );
+      final r = assembleAllCheckSites(
+        profiles: [p1, p2],
+        profileSitesOf: (id) =>
+            id == 'p1' ? [_site('a1'), _site('a2')] : [_site('b1')],
+        manualSites: [_site('local_py_m1'), _site('manual_m2')],
+      );
+      expect(
+        r.sites.map((s) => s.key).toList(),
+        ['a1', 'a2', 'b1', 'local_py_m1', 'manual_m2'],
+      );
+      expect(r.profileByKey['a1'], p1);
+      expect(r.profileByKey['b1'], p2);
+      expect(r.profileByKey.containsKey('local_py_m1'), isFalse);
+      expect(r.byKey['a2']?.key, 'a2');
+    });
+
+    test('同 key 去重：先出现者胜（接口优先于手动源）', () {
+      final p1 = SourceProfile(
+        id: 'p1',
+        name: '撒旦',
+        url: 'https://a/x.json',
+      );
+      final r = assembleAllCheckSites(
+        profiles: [p1],
+        profileSitesOf: (_) => [_site('dup')],
+        manualSites: [_site('dup', '手动同名')],
+      );
+      expect(r.sites.length, 1);
+      expect(r.sites.single.name, 'dup');
+      expect(r.profileByKey['dup'], p1);
+    });
+
+    test('同一源在两个接口里 → 只留第一个接口的', () {
+      final p1 = SourceProfile(
+        id: 'p1',
+        name: '撒旦',
+        url: 'https://a/x.json',
+      );
+      final p2 = SourceProfile(
+        id: 'p2',
+        name: '群内',
+        url: 'https://b/x.json',
+      );
+      final r = assembleAllCheckSites(
+        profiles: [p1, p2],
+        profileSitesOf: (_) => [_site('shared')],
+        manualSites: const <T4Site>[],
+      );
+      expect(r.sites.length, 1);
+      expect(r.profileByKey['shared'], p1);
+    });
+
+    test('空输入 → 空', () {
+      final r = assembleAllCheckSites(
+        profiles: const [],
+        profileSitesOf: (_) => <T4Site>[],
+        manualSites: const <T4Site>[],
+      );
+      expect(r.sites, isEmpty);
+      expect(r.byKey, isEmpty);
+      expect(r.profileByKey, isEmpty);
     });
   });
 }

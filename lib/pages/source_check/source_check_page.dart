@@ -49,6 +49,20 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
   void initState() {
     super.initState();
     _bindActions();
+    // 全量缓存重算（2.2.13：检测页显示全部接口；源增删后重进即新数）。
+    c.refreshAllScope();
+  }
+
+  /// 开始检测（全部接口）：先把所有分组收起来（2.2.13），再跑。
+  void _startAll() {
+    setState(() => _expandedGroups.clear());
+    c.start();
+  }
+
+  /// 单组检测：先把所有分组收起来，再只测这一组。
+  void _startGroup(String key) {
+    setState(() => _expandedGroups.clear());
+    c.startGroup(key);
   }
 
   @override
@@ -62,7 +76,7 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
 
   void _bindActions() {
     UiActions.bindScope('sitecheck', {
-      'sitecheck.start': c.start,
+      'sitecheck.start': _startAll,
       'sitecheck.stop': c.stop,
       for (final s in SiteCheckScope.values)
         'sitecheck.scope.${s.name}': () => c.scope.value = s,
@@ -431,10 +445,10 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
                 for (final s in SiteCheckScope.values)
                   _chip(
                     label: _scopeLabel(s),
-                    // 数量按全量 sites 静态统计（2026-10-06 修：此前基于
+                    // 数量按全量待测源静态统计（2.2.13：全部接口；2026-10-06 修：此前基于
                     // 当前选中范围的 scopeSites 二次过滤，选中「在线」后
                     // 全部/手动/本地 chip 数字全被带偏——反人类实锤）
-                    count: SiteController.to.sites
+                    count: c.allScopeSites
                         .where((x) => scopeMatches(x, s))
                         .length,
                     on: c.scope.value == s,
@@ -494,7 +508,7 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: c.start,
+              onPressed: _startAll,
               child: const Text('开始检测'),
             ),
           ),
@@ -802,15 +816,15 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
     }
     // 按接口分组（2.2.10）：profile 组 / 文件夹组 / 单源组；组顺序 =
     // displayList 里首次出现的顺序；没结果的组自然不存在。分组是纯展示层，
-    // displayList 已含范围/筛选/搜索过滤。
-    final site = SiteController.to;
-    final active = site.activeProfile;
+    // displayList 已含范围/筛选/搜索过滤。2.2.13：每行按该源自己的所属
+    // 接口分组（不再用当前激活接口——全量列表里有多个接口）。
     final groups =
         <String, ({String name, String cat, List<SiteCheckResult> rows})>{};
     for (final r in list) {
-      final s = site.byKey(r.siteKey);
+      final s = c.allSiteByKey(r.siteKey);
       final folder = s == null ? null : SiteController.folderOfSite(s);
-      final g = checkGroupOf(folder: folder, activeProfile: active);
+      final g = checkGroupOf(
+          folder: folder, profile: c.profileOfSiteKey(r.siteKey));
       final entry = groups[g.key];
       if (entry == null) {
         groups[g.key] = (name: g.name, cat: g.cat, rows: [r]);
@@ -841,6 +855,10 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
               ? _expandedGroups.remove(key)
               : _expandedGroups.add(key);
         }),
+      // 组头「检测」钮（2.2.13：只测这一组；同 owner，随 build 刷新）
+      for (final key in groups.keys)
+        'sitecheck.group.check.${siteCheckSafeKeyOf(key)}': () =>
+            _startGroup(key),
     });
     return [
       for (final e in groups.entries) ..._buildGroup(e.key, e.value),
@@ -873,6 +891,9 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
               ? _expandedGroups.remove(key)
               : _expandedGroups.add(key);
         }),
+        // 检测中不许另开一轮（2.2.13：组检测钮；开始检测时先收起全部分组，
+        // 见 _startGroup）。
+        onCheck: c.isChecking.value ? null : () => _startGroup(key),
       ),
     ];
     if (!expanded) {
@@ -1062,6 +1083,7 @@ class _GroupHeader extends StatelessWidget {
     required this.count,
     required this.expanded,
     required this.onToggle,
+    required this.onCheck,
   });
 
   final String name;
@@ -1069,6 +1091,10 @@ class _GroupHeader extends StatelessWidget {
   final ({String head, String tail, String tailKind}) count;
   final bool expanded;
   final VoidCallback onToggle;
+
+  /// 组检测回调（2.2.13：只测这一组；检测中为 null——钮置灰不可点，
+  /// 占位不变，布局不跳）。
+  final VoidCallback? onCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -1102,7 +1128,7 @@ class _GroupHeader extends StatelessWidget {
                 child: Text(
                   name,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: cs.primary,
                   ),
@@ -1113,13 +1139,13 @@ class _GroupHeader extends StatelessWidget {
                 const SizedBox(width: 5),
                 Text(
                   '· $cat',
-                  style: TextStyle(fontSize: 12, color: AppColors.text3),
+                  style: TextStyle(fontSize: 13, color: AppColors.text3),
                 ),
               ],
               const Spacer(),
               Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 12, color: AppColors.text3),
+                  style: TextStyle(fontSize: 13, color: AppColors.text3),
                   children: [
                     TextSpan(text: count.head),
                     TextSpan(
@@ -1132,6 +1158,30 @@ class _GroupHeader extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // 组检测钮（2.2.13）：内层手势优先于外层 InkWell 的展开/收起，
+              // 点钮只测组、不展开组；检测中置灰占位，布局不跳。
+              GestureDetector(
+                onTap: onCheck,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: onCheck == null ? AppColors.text3 : cs.primary,
+                    ),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(
+                    '检测',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color:
+                          onCheck == null ? AppColors.text3 : cs.primary,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 2),
