@@ -76,12 +76,12 @@ void main() {
     });
 
     test('旧格式（2.2.15 单源）读出来当 jar 格', () async {
-      File('${tmp.path}/site-check-crash-marker.json')
-        ..writeAsStringSync(JsonUtils.encode({
-          'siteKey': 'k9',
-          'siteName': '旧格式源',
-          'startedAt': 1796641000000,
-        }));
+      File('${tmp.path}/site-check-crash-marker.json').writeAsStringSync(
+          JsonUtils.encode({
+            'siteKey': 'k9',
+            'siteName': '旧格式源',
+            'startedAt': 1796641000000,
+          }));
       final m = await SiteCheckCrashMarker.read();
       final jar = (m!['slots'] as Map)['jar'] as Map;
       expect(jar['siteKey'], 'k9');
