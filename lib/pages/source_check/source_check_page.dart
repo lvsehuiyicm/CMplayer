@@ -55,13 +55,13 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
 
   /// 开始检测（全部接口）：先把所有分组收起来（2.2.13），再跑。
   void _startAll() {
-    setState(() => _expandedGroups.clear());
+    setState(_expandedGroups.clear);
     c.start();
   }
 
   /// 单组检测：先把所有分组收起来，再只测这一组。
   void _startGroup(String key) {
-    setState(() => _expandedGroups.clear());
+    setState(_expandedGroups.clear);
     c.startGroup(key);
   }
 
