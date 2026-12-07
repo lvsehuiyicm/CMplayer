@@ -42,10 +42,12 @@ List<MapEntry<T4Site, T4Vod>> sortSearchEntries(
     final r = searchRelevance(e.$2.value.vodName, keyword);
     return (entry: e.$2, tier: r.tier, shared: r.shared, index: e.$1);
   }).toList();
-  scored.sort((a, b) {
-    if (a.tier != b.tier) return a.tier.compareTo(b.tier);
-    if (a.shared != b.shared) return b.shared.compareTo(a.shared);
-    return a.index.compareTo(b.index);
-  });
-  return scored.map((e) => e.entry).toList();
+  return (scored
+        ..sort((a, b) {
+          if (a.tier != b.tier) return a.tier.compareTo(b.tier);
+          if (a.shared != b.shared) return b.shared.compareTo(a.shared);
+          return a.index.compareTo(b.index);
+        }))
+      .map((e) => e.entry)
+      .toList();
 }
