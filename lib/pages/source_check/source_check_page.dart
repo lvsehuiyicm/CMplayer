@@ -815,9 +815,10 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
       ];
     }
     // 按接口分组（2.2.10）：profile 组 / 文件夹组 / 单源组；组顺序 =
-    // displayList 里首次出现的顺序；没结果的组自然不存在。分组是纯展示层，
-    // displayList 已含范围/筛选/搜索过滤。2.2.13：每行按该源自己的所属
-    // 接口分组（不再用当前激活接口——全量列表里有多个接口）。
+    // displayList 里首次出现的顺序。分组是纯展示层，displayList 已含
+    // 范围/筛选/搜索过滤。2.2.13：每行按该源自己的所属接口分组（不再用
+    // 当前激活接口——全量列表里有多个接口）。2.2.14：闲时 displayList
+    // 也含全部接口的未检测行，没结果的组也列出来。
     final groups =
         <String, ({String name, String cat, List<SiteCheckResult> rows})>{};
     for (final r in list) {
@@ -896,7 +897,9 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         onCheck: c.isChecking.value ? null : () => _startGroup(key),
       ),
     ];
-    if (!expanded) {
+    // 展开时才出里边的行（2.2.14 根因修：2.2.11 写反成 !expanded，组默认
+    // 全摊开，点「开始检测」清空展开集反而全展开；收起态只剩组头）。
+    if (expanded) {
       for (final r in g.rows) {
         out.add(_siteRow(r));
       }
@@ -913,6 +916,8 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
       selected: c.selected.contains(r.siteKey),
       multiselect: c.multiselect.value,
       disabled: SiteController.to.isSiteDisabled(r.siteKey),
+      // 检测中 pending 行写「待检测」，闲时没测过的行写「未检测」（2.2.14）。
+      isChecking: c.isChecking.value,
       onToggleExpand: () => setState(() {
         _expanded.contains(r.siteKey)
             ? _expanded.remove(r.siteKey)
@@ -1208,6 +1213,7 @@ class _SiteRow extends StatelessWidget {
     required this.selected,
     required this.multiselect,
     required this.disabled,
+    required this.isChecking,
     required this.onToggleExpand,
     required this.onLongPress,
     required this.onToggleSelect,
@@ -1221,6 +1227,9 @@ class _SiteRow extends StatelessWidget {
   final bool selected;
   final bool multiselect;
   final bool disabled;
+
+  /// 检测进行中（2.2.14：pending 行据此写「待检测」或「未检测」）。
+  final bool isChecking;
   final VoidCallback onToggleExpand;
   final VoidCallback onLongPress;
   final VoidCallback onToggleSelect;
@@ -1376,7 +1385,10 @@ class _SiteRow extends StatelessWidget {
   }
 
   String _subtitle() {
-    if (result.verdict == SiteVerdict.pending) return '待检测';
+    // pending 行：检测中是「待检测」，闲时没测过是「未检测」（2.2.14）。
+    if (result.verdict == SiteVerdict.pending) {
+      return isChecking ? '待检测' : '未检测';
+    }
     if (result.verdict == SiteVerdict.checking) return '检测中…';
     if (result.verdict == SiteVerdict.notSupported) return '引擎未装 · 秒回不烧超时';
     final firstError = result.steps

@@ -1,5 +1,6 @@
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/source_check/check_grouping.dart';
+import 'package:ds_player/services/site/site_checker.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -178,6 +179,70 @@ void main() {
       expect(r.sites, isEmpty);
       expect(r.byKey, isEmpty);
       expect(r.profileByKey, isEmpty);
+    });
+  });
+
+  group('assembleIdleCheckRows（闲时列表合成，2.2.14）', () {
+    SiteCheckResult _result(String key, [String verdict = 'healthy']) =>
+        SiteCheckResult(
+          siteKey: key,
+          siteName: key,
+          siteType: 'py',
+          verdict: verdict,
+          okSteps: 4,
+          totalSteps: 4,
+          costMs: 100,
+          steps: const [],
+          checkedAt: 1,
+        );
+
+    test('没测过的源 → pending 行（未检测），名字/类型照抄', () {
+      final rows = assembleIdleCheckRows(
+        sites: [_site('a1', '源一'), _site('a2', '源二')],
+        resultsByKey: const {},
+        siteTypeOf: (_) => 'py',
+      );
+      expect(rows.length, 2);
+      expect(rows[0].siteKey, 'a1');
+      expect(rows[0].siteName, '源一');
+      expect(rows[0].siteType, 'py');
+      expect(rows[0].verdict, SiteVerdict.pending);
+      expect(rows[0].okSteps, 0);
+      expect(rows[0].totalSteps, 0);
+      expect(rows[1].siteKey, 'a2');
+    });
+
+    test('有结果的源 → 原样保留上次结果，不补 pending', () {
+      final old = _result('a1');
+      final rows = assembleIdleCheckRows(
+        sites: [_site('a1'), _site('a2')],
+        resultsByKey: {'a1': old},
+        siteTypeOf: (_) => 'py',
+      );
+      expect(rows.length, 2);
+      expect(identical(rows[0], old), isTrue);
+      expect(rows[0].verdict, SiteVerdict.healthy);
+      expect(rows[1].verdict, SiteVerdict.pending);
+    });
+
+    test('顺序 = 待测源顺序；结果表里多余的 key 忽略', () {
+      final rows = assembleIdleCheckRows(
+        sites: [_site('b'), _site('a')],
+        resultsByKey: {'a': _result('a'), 'ghost': _result('ghost')},
+        siteTypeOf: (_) => 'qjs',
+      );
+      expect(rows.map((r) => r.siteKey).toList(), ['b', 'a']);
+      expect(rows[0].verdict, SiteVerdict.pending);
+      expect(rows[1].verdict, SiteVerdict.healthy);
+    });
+
+    test('空输入 → 空', () {
+      final rows = assembleIdleCheckRows(
+        sites: const [],
+        resultsByKey: const {},
+        siteTypeOf: (_) => 'py',
+      );
+      expect(rows, isEmpty);
     });
   });
 }

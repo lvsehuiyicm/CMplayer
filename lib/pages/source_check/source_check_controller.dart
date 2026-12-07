@@ -364,9 +364,15 @@ class SourceCheckController extends GetxController {
       }
       return _applyFilter(list);
     }
-    // 本轮结果优先（重测覆盖），其余回落上次报告；scope 过滤与统计卡
-    // 同口径（2026-10-06 修订：切范围后列表跟随，不再显示范围外旧报告）
-    return _applyFilter(_scopeFilterResults(_mergedResults).toList());
+    // 闲时也列全部接口（2.2.14）：有结果的显示上次结果，没测过的补未检测
+    // 行（assembleIdleCheckRows），点组头「检测」就能只测它；范围 chips
+    // 只过滤待测源，统计卡口径不变（仍用 _mergedResults）。
+    final merged = {for (final r in _mergedResults) r.siteKey: r};
+    return _applyFilter(assembleIdleCheckRows(
+      sites: scopeSites,
+      resultsByKey: merged,
+      siteTypeOf: typeBadgeOf,
+    ));
   }
 
   List<SiteCheckResult> _applyFilter(List<SiteCheckResult> list) {

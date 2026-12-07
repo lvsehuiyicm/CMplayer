@@ -1,9 +1,10 @@
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/site/site_checker.dart';
 import 'package:ds_player/services/site/site_service.dart';
 
 /// 源检测结果按接口分组（2.2.10，xu 2026-12-07 拍板：按每个接口名字分）。
-/// 纯函数（可测）：只决定展示层分组，不改检测本身、不改 displayList 的
-/// 行顺序之外的任何语义；没结果的组自然不存在。
+/// 纯函数（可测）：只决定展示层分组与闲时行合成，不改检测本身、不改统计
+/// 口径；2.2.14 起闲时也列全部接口（没测过的补未检测行）。
 
 /// 接口分组归属：文件夹源 → 文件夹组（名 = 文件夹名）；其余 → 该源所属
 /// 接口组（名 = 接口名，在线/本地包）；无所属接口 → 单源组。
@@ -64,6 +65,40 @@ import 'package:ds_player/services/site/site_service.dart';
     add(s, null);
   }
   return (sites: sites, byKey: byKey, profileByKey: profileByKey);
+}
+
+/// 闲时列表合成（2.2.14：检测页闲时也列全部接口，没测过的源显示未检测，
+/// 点组头「检测」就能只测它——此前闲时只显示上次报告里的源，没测过的组
+/// 根本不出现）。纯函数（可测）：只决定行集合，不碰检测本身、不改统计
+/// 口径（统计卡仍用 _mergedResults）。
+/// [sites] 已按范围 chips 过滤的待测源（调用方供数：scopeSites）；
+/// [resultsByKey] 本轮 + 上次报告的合并表（_mergedResults）；
+/// [siteTypeOf] 取类型徽标（调用方供数：typeBadgeOf）。
+List<SiteCheckResult> assembleIdleCheckRows({
+  required List<T4Site> sites,
+  required Map<String, SiteCheckResult> resultsByKey,
+  required String Function(T4Site site) siteTypeOf,
+}) {
+  final rows = <SiteCheckResult>[];
+  for (final s in sites) {
+    final r = resultsByKey[s.key];
+    if (r != null) {
+      rows.add(r);
+    } else {
+      rows.add(SiteCheckResult(
+        siteKey: s.key,
+        siteName: s.name,
+        siteType: siteTypeOf(s),
+        verdict: SiteVerdict.pending,
+        okSteps: 0,
+        totalSteps: 0,
+        costMs: 0,
+        steps: const [],
+        checkedAt: 0,
+      ));
+    }
+  }
+  return rows;
 }
 
 /// 文件夹显示名：去尾斜杠后取最后一段；无斜杠 → 原样。
