@@ -1225,7 +1225,7 @@ class SiteController extends GetxController {
       final p = _createProfile(url, enabled: i == 0);
       profiles.add(p);
       try {
-        final data = configMapOf(await T4Request.get(url));
+        final data = configMapOf(await T4Request.getConfig(url));
         if (data != null) {
           _storeLives(data);
           _storeParses(p.id, data);
@@ -1304,7 +1304,7 @@ class SiteController extends GetxController {
     final profile = profiles.firstWhereOrNull((p) => p.id == id);
     if (profile == null || profile.url.isEmpty) return false;
     try {
-      var respFuture = T4Request.get(profile.url);
+      var respFuture = T4Request.getConfig(profile.url);
       if (timeout != null) respFuture = respFuture.timeout(timeout);
       final data = configMapOf(await respFuture);
       if (data == null) {

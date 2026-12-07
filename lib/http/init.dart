@@ -99,6 +99,33 @@ abstract final class T4Request {
     }
   }
 
+  /// 在线接口配置拉取专用 UA：壳子拉配置的标准身份（Koreplay 实测同款）。
+  /// 部分接口站按 UA 分流（Vary: User-Agent），默认 CMplayer/2.0 会被
+  /// 302 到主页拿不到配置；只改配置拉取，不动全局默认 UA。
+  static const configUserAgent = 'okhttp/3.12.11';
+
+  /// GET（在线接口配置专用）：与 [get] 同口径，唯独 UA 换成壳子身份。
+  /// `file://` 本地配置同样走读盘短路（UA 无意义但口径一致）。
+  static Future<dynamic> getConfig(String url) async {
+    if (kDebugMode) debugPrint('T4REQ-CFG: $url');
+    final dynamic local = await _readLocalIfFileUrl(url);
+    if (!identical(local, _noLocal)) return local;
+    try {
+      return (await dio.get(
+        url,
+        options: Options(
+          headers: const {'user-agent': configUserAgent},
+        ),
+      ))
+          .data;
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint('T4Request getConfig error: $url -> ${e.message}');
+      }
+      return null;
+    }
+  }
+
   /// POST JSON（P2 动作接口预留）
   static Future<dynamic> post(String url, Object data) async {
     try {

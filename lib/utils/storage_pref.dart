@@ -783,13 +783,15 @@ abstract final class Pref {
       try {
         final v = jsonDecode(raw);
         if (v is List && v.isNotEmpty) {
-          // 旧默认那条（本机地址）当作没设过：构造时直接滤掉，只滤这一条，
-          // 用户其他条目不动；滤完空了就落到默认播种
+          // 只跳过空地址。用户亲手加的条目一律保留——哪怕是旧本机地址
+          // 127.0.0.1:9321（以前直接滤掉，加完列表里看不见，是 bug）；
+          // 旧默认的迁移由下面的默认播种经 _danmakuApiOrDefault 处理，
+          // 不靠这里过滤；滤完空了就落到默认播种
           final list = <Map<String, String>>[];
           for (final e in v) {
             if (e is! Map) continue;
             final url = '${e['url']}';
-            if (url.isEmpty || url == _legacyLocalDanmakuApi) continue;
+            if (url.isEmpty) continue;
             list.add({'name': '${e['name'] ?? ''}', 'url': url});
           }
           if (list.isNotEmpty) return list;
