@@ -253,4 +253,83 @@ void main() {
           contains('子目录'));
     });
   });
+
+  group('uniqueImportName（单源导入撞名，2.2.5）', () {
+    late Directory dest;
+    late Directory clash;
+    setUp(() {
+      dest = Directory.systemTemp.createTempSync('unique_import_dest');
+      clash = Directory.systemTemp.createTempSync('unique_import_clash');
+    });
+    tearDown(() {
+      dest.deleteSync(recursive: true);
+      clash.deleteSync(recursive: true);
+    });
+
+    test('不撞名 → 原名', () {
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        'a.py',
+      );
+    });
+
+    test('同名已在导入文件夹里 → 加 (1)', () {
+      File('${clash.path}/a.py').writeAsStringSync('old');
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        'a (1).py',
+      );
+    });
+
+    test('(1) 也被占了 → 加 (2)', () {
+      File('${clash.path}/a.py').writeAsStringSync('old');
+      File('${dest.path}/a (1).py').writeAsStringSync('different');
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        'a (2).py',
+      );
+    });
+
+    test('内置目录已有同内容副本 → null（重导幂等）', () {
+      File('${dest.path}/a.py').writeAsBytesSync([1, 2, 3]);
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        isNull,
+      );
+    });
+
+    test('重导同名文件：候选 (1) 已有同内容副本 → null', () {
+      File('${clash.path}/a.py').writeAsStringSync('old');
+      File('${dest.path}/a (1).py').writeAsBytesSync([1, 2, 3]);
+      expect(
+        PySourceStore.uniqueImportName(
+          'a.py',
+          [1, 2, 3],
+          dest.path,
+          [clash.path],
+        ),
+        isNull,
+      );
+    });
+  });
 }

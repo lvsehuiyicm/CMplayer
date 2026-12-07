@@ -72,16 +72,16 @@ class _SiteManageTabState extends State<SiteManageTab> {
   bool _showDefaultLiveList = false;
 
   /// 在线接口卡展开/收起（2.1.34）：默认展开
-  bool _onlineExpanded = true;
+  bool _onlineExpanded = false;
 
   /// 本地包接口卡展开/收起（2.2.2）：默认展开
-  bool _localExpanded = true;
+  bool _localExpanded = false;
 
   /// 文件夹接口卡展开/收起（2.2.3）：默认展开
-  bool _folderExpanded = true;
+  bool _folderExpanded = false;
 
   /// 单源接口卡展开/收起（2.2.4）：默认展开
-  bool _singleExpanded = true;
+  bool _singleExpanded = false;
 
   /// 回收站条目数（「回收站 N」入口角标，SOURCE-CHECK-DESIGN §4.1；
   /// 删除/恢复动作后随 setState 重拉）
@@ -2666,13 +2666,19 @@ class _SiteManageTabState extends State<SiteManageTab> {
     SmartDialog.showLoading(msg: '正在导入…');
     try {
       if (pyPaths.isNotEmpty) {
-        final r = await PySourceStore.importFromSaf(pyPaths);
+        final r = await PySourceStore.importFromSaf(
+          pyPaths,
+          avoidClashDirs: Pref.importedSourceFolders,
+        );
         imported += r.imported;
         errors.addAll(r.errors);
         await site.syncPyLocalSources(force: true);
       }
       if (jsPaths.isNotEmpty) {
-        final r = await QjsSourceStore.importFromSaf(jsPaths);
+        final r = await QjsSourceStore.importFromSaf(
+          jsPaths,
+          avoidClashDirs: Pref.importedSourceFolders,
+        );
         imported += r.imported;
         errors.addAll(r.errors);
         await site.syncQjsLocalSources();

@@ -264,7 +264,9 @@ class _PySourcesPageState extends State<PySourcesPage>
       if (res.isEmpty) return;
       SmartDialog.showLoading(msg: '正在导入…');
       final result = await PySourceStore.importFromSaf(
-          res.map((f) => f.path).whereType<String>().toList());
+        res.map((f) => f.path).whereType<String>().toList(),
+        avoidClashDirs: Pref.importedSourceFolders,
+      );
       SmartDialog.dismiss(status: SmartStatus.loading);
       // 刚拷入新文件：必须强制重扫（15s 去重窗口不能挡住导入结果）
       await SiteController.to.syncPyLocalSources(force: true);

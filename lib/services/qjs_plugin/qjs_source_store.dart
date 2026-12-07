@@ -31,10 +31,13 @@ class QjsSourceStore {
 
   /// 从任意位置导入 .js 单文件（单源接口卡 +，py importFromSaf 同款）：
   /// 拷入内置本地源目录，同名同内容幂等（不重复拷），其余同名覆盖；
-  /// 返回（导入数，错误）。
+  /// 同名文件已在导入文件夹里时，key 会撞（key 只认文件名），同步后仍算
+  /// 文件夹源、单源卡里看不见（2.2.5 实锤）；此时改一个不重的名字再拷，
+  /// 让它单独成一个单源。返回（导入数，错误）。
   static Future<({int imported, List<String> errors})> importFromSaf(
-    List<String> paths,
-  ) async {
+    List<String> paths, {
+    List<String> avoidClashDirs = const [],
+  }) async {
     var imported = 0;
     final errors = <String>[];
     final dir = await localDir();
@@ -47,18 +50,62 @@ class QjsSourceStore {
           errors.add('$name：不是 .js 文件');
           continue;
         }
-        final dst = File('${dir.path}/$name');
-        if (dst.existsSync() &&
-            _bytesEq.equals(src.readAsBytesSync(), dst.readAsBytesSync())) {
-          continue; // 同名同内容幂等
-        }
-        src.copySync(dst.path);
+        final srcBytes = src.readAsBytesSync();
+        final dstName =
+            uniqueImportName(name, srcBytes, dir.path, avoidClashDirs);
+        if (dstName == null) continue; // 已有同内容副本，幂等跳过
+        src.copySync('${dir.path}/$dstName');
         imported++;
       } catch (e) {
         errors.add('$name：$e');
       }
     }
     return (imported: imported, errors: errors);
+  }
+
+  /// 导入目标文件名（2.2.5，py uniqueImportName 同款）：原名在内置目录
+  /// 已有同内容副本 → null（跳过）；原名不跟导入文件夹撞 → 原名；撞了 →
+  /// stem 后加 " (1)"、" (2)"… 直到在内置目录与各导入文件夹里都不重名
+  /// （候选已在内置目录且同内容也返回 null，保证重导幂等）。
+  static String? uniqueImportName(
+    String name,
+    List<int> srcBytes,
+    String destDir,
+    List<String> avoidClashDirs,
+  ) {
+    bool inClash(String n) {
+      for (final d in avoidClashDirs) {
+        if (File('$d/$n').existsSync()) return true;
+      }
+      return false;
+    }
+
+    final direct = File('$destDir/$name');
+    if (direct.existsSync() &&
+        _bytesEq.equals(srcBytes, direct.readAsBytesSync())) {
+      return null;
+    }
+    if (!inClash(name)) return name;
+    final dot = name.lastIndexOf('.');
+    final stem = dot > 0 ? name.substring(0, dot) : name;
+    final ext = dot > 0 ? name.substring(dot) : '';
+    var i = 1;
+    while (true) {
+      final cand = '$stem ($i)$ext';
+      final candFile = File('$destDir/$cand');
+      if (candFile.existsSync()) {
+        if (_bytesEq.equals(srcBytes, candFile.readAsBytesSync())) {
+          return null;
+        }
+        i++;
+        continue;
+      }
+      if (inClash(cand)) {
+        i++;
+        continue;
+      }
+      return cand;
+    }
   }
 
   /// 扫描本地 JS 源（.js 文件）→ 站点条目列表。
