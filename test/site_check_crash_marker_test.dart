@@ -7,14 +7,14 @@ void main() {
   group('SiteCheckCrashMarker（崩溃标记，2.2.15）', () {
     late Directory tmp;
 
-    setUp(() async {
-      tmp = await Directory.systemTemp.createTemp('crash-marker-test-');
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('crash-marker-test-');
       SiteCheckCrashMarker.testDir = tmp;
     });
 
-    tearDown(() async {
+    tearDown(() {
       SiteCheckCrashMarker.testDir = null;
-      if (await tmp.exists()) await tmp.delete(recursive: true);
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
     });
 
     test('没标记时读到 null', () async {

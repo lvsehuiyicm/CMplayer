@@ -33,7 +33,7 @@ class SiteCheckCrashMarker {
   }) async {
     try {
       final f = await _file();
-      await f.writeAsString(
+      f.writeAsStringSync(
         JsonUtils.encode({
           'siteKey': siteKey,
           'siteName': siteName,
@@ -50,7 +50,7 @@ class SiteCheckCrashMarker {
   static Future<void> clear() async {
     try {
       final f = await _file();
-      if (await f.exists()) await f.delete();
+      if (f.existsSync()) f.deleteSync();
     } catch (_) {}
   }
 
@@ -58,8 +58,8 @@ class SiteCheckCrashMarker {
   static Future<Map<String, dynamic>?> read() async {
     try {
       final f = await _file();
-      if (!await f.exists()) return null;
-      return JsonUtils.parseMap(await f.readAsString());
+      if (!f.existsSync()) return null;
+      return JsonUtils.parseMap(f.readAsStringSync());
     } catch (_) {
       return null;
     }
