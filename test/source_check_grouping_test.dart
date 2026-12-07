@@ -183,7 +183,7 @@ void main() {
   });
 
   group('assembleIdleCheckRows（闲时列表合成，2.2.14）', () {
-    SiteCheckResult _result(String key, [String verdict = 'healthy']) =>
+    SiteCheckResult makeResult(String key, [String verdict = 'healthy']) =>
         SiteCheckResult(
           siteKey: key,
           siteName: key,
@@ -213,7 +213,7 @@ void main() {
     });
 
     test('有结果的源 → 原样保留上次结果，不补 pending', () {
-      final old = _result('a1');
+      final old = makeResult('a1');
       final rows = assembleIdleCheckRows(
         sites: [_site('a1'), _site('a2')],
         resultsByKey: {'a1': old},
@@ -228,7 +228,7 @@ void main() {
     test('顺序 = 待测源顺序；结果表里多余的 key 忽略', () {
       final rows = assembleIdleCheckRows(
         sites: [_site('b'), _site('a')],
-        resultsByKey: {'a': _result('a'), 'ghost': _result('ghost')},
+        resultsByKey: {'a': makeResult('a'), 'ghost': makeResult('ghost')},
         siteTypeOf: (_) => 'qjs',
       );
       expect(rows.map((r) => r.siteKey).toList(), ['b', 'a']);
