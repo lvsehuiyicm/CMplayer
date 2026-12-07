@@ -40,6 +40,51 @@ void main() {
     });
   });
 
+  group('检测跳过 csp_Config（2.2.19）', () {
+    test('jar + key csp_Config → 跳过', () {
+      final site = T4Site(
+        key: 'csp_Config',
+        name: '😊配置┃[设置]',
+        api: 'csp_Config',
+        sourceType: 'jar-online',
+      );
+      expect(isDetectionSkippedSite(site), isTrue);
+    });
+
+    test('同名非 jar 源不跳过', () {
+      final site = T4Site(
+        key: 'csp_Config',
+        name: 'x',
+        api: 'csp_Config',
+        sourceType: 'py-local',
+      );
+      expect(isDetectionSkippedSite(site), isFalse);
+    });
+
+    test('别的 jar 源不跳过', () {
+      final site = T4Site(
+        key: 'csp_Douban',
+        name: 'x',
+        api: 'csp_Douban',
+        sourceType: 'jar-online',
+      );
+      expect(isDetectionSkippedSite(site), isFalse);
+    });
+
+    test('checkOne 跳过：不加载、记 pending + 跳过原因', () async {
+      final site = T4Site(
+        key: 'csp_Config',
+        name: '😊配置┃[设置]',
+        api: 'csp_Config',
+        sourceType: 'jar-online',
+      );
+      final r = await checkOne(site, const SiteCheckOptions());
+      expect(r.verdict, SiteVerdict.pending);
+      expect(r.steps.length, 1);
+      expect(r.steps.first.skipped, '该源一检测就闪退，已跳过');
+    });
+  });
+
   group('SiteChecker 纯函数（lib/services/site/site_checker.dart）', () {
     group('三态评分 checkVerdictOf（D2 miss≤1 口径）', () {
       test('4 步制边界：4/4 与 3/4 可用，2/4 部分可用，0-1/4 失效', () {

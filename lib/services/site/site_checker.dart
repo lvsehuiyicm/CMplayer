@@ -283,6 +283,15 @@ String checkVerdictOf({required int okSteps, required int totalSteps}) {
   return SiteVerdict.partial;
 }
 
+/// 检测跳过表（2.2.19）：一测就闪退的源。csp_Config（撒旦包 jar 源，
+/// 2026-12-07 单独重测也闪退回桌面）：DexClassLoader 加载即杀进程，
+/// 检测里直接跳过、不加载。只认 key + jar，别的同名非 jar 源不受影响；
+/// 只跳检测，不动源本身、不动正常播放。
+const _detectionSkipJarKeys = {'csp_Config'};
+
+bool isDetectionSkippedSite(T4Site s) =>
+    s.isJar && _detectionSkipJarKeys.contains(s.key);
+
 /// trash 文件名 / UiActions id 安全化（§3.3）：白名单
 /// [A-Za-z0-9_\-\u4e00-\u9fa5] 之外的字符全部替换为 _（唯一实现在
 /// utils/site_trash.dart，此处转发保旧名可用）
@@ -443,6 +452,28 @@ Future<SiteCheckResult> checkOne(
 
   // 引擎未装特判（D3）：灰态秒回，不产生任何步骤、不烧超时
   if (stopped()) return aborted();
+  // 检测跳过（2.2.19）：已知闪退源不加载，直接记 pending + 跳过原因——
+  // 行显示「未检测」，点开展示原因；单源重测同路（recheckOne 也走 checkOne）。
+  if (isDetectionSkippedSite(site)) {
+    return SiteCheckResult(
+      siteKey: site.key,
+      siteName: site.name,
+      siteType: typeBadgeOf(site),
+      verdict: SiteVerdict.pending,
+      okSteps: 0,
+      totalSteps: 1,
+      costMs: 0,
+      steps: const [
+        SiteCheckStep(
+          step: 'home',
+          ok: false,
+          costMs: 0,
+          skipped: '该源一检测就闪退，已跳过',
+        ),
+      ],
+      checkedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
   // WEB 源免检（2026-10-14 用户需求）：无协议层六方法，HTTP 探活无
   // 意义——api 非空直接判 healthy（「填错了」进不了 isWeb 分类：
   // normalizeWebApi 归一化前置，乱填地址落 t4/cms 桶照常检）；
