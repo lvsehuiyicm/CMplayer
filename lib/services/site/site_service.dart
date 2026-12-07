@@ -1562,15 +1562,15 @@ class SiteController extends GetxController {
     };
     final all = _manualSites.values
         .where((s) => folderOfSite(s) == null)
-        .toList();
-    all.sort((a, b) {
-      final ra = rank[a.key];
-      final rb = rank[b.key];
-      if (ra != null && rb != null) return ra.compareTo(rb);
-      if (ra != null) return -1;
-      if (rb != null) return 1;
-      return 0;
-    });
+        .toList()
+      ..sort((a, b) {
+        final ra = rank[a.key];
+        final rb = rank[b.key];
+        if (ra != null && rb != null) return ra.compareTo(rb);
+        if (ra != null) return -1;
+        if (rb != null) return 1;
+        return 0;
+      });
     singleSources.value = all;
   }
 
