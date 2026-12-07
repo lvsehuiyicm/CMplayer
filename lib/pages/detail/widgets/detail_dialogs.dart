@@ -132,10 +132,6 @@ Future<(int?, int?)> showSkipPromptDialog(
             _skipRecordRow('片头', newHead, () {
               final pos = positionSeconds();
               if (durationSeconds() <= 0) return;
-              if (pos > 180) {
-                SmartDialog.showToast('当前不在片头范围内');
-                return;
-              }
               setState(() => newHead = pos);
             }, onLongPress: () {
               // 长按清零（2026-12-05）：只改待提交的值，点确定才存回，
@@ -148,10 +144,6 @@ Future<(int?, int?)> showSkipPromptDialog(
               final pos = positionSeconds();
               final dur = durationSeconds();
               if (dur <= 0) return;
-              if (dur - pos > 180) {
-                SmartDialog.showToast('当前不在片尾范围内');
-                return;
-              }
               setState(() => newTail = dur - pos);
             }, onLongPress: () {
               if (newTail == 0) return;
@@ -180,7 +172,7 @@ Future<(int?, int?)> showSkipPromptDialog(
 
 /// 跳过时间点选行：整行可点，点一下记当前播放时间（值直接显示在行上）。
 /// 长按清零（2026-12-05）：把值清成 0，点确定才存回。
-/// 180 秒是上限：以前滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
+/// 不限时间（2026-12-07 用户定）：在哪点都记。
 Widget _skipRecordRow(
   String label,
   int value,

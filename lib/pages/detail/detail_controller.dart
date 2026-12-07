@@ -2481,37 +2481,26 @@ class DetailController extends GetxController {
 
   /// 全屏「片头」按钮：点一下把当前位置记成本片的片头跳过时间（2026-12-03 用户定，
   /// 片头、片尾两个按钮分开记，不按位置猜；记完设置里跟着变——同一份本片记忆，
-  /// 不另起存储）：
-  /// position <= 180 秒 → _headSkip.value = position，_record() 写回本片历史；
-  /// position > 180 秒 → 不记，toast 提示。
-  /// 180 秒是上限：跳过设置对话框的滑条就是 0–180 秒，超过这个范围的值本来也设不进去。
+  /// 不另起存储）。2026-12-07 用户定：不限时间，在哪点都记（180 秒上限拿掉）。
   void recordIntroSkip() {
     final position = player?.position.value ?? 0;
     final duration = player?.duration.value ?? 0;
     if (duration <= 0) return;
-    if (position <= 180) {
-      _headSkip.value = position;
-      _record();
-      SmartDialog.showToast('片头已记为 $position 秒');
-      return;
-    }
-    SmartDialog.showToast('当前不在片头范围内');
+    _headSkip.value = position;
+    _record();
+    SmartDialog.showToast('片头已记为 $position 秒');
   }
 
-  /// 全屏「片尾」按钮：点一下把当前位置记成本片的片尾跳过时间（同上）：
-  /// duration - position <= 180 秒 → _tailSkip.value = duration - position，_record()；
-  /// 超过 180 秒 → 不记，toast 提示。
+  /// 全屏「片尾」按钮：点一下把当前位置记成本片的片尾跳过时间（同上，
+  /// 2026-12-07 不限时间）：记的是「离片尾还剩多少秒」，下一集到这个
+  /// 位置自动续播。
   void recordOutroSkip() {
     final position = player?.position.value ?? 0;
     final duration = player?.duration.value ?? 0;
     if (duration <= 0) return;
-    if (duration - position <= 180) {
-      _tailSkip.value = duration - position;
-      _record();
-      SmartDialog.showToast('片尾已记为 ${_tailSkip.value} 秒');
-      return;
-    }
-    SmartDialog.showToast('当前不在片尾范围内');
+    _tailSkip.value = duration - position;
+    _record();
+    SmartDialog.showToast('片尾已记为 ${_tailSkip.value} 秒');
   }
 
   /// 全屏「片头」按钮长按：清除本片记下的片头跳过时间（2026-12-05 用户定）。

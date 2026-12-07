@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/common/widgets/vod_card.dart' show VodCardLayout, vodCardLayoutFromPref;
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/pages/search/search_relevance.dart';
 import 'package:ds_player/pages/shared/home_site_feed.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/utils/box_backup.dart';
@@ -76,6 +77,11 @@ class SearchController extends GetxController {
 
   /// 结果视图：-1 = 全部聚合，>=0 = states 下标
   final selectedIndex = (-1).obs;
+
+  /// 聚合视图的排好序的结果（2.2.16）：按片名与搜索词的相关度排，
+  /// 不过滤；单源视图不用它（各源自己顺序）。search() 清空、
+  /// 每源结算（_release）重算一次。
+  final allEntries = <MapEntry<T4Site, T4Vod>>[].obs;
 
   /// 聚合搜索结算快照（2.1.27 失败汇总卡 + 状态行）：只在每轮全部
   /// 结算时由 _maybeSettle 更新；重试进行中保持上一轮快照不动，
@@ -247,6 +253,7 @@ class SearchController extends GetxController {
     // 1 秒内出；其余源顺序与范围不变（不改默认搜索范围）
     final ordered = _prioritizeCurrentAndHome(sites);
     states.value = ordered.map(SiteSearchState.new).toList();
+    allEntries.clear();
     selectedIndex.value = -1;
 
     for (final state in states) {
@@ -317,6 +324,7 @@ class SearchController extends GetxController {
   void clearKeyword() {
     keyword.value = '';
     states.clear();
+    allEntries.clear();
     // 结算快照同步清掉：回搜索首页时卡片/状态行不残留
     summaryVisible.value = false;
     failedSites.clear();
@@ -393,8 +401,23 @@ class SearchController extends GetxController {
     if (state.site.isDrpy3) _drpy3Active--;
     if (state.site.isJar) _jarActive--;
     _pump();
+    // 聚合视图重排（2.2.16）：本轮 states 拼一张按相关度排好的表
+    _rebuildAllEntries();
     // 本轮可能刚结算：快照落点（2.1.27）
     _maybeSettle();
+  }
+
+  /// 聚合视图重排（2.2.16）：把各源结果拼成一张按相关度排好的表。
+  /// 只在每源结算时重算一次；结果上千条时一次排序也是毫秒级。
+  /// 聚合视图不翻页（_allGrid 不调 loadMore），单源翻页不影响这张表。
+  void _rebuildAllEntries() {
+    final flat = <MapEntry<T4Site, T4Vod>>[];
+    for (final s in states) {
+      for (final v in s.results) {
+        flat.add(MapEntry(s.site, v));
+      }
+    }
+    allEntries.value = sortSearchEntries(flat, keyword.value);
   }
 
   /// 每轮结算（2.1.27）：全部源状态 ≥2（完成/失败）、无排队、无在途

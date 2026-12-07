@@ -987,13 +987,14 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  /// 全部聚合：多源结果混排，卡片带源名标注。
-  /// Obx 粒度收窄（AUDIT §M2）：外层 Obx 只订阅各源结果总数（O(1) 累加，
-  /// 不再重拼 entries 列表 O(n) 分配），任一源并发返回仅触发总数变化；
-  /// 条目由 itemBuilder 惰性定位（append-only 场景内容不换，安全）
+  /// 全部聚合：多源结果混排，卡片带源名标注。条目来自 controller.allEntries
+  ///（已按片名相关度排好，2.2.16；不过滤）——页里不再按源拼前缀和，
+  /// 直接按下标取；Obx 粒度不变：外层只订阅排好序的表长 + 各源加载态，
+  /// 条目由 itemBuilder 惰性取。
   Widget _allGrid(BuildContext context, List<SiteSearchState> states) {
     return Obx(() {
-      final total = states.fold<int>(0, (n, s) => n + s.results.length);
+      final entries = controller.allEntries;
+      final total = entries.length;
       final loading = states.any((s) => s.status.value == 1);
       if (total == 0) {
         return Center(
@@ -1002,39 +1003,13 @@ class _SearchPageState extends State<SearchPage> {
               : const Text('无结果'),
         );
       }
-      // 前缀和（2.1.9）：entryAt 原来每卡线性扫 390 个源定位（结果上千条
-      // 时每卡 O(n)）；前缀和一次 O(n) 算好，定位二分 O(log n)。
-      // 前缀和在外层 Obx 同步段算（订阅各源结果总数），itemBuilder 闭包
-      // 只读快照——append-only 场景内容不换，安全。
-      final prefix = <int>[];
-      var acc = 0;
-      for (final s in states) {
-        acc += s.results.length;
-        prefix.add(acc);
-      }
-      MapEntry<T4Site, T4Vod> entryAt(int i) {
-        var lo = 0;
-        var hi = prefix.length - 1;
-        while (lo < hi) {
-          final mid = (lo + hi) >> 1;
-          if (prefix[mid] > i) {
-            hi = mid;
-          } else {
-            lo = mid + 1;
-          }
-        }
-        final base = lo == 0 ? 0 : prefix[lo - 1];
-        final s = states[lo];
-        return MapEntry(s.site, s.results[i - base]);
-      }
-
       return Obx(
         () => _layoutIsGrid
             ? _resultGrid(
                 context,
                 total,
                 (i) {
-                  final e = entryAt(i);
+                  final e = entries[i];
                   return _resultCard(e.key, e.value, showSource: true);
                 },
               )
@@ -1042,7 +1017,7 @@ class _SearchPageState extends State<SearchPage> {
                 context,
                 total,
                 (i) {
-                  final e = entryAt(i);
+                  final e = entries[i];
                   return _resultCard(e.key, e.value, showSource: true);
                 },
               ),
