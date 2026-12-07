@@ -218,7 +218,7 @@
 | [docs/ui/CHANGELOG-VIEWER-DESIGN.md](ui/CHANGELOG-VIEWER-DESIGN.md) | 更新日志入壳：「我的」入口 + 版本倒序阅读页（docs/changelog 直挂资产零拷贝） | 已实施 |
 | [docs/ui/CHILD-LOCK-DESIGN.md](ui/CHILD-LOCK-DESIGN.md) | 童锁（启动验证）：七段 LED 拼数字 + 设置页安全卡片 | 已实施（模拟器全链验收；TV/盒子真机动线三轮修复实锤） |
 | [docs/ui/DISCLAIMER-DESIGN.md](ui/DISCLAIMER-DESIGN.md) | 免责声明：「我的」入口 + 阅读页 + 已读记忆（条款版本化） | 已实施 |
-| [docs/ui/PROFILE-THEME-DESIGN.md](ui/PROFILE-THEME-DESIGN.md) | 「我的」页主题快捷设置：主题模式 + 主题色内联卡（单一事实源直读直写外观页键） | 已实施 |
+| [docs/archive/PROFILE-THEME-DESIGN.md](archive/PROFILE-THEME-DESIGN.md) | 「我的」页主题快捷设置：主题模式 + 主题色内联卡（2.2.12 已拿掉，换主题去设置 → 外观） | 背景资料 |
 | [docs/ui/VOICE-REMOTE-DESIGN.md](ui/VOICE-REMOTE-DESIGN.md) | 智能语音遥控器：UiActions 工具表化 + L0 规则/L1 本地小模型/L2 云端三层漏斗 + 会话状态机 + plugin_llm，TV 优先全离线 | 设计稿 |
 | [docs/ui/HISTORY-FAV-LAYOUT-DESIGN.md](ui/HISTORY-FAV-LAYOUT-DESIGN.md) | 历史 / 收藏页布局切换 | 已实施 |
 | [docs/ui/TV-FOCUS-NAV-DESIGN.md](ui/TV-FOCUS-NAV-DESIGN.md) | TV / 盒子形态：一体包定案 + 竖屏/横屏双界面模式（自动识别 + 设置可调）+ 焦点导航与遥控设计（形态判定/方向布局联动/焦点体系/逐页改造/键位表/验收/分阶段） | 已实施（P0–P4 + 当贝 MAX1 真机验收；随 v0.7.0 发版） |

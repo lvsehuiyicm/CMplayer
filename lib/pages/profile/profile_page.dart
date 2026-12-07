@@ -1,10 +1,6 @@
 import 'package:collection/collection.dart';
-import 'package:ds_player/utils/theme_utils.dart';
-import 'package:ds_player/main.dart' show MyApp;
-import 'package:ds_player/models/common/theme/theme_color_type.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
-import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/history_service.dart';
@@ -20,9 +16,10 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
-/// 「我的」tab：统计卡 + 源管理卡 + 主题卡 + 菜单组（docs/ui/PROFILE-DESIGN.md）。
-/// 布局：四张卡自上而下贴着排，菜单组不再贴底（Stage 8 跟进：主题色下边
-/// 空太多，Spacer 拿掉，卡片往上收）；内容超高时整页可滚。
+/// 「我的」tab：统计卡 + 源管理卡 + 菜单组（docs/ui/PROFILE-DESIGN.md）。
+/// 布局：三张卡自上而下贴着排，菜单组不再贴底（Stage 8 跟进：Spacer 拿掉，
+/// 卡片往上收）；内容超高时整页可滚。主题入口已拿掉（2.2.12：我的页主题卡
+/// 是设置-外观的重复快捷方式，换主题去设置 → 外观）。
 /// 取色全部运行时经 Theme.of(context).colorScheme 派生，跟随「外观-主体色」。
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -33,33 +30,6 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _clearing = false;
-
-  /// 色带滚动：选中项滚进可视区（色点 35 + 右距 9）
-  late final ScrollController _swatchCtrl = ScrollController(
-    initialScrollOffset: (Pref.customColor * 44 - 120)
-        .clamp(0, double.infinity)
-        .toDouble(),
-  );
-  bool _swatchScrolled = false;
-
-  /// 估算 initialScrollOffset 可能超 maxScroll（被弹回 0），且「我的」tab
-  /// 启动时未必挂载——在色带真实挂载的那一帧后按 maxScrollExtent 纠正
-  void _scrollSwatchToSelectedOnce() {
-    if (_swatchScrolled) return;
-    _swatchScrolled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_swatchCtrl.hasClients) {
-        _swatchCtrl.jumpTo(
-          (Pref.customColor * 44 - 120)
-              .clamp(
-                0.0,
-                _swatchCtrl.position.maxScrollExtent,
-              )
-              .toDouble(),
-        );
-      }
-    });
-  }
 
   @override
   void initState() {
@@ -74,12 +44,6 @@ class _ProfilePageState extends State<ProfilePage> {
       'profile.menu.cache': _clearCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
       'profile.menu.settings': () => Get.toNamed(Routes.settings),
-      // 主题快捷区块（docs/ui/PROFILE-THEME-DESIGN.md）
-      'profile.theme.more': () => Get.toNamed(Routes.settings, arguments: 1),
-      'profile.theme.mode.light': () => _setThemeMode(ThemeMode.light),
-      'profile.theme.mode.dark': () => _setThemeMode(ThemeMode.dark),
-      'profile.theme.mode.system': () => _setThemeMode(ThemeMode.system),
-      'profile.theme.picker': () => _showColorPickerDialog(context),
     });
   }
 
@@ -89,7 +53,6 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void dispose() {
     UiActions.unbindOwner('profile');
-    _swatchCtrl.dispose();
     super.dispose();
   }
 
@@ -101,8 +64,8 @@ class _ProfilePageState extends State<ProfilePage> {
       body: SafeArea(
         bottom: false,
         // SingleChildScrollView+minHeight 而非 SliverFillRemaining：
-        // 卡片自上而下贴着排（Spacer 已拿掉，菜单组不再贴底——主题色下边
-        // 空太多）；内容超视口 → 整页可滚露出设置行。旧 SliverFillRemaining
+        // 卡片自上而下贴着排（Spacer 已拿掉，菜单组不再贴底）；
+        // 内容超视口 → 整页可滚露出设置行。旧 SliverFillRemaining
         // 超高时滚不动+设置卡内层列表拦手势，设置行永远看不到（2026-09-18 实锤）
         child: LayoutBuilder(
           builder: (context, cons) => SingleChildScrollView(
@@ -121,10 +84,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                       child: _buildSourceCard(context),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                      child: _buildThemeCard(context),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -250,7 +209,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // ── 源管理卡（2026-12-06：从菜单组独立出来，放在主题卡上边）────────
+  // ── 源管理卡（2026-12-06：从菜单组独立出来，放在菜单组上边）────────
   // 只显示，不带按钮/不带数（数在上边统计卡的「源」里有了，重复不放）：
   // 「源管理」标题 +「接口与站点管理」副标题 +「当前接口」+「当前源」两行。
   // 接口是选的配置、源是接口里边的，不能混着写。整卡点进源管理页。
@@ -350,445 +309,6 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  // ── 主题快捷区块（docs/ui/PROFILE-THEME-DESIGN.md，2026-09-18）──────
-  // 单一事实源：直读直写 设置-外观 同键（themeMode/customColor + 同款写入
-  // 三件套），不建新状态；卡片质感对齐 Hero 规则（背景图启用时毛玻璃）。
-
-  Widget _buildThemeCard(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color:
-            AppBackground.glassSurface(cs.brightness) ?? cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: AppColors.cardBorder,
-        boxShadow: AppColors.cardShadow,
-      ),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 头部行：标题 + 更多外观设置入口（低频项不搬家）
-          Row(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: cs.primary.withValues(alpha: .12),
-                ),
-                child: Icon(
-                  Icons.palette_outlined,
-                  size: 14,
-                  color: cs.primary,
-                ),
-              ),
-              const SizedBox(width: 7),
-              const Text(
-                '主题',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
-              // TV：入口文字钮（DsFocusBox 补焦点视觉，二期）
-              DsFocusBox(
-                borderRadius: 6,
-                onActivate: () => Get.toNamed(Routes.settings, arguments: 1),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => Get.toNamed(Routes.settings, arguments: 1),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      '更多外观设置 ›',
-                      style: TextStyle(fontSize: 11, color: cs.primary),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // 主题模式三段（与外观页同款组件同键）
-          SizedBox(
-            height: 36,
-            child: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12)),
-              ),
-              segments: const [
-                ButtonSegment(value: ThemeMode.light, label: Text('亮色')),
-                ButtonSegment(value: ThemeMode.dark, label: Text('暗色')),
-                ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
-              ],
-              selected: {Pref.themeMode},
-              onSelectionChanged: (modes) {
-                GStorage.setting.put('themeMode', modes.first.index);
-                ThemeUtils.bumpRevision();
-              },
-            ),
-          ),
-          const SizedBox(height: 9),
-          // 「主题色」标签行：动态取色生效时提示去外观页关闭
-          Row(
-            children: [
-              Text(
-                '主题色',
-                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-              ),
-              const Spacer(),
-              if (MyApp.dynamicColorActive)
-                DsFocusBox(
-                  borderRadius: 6,
-                  onActivate: () => Get.toNamed(Routes.settings, arguments: 1),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () => Get.toNamed(Routes.settings, arguments: 1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        '动态取色中 · 点此去外观页关闭',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          // 色带单行横滑（快速直选）+ 「›」弹全量网格
-          Row(
-            children: [
-              Expanded(
-                child: IgnorePointer(
-                  ignoring: MyApp.dynamicColorActive,
-                  child: Opacity(
-                    opacity: MyApp.dynamicColorActive ? 0.38 : 1,
-                    child: Builder(
-                      builder: (context) {
-                        _scrollSwatchToSelectedOnce();
-                        return SingleChildScrollView(
-                          controller: _swatchCtrl,
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < colorThemeTypes.length; i++)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 9),
-                                  child: _colorDot(
-                                    context,
-                                    colorThemeTypes[i],
-                                    i,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-              _moreColorsButton(context),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 主题色写入三件套（与外观页 _colorSwatch onTap 逐字同款）
-  void _applyColor(int index) {
-    GStorage.setting.put('customColor', index);
-    AppColors.applyThemeColor(index);
-    ThemeUtils.bumpRevision();
-    if (_swatchCtrl.hasClients) {
-      _swatchCtrl.animateTo(
-        (index * 44 - 120)
-            .clamp(
-              0.0,
-              _swatchCtrl.position.maxScrollExtent,
-            )
-            .toDouble(),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  void _setThemeMode(ThemeMode mode) {
-    if (Pref.themeMode == mode) return;
-    GStorage.setting.put('themeMode', mode.index);
-    ThemeUtils.bumpRevision();
-  }
-
-  /// 色带色点（36 圆；渐变项画渐变；选中=外描边 + 右下角对勾徽标）
-  Widget _colorDot(BuildContext context, ColorTheme theme, int index) {
-    final cs = Theme.of(context).colorScheme;
-    final selected = Pref.customColor == index;
-    // TV：色带色点（DsFocusable 补焦点 + OK 选色，2026-10-07 审计；
-    // 外观页 _colorSwatch 同款先例）
-    return DsFocusable(
-      onActivate: () => _applyColor(index),
-      showBadge: false,
-      borderRadius: 18,
-      child: GestureDetector(
-        onTap: () => _applyColor(index),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 35,
-              height: 35,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: theme.gradient == null ? theme.color : null,
-                gradient: theme.gradient == null
-                    ? null
-                    : LinearGradient(
-                        colors: theme.gradient!,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                border: Border.all(
-                  color: selected ? cs.onSurface : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-            ),
-            if (selected)
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: 15,
-                  height: 15,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: cs.onSurface,
-                    border: Border.all(
-                      color: cs.surfaceContainerLow,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.check,
-                    size: 9,
-                    color: cs.surfaceContainerLow,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 「›」圆钮：弹 7×4 全量色板（居中紧凑卡，点遮罩/✕/选中即关）
-  Widget _moreColorsButton(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    // TV：「›」全量色板入口（DsFocusable 补焦点）
-    return DsFocusable(
-      onActivate: () => _showColorPickerDialog(context),
-      showBadge: false,
-      borderRadius: 15,
-      child: GestureDetector(
-        onTap: () => _showColorPickerDialog(context),
-        child: Container(
-          width: 30,
-          height: 30,
-          margin: const EdgeInsets.only(bottom: 4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: cs.surfaceContainerHigh,
-            border: Border.all(color: cs.outlineVariant, width: 1),
-          ),
-          child: Icon(
-            Icons.chevron_right,
-            size: 16,
-            color: cs.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showColorPickerDialog(BuildContext context) async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final cs = Theme.of(dialogCtx).colorScheme;
-          return Dialog(
-            backgroundColor: cs.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 13, 16, 17),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: cs.primary.withValues(alpha: .12),
-                          ),
-                          child: Icon(
-                            Icons.palette_outlined,
-                            size: 14,
-                            color: cs.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        const Text(
-                          '主题色',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Spacer(),
-                        // TV：弹窗关闭钮（DsFocusable 补焦点 + OK 关）
-                        DsFocusable(
-                          onActivate: () => Navigator.pop(dialogCtx),
-                          showBadge: false,
-                          borderRadius: 999,
-                          autofocus: true,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: () => Navigator.pop(dialogCtx),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.close,
-                                size: 15,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 7,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 8,
-                            childAspectRatio: 1,
-                          ),
-                      itemCount: colorThemeTypes.length,
-                      // TV：弹窗色块（DsFocusable 补焦点 + OK 选色）
-                      itemBuilder: (ctx, i) => DsFocusable(
-                        onActivate: () {
-                          _applyColor(i);
-                          setDialogState(() {});
-                        },
-                        showBadge: false,
-                        borderRadius: 999,
-                        child: GestureDetector(
-                          onTap: () {
-                            _applyColor(i);
-                            setDialogState(() {});
-                          },
-                          child: _pickerDot(
-                            dialogCtx,
-                            colorThemeTypes[i],
-                            i,
-                            setDialogState,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// 弹窗网格色点（尺寸随格自适应；选中描边+对勾；点击外层已写入选中态）
-  Widget _pickerDot(
-    BuildContext context,
-    ColorTheme theme,
-    int index,
-    StateSetter setDialogState,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final selected = Pref.customColor == index;
-    return Padding(
-      padding: const EdgeInsets.all(3),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: theme.gradient == null ? theme.color : null,
-              gradient: theme.gradient == null
-                  ? null
-                  : LinearGradient(
-                      colors: theme.gradient!,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-              border: Border.all(
-                color: selected ? cs.onSurface : Colors.transparent,
-                width: 2,
-              ),
-            ),
-          ),
-          if (selected)
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: cs.onSurface,
-                  border: Border.all(color: cs.surfaceContainerLow, width: 1.5),
-                ),
-                child: Icon(
-                  Icons.check,
-                  size: 8.5,
-                  color: cs.surfaceContainerLow,
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -893,7 +413,7 @@ class _ProfilePageState extends State<ProfilePage> {
           // 书架（2026-10-20 用户拍板）：**不在「我的」页给入口**——它是
           // 「系统可选开启的常驻底栏 tab」，开关就在外观页；没开就当作
           // 用户不需要这个功能，不在别处留后门入口。
-          // 「源管理」行已独立成卡（_buildSourceCard，主题卡上边），
+          // 「源管理」行已独立成卡（_buildSourceCard），
           // 不再占菜单组一行。
           _cacheRow(context),
           Container(height: 1, color: cs.outlineVariant),
