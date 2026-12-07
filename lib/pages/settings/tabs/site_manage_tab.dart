@@ -616,7 +616,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     // 授权门（2026-10-20 用户拍板）：源管理页**整页都是影视功能**——
-    // 接口配置（点播）、手动源、接口源、首页源、电视源、源检测。
+    // 四张接口卡、源检测、电视源、首页源、手动源、接口源、「不使用接口」。
+    // 顺序（2.2.9，xu 2026-12-07 拍板）：四张卡 → 源检测 → 电视源 →
+    // 首页源 → 手动源 → 接口源 → 「不使用接口」放最下面；「接口配置」
+    // 这个分组标题拿掉，源检测与「不使用接口」拆开各放一边。
     // 未授权时整页不构建任何列表，只给一个未授权说明，
     // 不给「看得见但点不了」的入口。
     // 例外：浏览器是未授权用户唯一可用的首页形态（中立门面），其设置组
@@ -668,7 +671,6 @@ class _SiteManageTabState extends State<SiteManageTab> {
         _localProfilesCard(context, cs),
         _folderProfilesCard(context, cs),
         _singleProfilesCard(context, cs),
-        _groupTitle(context, '接口配置'),
         // 源检测功能卡（SOURCE-CHECK-DESIGN §4.1 唯一功能入口；与首页源卡
         // 同构：ListTile + ⚡ 图标 + 上次检测摘要副题 + chevron）
         Card(
@@ -698,58 +700,196 @@ class _SiteManageTabState extends State<SiteManageTab> {
             },
           ),
         ),
-        // 「不使用接口」哨兵条目（固定置顶）
-        // 在线接口已挪进上方的在线接口卡（2.1.34），本地配置已挪进
-        // 本地包接口卡（2.2.2），此处只剩哨兵条目
-        Obx(() {
-          return Column(
-            children: [
-              Card(
-                margin: const EdgeInsets.only(bottom: 6),
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.power_off_outlined, size: 18),
-                  title: Row(
-                    children: [
-                      const Text('不使用接口', style: TextStyle(fontSize: 13)),
-                      if (site.isNoProfileMode) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
+        _groupTitle(context, '电视源'),
+        Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          child: Builder(
+            builder: (context) {
+              // 接口默认电视源（2026-09-20 用户需求）：接口 lives 多条时可选
+              // 具体某条（defaultLiveUrl 持久化），空 = 第一条；单条保持原样
+              final lives = LiveSource.allFromConfig();
+              final defaultSrc = lives.firstOrNull;
+              final picked = lives
+                  .where((s) => s.url == _defaultLiveUrl)
+                  .firstOrNull;
+              final effective = picked ?? defaultSrc;
+              final defaultActive = _activeLiveUrl.isEmpty && effective != null;
+              final multi = lives.length > 1;
+              return Column(
+                children: [
+                  // TV 遥控（2026-09-27 用户拍板二次修订）：**菜单键**
+                  // 展开/收起接口电视配置子列表（multi 时；长按机制与单击
+                  // 冲突已废弃）；OK = 启用默认源
+                  DsFocusable(
+                    showBadge: false,
+                    borderRadius: 12,
+                    onActivate: effective == null
+                        ? null
+                        : () => _activateLiveUrl(''),
+                    onMenu: multi
+                        ? () => setState(
+                            () => _showDefaultLiveList = !_showDefaultLiveList,
+                          )
+                        : null,
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.live_tv, size: 18),
+                      title: Row(
+                        children: [
+                          const Flexible(
+                            child: Text(
+                              '默认',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '当前使用',
-                            style: TextStyle(fontSize: 10, color: cs.primary),
-                          ),
+                          if (defaultActive) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '当前使用',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: cs.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      subtitle: Text(
+                        effective == null
+                            ? '接口未提供电视源'
+                            : '${effective.name} · ${effective.url}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
                         ),
-                      ],
-                    ],
+                      ),
+                      onTap: effective == null
+                          ? null
+                          : () => _activateLiveUrl(''),
+                      trailing: multi
+                          ? IconButton(
+                              tooltip: '切换接口电视配置',
+                              icon: Icon(
+                                _showDefaultLiveList
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20,
+                              ),
+                              onPressed: () => setState(
+                                () => _showDefaultLiveList =
+                                    !_showDefaultLiveList,
+                              ),
+                            )
+                          : (defaultSrc != null
+                                ? _livesMenuAnchor(
+                                    context,
+                                    defaultSrc,
+                                    menuActionId: 'sites.lives.default.menu',
+                                  )
+                                : null),
+                    ),
                   ),
-                  subtitle: const Text(
-                    '停用全部接口，仅保留手动添加与本地扫描的源',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                  // RadioGroup 新 API 需上溯重构子树，radio 行为已验证
-                  trailing: Radio<String>(
-                    value: SiteController.noneProfileId,
+                  // 接口 lives 子列表（multi 才有）：单选具体某条作为默认源
+                  if (multi && _showDefaultLiveList)
+                    for (final (i, s) in lives.indexed)
+                      _livesSubTile(context, cs, i, s, lives),
+                ],
+              );
+            },
+          ),
+        ),
+        // 手动电视地址（TV 遥控：同接口配置——ReorderableListView 独立
+        // Scrollable 被方向遍历过滤，排序收进菜单、列表融入外层遍历域）
+        Column(
+          children: [
+            for (var i = 0; i < _liveProfiles().length; i++)
+              _liveProfileTile(context, cs, i, _liveProfiles()[i]),
+          ],
+        ),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.add, size: 18),
+            title: const Text('添加电视地址', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '保存多个电视地址随时单选切换；重新进入电视页生效',
+              style: TextStyle(fontSize: 11),
+            ),
+            onTap: _addLiveProfile,
+          ),
+        ),
+        // 首页内容源（2026-10-20 用户需求）：三选一——浏览器（默认）/
+        // 跟随点播源 / 自定义源。
+        //
+        // 授权门：未授权时**只有浏览器一项可见**（另两项依赖影视源，
+        // 连选项都不渲染；见 ProCatalog.homeSourceModes）
+        _groupTitle(context, '首页源'),
+        Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          child: Obx(() {
+            final mode = _homeModeEffective;
+            final home = site.homeSite;
+            final fixed = (site.homeSiteKey.value ?? '').isNotEmpty;
+            return Column(
+              children: [
+                for (final m in ProCatalog.homeSourceModes)
+                  RadioListTile<String>(
+                    dense: true,
+                    value: m,
                     // ignore: deprecated_member_use
-                    groupValue: site.activeProfileId.value,
+                    groupValue: mode,
+                    title: Text(_modeTitle(m), style: const TextStyle(fontSize: 13)),
+                    subtitle: Text(
+                      _modeSubtitle(m, home: home, fixed: fixed),
+                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    ),
                     // ignore: deprecated_member_use
-                    onChanged: (_) => _activateNone(),
+                    onChanged: _setHomeMode,
                   ),
-                  onTap: _activateNone,
-                ),
-              ),
-            ],
-          );
-        }),
-        const Divider(height: 24),
+                // 自定义模式：点选具体源（仅在自定义模式下出现）
+                if (mode == ProCatalog.homeSourceModeCustom)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.playlist_add_check, size: 18),
+                    title: const Text('选择自定义源', style: TextStyle(fontSize: 13)),
+                    subtitle: Text(
+                      home == null
+                          ? '未配置源'
+                          : '当前：${home.name}',
+                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, size: 18),
+                    onTap: () async {
+                      final picked = await showSitePicker(
+                        context,
+                        applyCurrent: false,
+                        title: '选择首页源',
+                      );
+                      if (picked == null) return;
+                      site.setHomeSiteKey(picked.key);
+                      SmartDialog.showToast('首页源已切换为「${picked.name}」');
+                    },
+                  ),
+              ],
+            );
+          }),
+        ),
+        const SizedBox(height: 8),
+        const Divider(height: 8),
         // 手动源区块（docs/ui/SITE-MANUAL-SPLIT-DESIGN.md §四）：条目常驻 +
         // 测活/编辑/删除就地操作，不再依赖下方接口源列表。
         // 操作按钮在列表上方（2026-09-20 用户拍板：源多了滚到底才够得着），
@@ -1137,196 +1277,58 @@ class _SiteManageTabState extends State<SiteManageTab> {
               ],
             );
           }),
-        // 首页内容源（2026-10-20 用户需求）：三选一——浏览器（默认）/
-        // 跟随点播源 / 自定义源。
-        //
-        // 授权门：未授权时**只有浏览器一项可见**（另两项依赖影视源，
-        // 连选项都不渲染；见 ProCatalog.homeSourceModes）
-        _groupTitle(context, '首页源'),
-        Card(
-          margin: const EdgeInsets.only(bottom: 6),
-          child: Obx(() {
-            final mode = _homeModeEffective;
-            final home = site.homeSite;
-            final fixed = (site.homeSiteKey.value ?? '').isNotEmpty;
-            return Column(
-              children: [
-                for (final m in ProCatalog.homeSourceModes)
-                  RadioListTile<String>(
-                    dense: true,
-                    value: m,
-                    // ignore: deprecated_member_use
-                    groupValue: mode,
-                    title: Text(_modeTitle(m), style: const TextStyle(fontSize: 13)),
-                    subtitle: Text(
-                      _modeSubtitle(m, home: home, fixed: fixed),
-                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                    ),
-                    // ignore: deprecated_member_use
-                    onChanged: _setHomeMode,
-                  ),
-                // 自定义模式：点选具体源（仅在自定义模式下出现）
-                if (mode == ProCatalog.homeSourceModeCustom)
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.playlist_add_check, size: 18),
-                    title: const Text('选择自定义源', style: TextStyle(fontSize: 13)),
-                    subtitle: Text(
-                      home == null
-                          ? '未配置源'
-                          : '当前：${home.name}',
-                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                    ),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () async {
-                      final picked = await showSitePicker(
-                        context,
-                        applyCurrent: false,
-                        title: '选择首页源',
-                      );
-                      if (picked == null) return;
-                      site.setHomeSiteKey(picked.key);
-                      SmartDialog.showToast('首页源已切换为「${picked.name}」');
-                    },
-                  ),
-              ],
-            );
-          }),
-        ),
-        const SizedBox(height: 8),
-        const Divider(height: 8),
-        _groupTitle(context, '电视源'),
-        Card(
-          margin: const EdgeInsets.only(bottom: 6),
-          child: Builder(
-            builder: (context) {
-              // 接口默认电视源（2026-09-20 用户需求）：接口 lives 多条时可选
-              // 具体某条（defaultLiveUrl 持久化），空 = 第一条；单条保持原样
-              final lives = LiveSource.allFromConfig();
-              final defaultSrc = lives.firstOrNull;
-              final picked = lives
-                  .where((s) => s.url == _defaultLiveUrl)
-                  .firstOrNull;
-              final effective = picked ?? defaultSrc;
-              final defaultActive = _activeLiveUrl.isEmpty && effective != null;
-              final multi = lives.length > 1;
-              return Column(
-                children: [
-                  // TV 遥控（2026-09-27 用户拍板二次修订）：**菜单键**
-                  // 展开/收起接口电视配置子列表（multi 时；长按机制与单击
-                  // 冲突已废弃）；OK = 启用默认源
-                  DsFocusable(
-                    showBadge: false,
-                    borderRadius: 12,
-                    onActivate: effective == null
-                        ? null
-                        : () => _activateLiveUrl(''),
-                    onMenu: multi
-                        ? () => setState(
-                            () => _showDefaultLiveList = !_showDefaultLiveList,
-                          )
-                        : null,
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.live_tv, size: 18),
-                      title: Row(
-                        children: [
-                          const Flexible(
-                            child: Text(
-                              '默认',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+        const Divider(height: 24),
+        // 「不使用接口」哨兵条目（2.2.9：放页面最下面）
+        // 在线接口已挪进上方的在线接口卡（2.1.34），本地配置已挪进
+        // 本地包接口卡（2.2.2），此处只剩哨兵条目
+        Obx(() {
+          return Column(
+            children: [
+              Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.power_off_outlined, size: 18),
+                  title: Row(
+                    children: [
+                      const Text('不使用接口', style: TextStyle(fontSize: 13)),
+                      if (site.isNoProfileMode) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
                           ),
-                          if (defaultActive) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '当前使用',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: cs.primary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      subtitle: Text(
-                        effective == null
-                            ? '接口未提供电视源'
-                            : '${effective.name} · ${effective.url}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: cs.onSurfaceVariant,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '当前使用',
+                            style: TextStyle(fontSize: 10, color: cs.primary),
+                          ),
                         ),
-                      ),
-                      onTap: effective == null
-                          ? null
-                          : () => _activateLiveUrl(''),
-                      trailing: multi
-                          ? IconButton(
-                              tooltip: '切换接口电视配置',
-                              icon: Icon(
-                                _showDefaultLiveList
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                size: 20,
-                              ),
-                              onPressed: () => setState(
-                                () => _showDefaultLiveList =
-                                    !_showDefaultLiveList,
-                              ),
-                            )
-                          : (defaultSrc != null
-                                ? _livesMenuAnchor(
-                                    context,
-                                    defaultSrc,
-                                    menuActionId: 'sites.lives.default.menu',
-                                  )
-                                : null),
-                    ),
+                      ],
+                    ],
                   ),
-                  // 接口 lives 子列表（multi 才有）：单选具体某条作为默认源
-                  if (multi && _showDefaultLiveList)
-                    for (final (i, s) in lives.indexed)
-                      _livesSubTile(context, cs, i, s, lives),
-                ],
-              );
-            },
-          ),
-        ),
-        // 手动电视地址（TV 遥控：同接口配置——ReorderableListView 独立
-        // Scrollable 被方向遍历过滤，排序收进菜单、列表融入外层遍历域）
-        Column(
-          children: [
-            for (var i = 0; i < _liveProfiles().length; i++)
-              _liveProfileTile(context, cs, i, _liveProfiles()[i]),
-          ],
-        ),
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.add, size: 18),
-            title: const Text('添加电视地址', style: TextStyle(fontSize: 13)),
-            subtitle: const Text(
-              '保存多个电视地址随时单选切换；重新进入电视页生效',
-              style: TextStyle(fontSize: 11),
-            ),
-            onTap: _addLiveProfile,
-          ),
-        ),
+                  subtitle: const Text(
+                    '停用全部接口，仅保留手动添加与本地扫描的源',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  // RadioGroup 新 API 需上溯重构子树，radio 行为已验证
+                  trailing: Radio<String>(
+                    value: SiteController.noneProfileId,
+                    // ignore: deprecated_member_use
+                    groupValue: site.activeProfileId.value,
+                    // ignore: deprecated_member_use
+                    onChanged: (_) => _activateNone(),
+                  ),
+                  onTap: _activateNone,
+                ),
+              ),
+            ],
+          );
+        }),
       ],
     );
   }
