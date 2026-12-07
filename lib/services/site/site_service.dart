@@ -148,6 +148,11 @@ class SiteController extends GetxController {
   /// 启动时从 Pref 恢复）。
   final importedFolders = <String>[].obs;
 
+  /// 单源接口卡列表（手动/本地源中不属于任何导入文件夹的源；与选中作用域
+  /// 无关，供源管理页单源接口卡 Obx 订阅；_manualSites 变动时
+  /// _refreshSingleSources() 重建，按 Pref.singleSourceOrder 排）。
+  final singleSources = <T4Site>[].obs;
+
   /// 当前是否只看一个文件夹的源
   bool get isFolderMode => activeFolder.value.isNotEmpty;
 
@@ -996,6 +1001,7 @@ class SiteController extends GetxController {
       if (isManualOrLocalSite(s)) _manualSites[s.key] = s;
     }
     _rebuildSites();
+    _refreshSingleSources();
   }
 
   /// 孤儿在线源一次性清理（2026-09-17 源叠加治理存量面）：持久化合成快照
@@ -1544,6 +1550,63 @@ class SiteController extends GetxController {
     _rebuildSites();
   }
 
+  // ============ 单源接口卡（2.2.4） ============
+
+  /// 单源列表重建：注册表里不属于任何导入文件夹的手动/本地源，按
+  /// Pref.singleSourceOrder 排（存序里的 key 按存序在前，未存序的追加
+  /// 末尾、保持注册表相对顺序）。
+  void _refreshSingleSources() {
+    final order = Pref.singleSourceOrder;
+    final rank = <String, int>{
+      for (var i = 0; i < order.length; i++) order[i]: i,
+    };
+    final all = _manualSites.values
+        .where((s) => folderOfSite(s) == null)
+        .toList();
+    all.sort((a, b) {
+      final ra = rank[a.key];
+      final rb = rank[b.key];
+      if (ra != null && rb != null) return ra.compareTo(rb);
+      if (ra != null) return -1;
+      if (rb != null) return 1;
+      return 0;
+    });
+    singleSources.value = all;
+  }
+
+  /// 单源重排（2.2.4，onReorderItem 已预校正口径）：整列就是单源列表，
+  /// 直接移位；Pref 与响应式镜像双写。
+  void reorderSingleSources(int oldIndex, int newIndex) {
+    final keys = singleSources.map((s) => s.key).toList();
+    if (oldIndex < 0 ||
+        oldIndex >= keys.length ||
+        newIndex < 0 ||
+        newIndex > keys.length) {
+      return;
+    }
+    final item = keys.removeAt(oldIndex);
+    var at = newIndex;
+    if (at > keys.length) at = keys.length;
+    keys.insert(at, item);
+    Pref.singleSourceOrder = keys;
+    _refreshSingleSources();
+  }
+
+  /// 单源重扫（2.2.4）：全量同步重扫本地源（目标单源在其中），新增/删除
+  /// 的文件进注册表；单文件定向扫没有更便宜的口径。
+  Future<void> refreshSingleSources() async {
+    await syncPyLocalSources(force: true);
+    await syncQjsLocalSources();
+    _rebuildSites();
+  }
+
+  /// 选中单源（2.2.4）：切到「不使用接口」（单源归属），再把该源设为
+  /// 当前源；首页经 HomeSiteFeed ever 自动 reload。
+  Future<void> activateSingleSite(T4Site s) async {
+    await activateProfile(noneProfileId);
+    setCurrent(s);
+  }
+
   /// 删除文件夹（2.2.3）：只从列表拿掉，文件夹与文件留在手机上；该文件夹
   /// 的源从应用里拿掉（直接删注册表，不走缺失文件两轮待删——那是文件丢了的
   /// 兜底，主动删文件夹不等下一轮）。正在用的文件夹被删 → 切到下一个文件
@@ -2086,7 +2149,10 @@ class SiteController extends GetxController {
   void addSite(T4Site site) {
     // 注册表永远收录手动源（与选中项无关）；视图按单选过滤——文件夹模式下
     // 只有该文件夹的源进视图（同步/恢复/手动添加同口径，见 _rebuildSites）。
-    if (isManualOrLocalSite(site)) _manualSites[site.key] = site;
+    if (isManualOrLocalSite(site)) {
+      _manualSites[site.key] = site;
+      _refreshSingleSources();
+    }
     if (isFolderMode && !siteInFolder(site, activeFolder.value)) {
       _persistSites();
       return;
@@ -2109,6 +2175,7 @@ class SiteController extends GetxController {
 
   void removeSite(String key) {
     _manualSites.remove(key);
+    _refreshSingleSources();
     sites.removeWhere((s) => s.key == key);
     if (current.value?.key == key) {
       setCurrent(sites.firstOrNull);
@@ -2166,7 +2233,10 @@ class SiteController extends GetxController {
   }
 
   void updateSite(T4Site site) {
-    if (_manualSites.containsKey(site.key)) _manualSites[site.key] = site;
+    if (_manualSites.containsKey(site.key)) {
+      _manualSites[site.key] = site;
+      _refreshSingleSources();
+    }
     final idx = sites.indexWhere((s) => s.key == site.key);
     if (idx >= 0) {
       sites[idx] = site;
@@ -2444,6 +2514,7 @@ class SiteController extends GetxController {
     final renamed = _renamedSite(site, newKey, '$stem$suffix', newPath);
     _manualSites.remove(site.key);
     _manualSites[newKey] = renamed;
+    _refreshSingleSources();
     final idx = sites.indexWhere((s) => s.key == site.key);
     if (idx >= 0) sites[idx] = renamed;
     _persistSites();

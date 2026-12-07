@@ -16,6 +16,8 @@ import 'package:ds_player/pages/settings/manual_source_dialog.dart'
     show showManualSourceDialog;
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/py_plugin/folder_import.dart';
+import 'package:ds_player/services/py_plugin/py_source_store.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
 import 'package:ds_player/services/gateway/push_inbox.dart'
     show PendingSitePreset;
 import 'package:ds_player/services/site/site_service.dart';
@@ -77,6 +79,9 @@ class _SiteManageTabState extends State<SiteManageTab> {
 
   /// 文件夹接口卡展开/收起（2.2.3）：默认展开
   bool _folderExpanded = true;
+
+  /// 单源接口卡展开/收起（2.2.4）：默认展开
+  bool _singleExpanded = true;
 
   /// 回收站条目数（「回收站 N」入口角标，SOURCE-CHECK-DESIGN §4.1；
   /// 删除/恢复动作后随 setState 重拉）
@@ -147,6 +152,10 @@ class _SiteManageTabState extends State<SiteManageTab> {
       'site.folder.add': _addFolder,
       'site.folder.toggle': () =>
           setState(() => _folderExpanded = !_folderExpanded),
+      // 单源接口卡（2.2.4）：+ 从手机任意位置导入单个源文件、展开/收起
+      'site.single.add': _addSingleSource,
+      'site.single.toggle': () =>
+          setState(() => _singleExpanded = !_singleExpanded),
     });
     // 回收站角标（删除/恢复后随 setState 重拉）
     _reloadTrashCount();
@@ -654,10 +663,11 @@ class _SiteManageTabState extends State<SiteManageTab> {
           ),
         // 在线接口卡（2.1.34）：在线 profile 集中到此卡，+ 添加、展开/收起、
         // 行内编辑/刷新/删除、长按拖拽换位置；本地包接口卡在下面（2.2.2），
-        // 文件夹接口卡再下面（2.2.3）
+        // 文件夹接口卡再下面（2.2.3），单源接口卡最下面（2.2.4）
         _onlineProfilesCard(context, cs),
         _localProfilesCard(context, cs),
         _folderProfilesCard(context, cs),
+        _singleProfilesCard(context, cs),
         _groupTitle(context, '接口配置'),
         // 源检测功能卡（SOURCE-CHECK-DESIGN §4.1 唯一功能入口；与首页源卡
         // 同构：ListTile + ⚡ 图标 + 上次检测摘要副题 + chevron）
@@ -2275,6 +2285,549 @@ class _SiteManageTabState extends State<SiteManageTab> {
     final j = i + delta;
     if (i < 0 || j < 0 || j >= folders.length) return;
     site.reorderFolders(i, j);
+    setState(() {});
+  }
+
+  // ============ 单源接口卡（2.2.4） ============
+
+  /// 单源接口卡（2.2.4）：文件夹接口卡的镜像，第四张卡，单源集中到此卡，
+  /// + 从手机任意位置导入单个源文件、展开/收起、行内改名/刷新/删除、
+  /// 长按拖拽换位置；点行启用该源。
+  Widget _singleProfilesCard(BuildContext context, ColorScheme cs) {
+    return Obx(() {
+      // 依赖：单源列表（增删改名排序）+ 当前源（当前使用角标）。
+      final singles = site.singleSources.toList();
+      final curKey = site.current.value?.key;
+      final header = _singleHeaderTile(context, cs, singles.length);
+      if (PlatformUtils.isTv) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Card(margin: const EdgeInsets.only(bottom: 6), child: header),
+            if (_singleExpanded) ...[
+              if (singles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无单源，点 + 导入',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                for (var i = 0; i < singles.length; i++)
+                  _singleTvTile(
+                    context,
+                    cs,
+                    i,
+                    singles[i],
+                    singles.length,
+                    singles[i].key == curKey,
+                  ),
+            ],
+          ],
+        );
+      }
+      return Card(
+        margin: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            if (_singleExpanded) ...[
+              const Divider(height: 1),
+              if (singles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    '暂无单源，点 + 导入',
+                    style: TextStyle(fontSize: 12, color: cs.outline),
+                  ),
+                )
+              else
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  // onReorderItem 的 newIndex 已按移除位预校正，直接插入
+                  onReorderItem: site.reorderSingleSources,
+                  // 拖起的卡片抬起来（阴影），看得出正在拖（site_picker 同款）
+                  proxyDecorator: (child, index, animation) => Material(
+                    elevation: 6,
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: child,
+                  ),
+                  itemCount: singles.length,
+                  itemBuilder: (context, i) => _singleTile(
+                    context,
+                    cs,
+                    i,
+                    singles[i],
+                    singles[i].key == curKey,
+                  ),
+                ),
+            ],
+          ],
+        ),
+      );
+    });
+  }
+
+  /// 单源接口卡头（2.2.4）：文件夹卡头的镜像，单个文件图标 + 标题 16 加粗 +
+  /// 数量 12 灰；右边琥珀圆形 + 号点它导入单个源文件，最右边是展开/收起钮。
+  Widget _singleHeaderTile(BuildContext context, ColorScheme cs, int count) {
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.insert_drive_file_outlined, size: 20),
+      title: Row(
+        children: [
+          const Text(
+            '单源接口',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count 个源',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '导入单源',
+            onPressed: _addSingleSource,
+            icon: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: cs.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.add, size: 18, color: Colors.white),
+            ),
+          ),
+          IconButton(
+            tooltip: _singleExpanded ? '收起' : '展开',
+            onPressed: () =>
+                setState(() => _singleExpanded = !_singleExpanded),
+            icon: Icon(
+              _singleExpanded
+                  ? Icons.keyboard_arrow_up
+                  : Icons.keyboard_arrow_down,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 单源行副标题（2.2.4）：类型 · 路径/地址；py-local 的 api 为空时回落
+  /// 真实路径；file:// 前缀去掉再显示。
+  String _singleSubtitle(T4Site s) {
+    final t = s.sourceType;
+    final label = switch (t) {
+      'py-local' => 'py',
+      'qjs-local' => 'js',
+      'drpy3-local' => 'drpy3',
+      'web-local' => 'web',
+      'dr2-local' => 'dr2',
+      _ => t,
+    };
+    var path = s.api;
+    if (path.isEmpty && t == 'py-local') {
+      path = PySourceStore.localSourcePathForSite(s);
+    }
+    if (path.startsWith('file://')) path = path.substring(7);
+    return path.isEmpty ? label : '$label · $path';
+  }
+
+  /// 单源行（手机，2.2.4）：文件夹行的镜像，长按整行拖拽换位置，左侧
+  /// 把手按住即拖；点行启用该源；行尾三钮直达改名/刷新/删除（删除弹两个
+  /// 选项：只删列表 / 连同文件一起删）。源名 14、副标题 12（类型 · 路径）。
+  Widget _singleTile(
+    BuildContext context,
+    ColorScheme cs,
+    int i,
+    T4Site s,
+    bool isActive,
+  ) {
+    return DsFocusable(
+      key: ValueKey(s.key),
+      showBadge: false,
+      borderRadius: 12,
+      onActivate: () => site.activateSingleSite(s),
+      child: ReorderableDelayedDragStartListener(
+        index: i,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => site.activateSingleSite(s),
+            // 长按语义留给拖拽排序（site_picker 同款：InkWell 挂
+            // onLongPress 会在手势竞技场抢赢、拖拽全废）
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Row(
+                children: [
+                  // 拖拽把手（site_picker 同款）：按住即拖；长按行内任意处同样拖拽
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Icon(
+                      Icons.drag_indicator,
+                      size: 18,
+                      color: cs.outline,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                s.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                            if (isActive) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '当前使用',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          _singleSubtitle(s),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '改名',
+                    onPressed: () => _renameSingleSource(s),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '刷新',
+                    onPressed: () => _refreshSingleSource(s),
+                    icon: const Icon(Icons.refresh, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: '删除',
+                    onPressed: () => _confirmDeleteSingleSource(s),
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 单源行（电视，2.2.4）：文件夹电视行的镜像，三点菜单走 刷新/改名/
+  /// 上移/下移/删除，点行启用；单选圆钮跟当前源走。
+  Widget _singleTvTile(
+    BuildContext context,
+    ColorScheme cs,
+    int i,
+    T4Site s,
+    int total,
+    bool isActive,
+  ) {
+    return _tvMenuAnchor(
+      menuActionId: 'sites.single.$i.menu',
+      menuChildren: [
+        (label: '刷新', onPressed: () => _refreshSingleSource(s)),
+        (label: '改名', onPressed: () => _renameSingleSource(s)),
+        if (i > 0) (label: '上移', onPressed: () => _moveSingleSource(s, -1)),
+        if (i < total - 1)
+          (label: '下移', onPressed: () => _moveSingleSource(s, 1)),
+        (label: '删除', onPressed: () => _confirmDeleteSingleSource(s)),
+      ],
+      anchor: (menuContext, toggle) => Card(
+        key: ValueKey(s.key),
+        margin: const EdgeInsets.only(bottom: 6),
+        child: DsFocusable(
+          showBadge: false,
+          borderRadius: 12,
+          onActivate: () => site.activateSingleSite(s),
+          onMenu: toggle,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.drag_indicator, size: 18),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    s.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                if (isActive) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '当前使用',
+                      style: TextStyle(fontSize: 10, color: cs.primary),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            subtitle: Text(
+              _singleSubtitle(s),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Radio<String>(
+                  value: s.key,
+                  // ignore: deprecated_member_use
+                  groupValue: site.current.value?.key,
+                  // ignore: deprecated_member_use
+                  onChanged: (_) => site.activateSingleSite(s),
+                ),
+                // 三点钮触摸入口（TV 菜单键走行级 onMenu）
+                IconButton(
+                  tooltip: '更多操作',
+                  icon: const Icon(Icons.more_vert, size: 18),
+                  onPressed: toggle,
+                ),
+              ],
+            ),
+            onTap: () => site.activateSingleSite(s),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「导入单源」（2.2.4）：从手机任意位置选 .py/.js 源文件（可多选），
+  /// 拷入内置本地源目录（py 走 importFromSaf，js 同款），再同步入库；
+  /// 卡里即时出现新行（响应式镜像）。
+  Future<void> _addSingleSource() async {
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['py', 'js'],
+    );
+    if (res.isEmpty) return;
+    final paths = res.map((f) => f.path).whereType<String>().toList();
+    final pyPaths =
+        paths.where((p) => p.toLowerCase().endsWith('.py')).toList();
+    final jsPaths =
+        paths.where((p) => p.toLowerCase().endsWith('.js')).toList();
+    var imported = 0;
+    final errors = <String>[];
+    SmartDialog.showLoading(msg: '正在导入…');
+    try {
+      if (pyPaths.isNotEmpty) {
+        final r = await PySourceStore.importFromSaf(pyPaths);
+        imported += r.imported;
+        errors.addAll(r.errors);
+        await site.syncPyLocalSources(force: true);
+      }
+      if (jsPaths.isNotEmpty) {
+        final r = await QjsSourceStore.importFromSaf(jsPaths);
+        imported += r.imported;
+        errors.addAll(r.errors);
+        await site.syncQjsLocalSources();
+      }
+    } finally {
+      SmartDialog.dismiss(status: SmartStatus.loading);
+    }
+    if (!mounted) return;
+    setState(() {});
+    SmartDialog.showToast(
+      '已导入 $imported 个${errors.isEmpty ? '' : '，失败 ${errors.length} 个'}',
+    );
+  }
+
+  /// 单源改名（2.2.4，换源弹窗铅笔同款）：只改名字；本地文件源连磁盘文件
+  /// 一起改名（renameSite），手动源只改记录名；改名失败 toast 说明原因。
+  Future<void> _renameSingleSource(T4Site s) async {
+    final nameCtrl = TextEditingController(text: s.name);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('改名', style: TextStyle(fontSize: 16)),
+        content: ClearableTextField(
+          controller: nameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '源名称'),
+        ),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Get.back<void>(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final v = nameCtrl.text.trim();
+                if (v.isEmpty) {
+                  SmartDialog.showToast('名称不能为空');
+                  return;
+                }
+                if (v.contains(RegExp(r'[/\\:*?"<>|]'))) {
+                  SmartDialog.showToast('名称不能包含 / \\ : * ? " < > |');
+                  return;
+                }
+                Get.back<String>(result: v);
+              },
+              child: const Text('保存'),
+            ),
+          ]),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    if (newName == null || !mounted) return;
+    final err = await site.renameSite(s, newName);
+    if (!mounted) return;
+    if (err != null) {
+      SmartDialog.showToast(err);
+      return;
+    }
+    SmartDialog.showToast('已改名');
+    setState(() {});
+  }
+
+  /// 单源刷新（2.2.4）：重扫本地源（全量同步，新增/删除的文件进出注册表），
+  /// 刷完重算个数。
+  Future<void> _refreshSingleSource(T4Site s) async {
+    SmartDialog.showLoading(msg: '正在刷新…');
+    await site.refreshSingleSources();
+    SmartDialog.dismiss(status: SmartStatus.loading);
+    if (!mounted) return;
+    setState(() {});
+    SmartDialog.showToast('已刷新 ${s.name}');
+  }
+
+  /// 删除单源确认（2.2.4，换源弹窗删除同款）：弹两个选项——「只删列表」
+  /// （只从列表拿掉，文件留在手机上；手动源进回收站）/「连同文件一起删」
+  /// （连手机上的源文件一起删，删了就没了；仅文件源有此项）。
+  /// 删正在用的源 → 自动切到被删源的下一个（末尾则切上一个）。
+  Future<void> _confirmDeleteSingleSource(T4Site s) async {
+    final fileBacked = SiteController.isFileBackedLocalSite(s);
+    final isManual = s.key.startsWith('manual_');
+    final content = fileBacked
+        ? '「只删列表」只从列表拿掉，文件留在手机上；「连同文件一起删」会同时删除手机上的源文件，删了就没了。'
+        : isManual
+            ? '只从列表拿掉，可在回收站里恢复。'
+            : '只从列表拿掉，刷新后会重新出现。';
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          '删除「${s.name}」？',
+          style: const TextStyle(fontSize: 16),
+        ),
+        content: Text(content),
+        actions: [
+          dialogActionRow([
+            TextButton(
+              onPressed: () => Get.back<void>(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Get.back<int>(result: 0),
+              child: const Text('只删列表'),
+            ),
+            if (fileBacked)
+              FilledButton(
+                onPressed: () => Get.back<int>(result: 1),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                  foregroundColor: Theme.of(ctx).colorScheme.onError,
+                ),
+                child: const Text('连同文件一起删'),
+              ),
+          ]),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    // 先算下一个源（删之前按卡片当前列表）
+    final visible = site.singleSources.toList();
+    final index = visible.indexWhere((e) => e.key == s.key);
+    T4Site? next;
+    if (index >= 0) {
+      if (index + 1 < visible.length) {
+        next = visible[index + 1];
+      } else if (index - 1 >= 0) {
+        next = visible[index - 1];
+      }
+    }
+    final wasCurrent = site.current.value?.key == s.key;
+    if (choice == 1) {
+      final err = await site.deleteSiteWithFile(s);
+      if (!mounted) return;
+      if (err != null) {
+        SmartDialog.showToast(err);
+        return;
+      }
+    } else {
+      await site.deleteListOnly(s);
+    }
+    if (wasCurrent && next != null) site.setCurrent(next);
+    if (!mounted) return;
+    SmartDialog.showToast(
+      choice == 1 ? '已删除源和文件' : (isManual ? '已移入回收站' : '已从列表删除'),
+    );
+  }
+
+  /// 电视单源上移/下移（2.2.4）：_moveFolder 同款，改完重建。
+  void _moveSingleSource(T4Site s, int delta) {
+    final keys = site.singleSources.map((e) => e.key).toList();
+    final i = keys.indexOf(s.key);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= keys.length) return;
+    site.reorderSingleSources(i, j);
     setState(() {});
   }
 

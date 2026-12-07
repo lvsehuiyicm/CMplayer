@@ -919,6 +919,21 @@ abstract final class Pref {
       SettingBoxKey.importedSourceFolders,
       v.isEmpty ? '' : JsonUtils.encode(v));
 
+  /// 单源接口卡拖动顺序（单源站点 key 有序表；卡内拖动时持久化，
+  /// 单源列表按此排，未存序的追加末尾）
+  static List<String> get singleSourceOrder {
+    final raw = _setting.get(SettingBoxKey.singleSourceOrder);
+    if (raw is String && raw.isNotEmpty) {
+      final list = JsonUtils.parseStrict(raw);
+      if (list is List) return list.cast<String>().toList();
+    }
+    return [];
+  }
+
+  static set singleSourceOrder(List<String> v) => _setting.put(
+      SettingBoxKey.singleSourceOrder,
+      v.isEmpty ? '' : JsonUtils.encode(v));
+
   /// 小说/漫画详情页自动全屏阅读（默认开，2026-10-13：书架直点的丝滑
   /// 全屏体验推广到所有详情入口；关闭 = 进详情先看选集手动点章）
   static bool get readerAutoFullscreen =>

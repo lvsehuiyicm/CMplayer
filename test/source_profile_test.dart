@@ -323,6 +323,97 @@ void main() {
     expect(c.manualSiteKeys.contains('local_js_a'), isFalse);
   });
 
+  test('单源排序（2.2.4）：拖动只改单源顺序并持久化', () {
+    Pref.importedSourceFolders = [];
+    Pref.singleSourceOrder = [];
+    final c = newController();
+    // 三个单源（qjs-local 直接认 api，不用真文件落盘；都不在导入文件夹里）
+    c.addSite(
+      T4Site(
+        key: 'local_js_a',
+        name: 'a(JS)',
+        api: '/sdcard/other/a.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    c.addSite(
+      T4Site(
+        key: 'local_js_b',
+        name: 'b(JS)',
+        api: '/sdcard/other/b.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    c.addSite(
+      T4Site(
+        key: 'local_js_c',
+        name: 'c(JS)',
+        api: '/sdcard/other/c.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    expect(
+      c.singleSources.map((s) => s.key).toList(),
+      ['local_js_a', 'local_js_b', 'local_js_c'],
+    );
+    // 把第一个拖到末尾（onReorderItem 预校正口径）
+    c.reorderSingleSources(0, 2);
+    expect(
+      c.singleSources.map((s) => s.key).toList(),
+      ['local_js_b', 'local_js_c', 'local_js_a'],
+    );
+    expect(
+      Pref.singleSourceOrder,
+      ['local_js_b', 'local_js_c', 'local_js_a'],
+    );
+    // 持久化后新实例恢复（注册表从快照播种，顺序按存序）
+    final reloaded = newController();
+    expect(
+      reloaded.singleSources.map((s) => s.key).toList(),
+      ['local_js_b', 'local_js_c', 'local_js_a'],
+    );
+  });
+
+  test('单源归属与删除（2.2.4）：文件夹里的源不进单源卡，删单源后列表即时刷新',
+      () async {
+    Pref.importedSourceFolders = ['/sdcard/影视py'];
+    Pref.singleSourceOrder = [];
+    final c = newController();
+    // 文件夹里的源（qjs-local，api 在导入文件夹下）不进单源卡
+    c.addSite(
+      T4Site(
+        key: 'local_js_in',
+        name: 'in(JS)',
+        api: '/sdcard/影视py/in.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    // 文件夹外的本地源进单源卡
+    c.addSite(
+      T4Site(
+        key: 'local_js_out',
+        name: 'out(JS)',
+        api: '/sdcard/other/out.js',
+        sourceType: 'qjs-local',
+      ),
+    );
+    // 手动源进单源卡
+    c.addManualSite(name: '手动源', api: 'http://manual.example');
+    final keys = c.singleSources.map((s) => s.key).toList();
+    expect(keys, contains('local_js_out'));
+    expect(keys, isNot(contains('local_js_in')));
+    expect(keys.length, 2);
+    expect(keys.any((k) => k.startsWith('manual_')), isTrue);
+    // 删一个单源 → 列表即时刷新
+    await c.deleteListOnly(
+      c.singleSources.firstWhere((s) => s.key == 'local_js_out'),
+    );
+    expect(
+      c.singleSources.map((s) => s.key).toList(),
+      isNot(contains('local_js_out')),
+    );
+  });
+
   test('importConfigUrl 格式错误返回 null 且 profile 不炸', () async {
     final c = newController();
     // 无网络场景下 URL 请求失败 → null（profile 可保留）

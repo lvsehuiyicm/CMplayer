@@ -328,6 +328,9 @@ abstract final class SettingBoxKey {
   /// 文件夹导入时持久化，本地源同步除内置目录外一并扫描，
   /// 直接读原文件夹不复制）
   static const String importedSourceFolders = 'importedSourceFolders';
+  /// 单源接口卡拖动顺序（JSON 字符串数组：单源站点 key 有序表；
+  /// 卡内拖动时持久化，单源列表按此排）
+  static const String singleSourceOrder = 'singleSourceOrder';
   static const String defaultSpeed = 'defaultSpeed';
   static const String rememberSpeed = 'rememberSpeed';
   // 双内核

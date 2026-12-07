@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:collection/collection.dart' show ListEquality;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -25,6 +26,40 @@ class QjsSourceStore {
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());
+
+  static const _bytesEq = ListEquality<int>();
+
+  /// 从任意位置导入 .js 单文件（单源接口卡 +，py importFromSaf 同款）：
+  /// 拷入内置本地源目录，同名同内容幂等（不重复拷），其余同名覆盖；
+  /// 返回（导入数，错误）。
+  static Future<({int imported, List<String> errors})> importFromSaf(
+    List<String> paths,
+  ) async {
+    var imported = 0;
+    final errors = <String>[];
+    final dir = await localDir();
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    for (final p in paths) {
+      final name = p.split('/').last.split('\\').last;
+      try {
+        final src = File(p);
+        if (!name.toLowerCase().endsWith('.js')) {
+          errors.add('$name：不是 .js 文件');
+          continue;
+        }
+        final dst = File('${dir.path}/$name');
+        if (dst.existsSync() &&
+            _bytesEq.equals(src.readAsBytesSync(), dst.readAsBytesSync())) {
+          continue; // 同名同内容幂等
+        }
+        src.copySync(dst.path);
+        imported++;
+      } catch (e) {
+        errors.add('$name：$e');
+      }
+    }
+    return (imported: imported, errors: errors);
+  }
 
   /// 扫描本地 JS 源（.js 文件）→ 站点条目列表。
   /// `_lib.` 前缀是依赖库（TVBox 惯例，spider_sources_test 同约定），不成源。
