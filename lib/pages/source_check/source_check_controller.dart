@@ -54,8 +54,9 @@ class SourceCheckController extends GetxController {
   /// 上次报告（重进回看；新报告完成时覆盖）
   final lastReport = Rxn<SiteCheckReport>();
 
-  /// 上次闪退标记（2.2.15）：上次检测死在某个 jar 源上时，打开检测页
-  /// 显示「上次测到 XXX 时闪退」，点「知道了」清除；新一轮开始时清掉。
+  /// 上次闪退标记（2.2.15 jar 单源 → 2.2.17 各桶一格 + 起步态）：上次
+  /// 检测死在某个源上（或刚开始）时，打开检测页显示横幅，点「知道了」
+  /// 清除；新一轮开始时清掉。
   final crashMark = Rxn<Map<String, dynamic>>();
 
   // ── 结果消费 ──
@@ -267,7 +268,7 @@ class SourceCheckController extends GetxController {
     final opt = buildOptions();
     _persistPrefs();
     results.clear();
-    // 新一轮开始，旧的闪退横幅作废（本轮的标记由 jar 桶现写现清）。
+    // 新一轮开始，旧的闪退横幅作废（本轮的标记由各桶现写现清，跑完删文件）。
     crashMark.value = null;
     _runSites = sites;
     pendingKeys.assignAll(sites.map((s) => s.key));
@@ -564,6 +565,15 @@ class SourceCheckController extends GetxController {
     }
     SmartDialog.showLoading(msg: '重测 ${site.name}…');
     final opt = buildOptions();
+    // 单源重测也写崩溃标记（2.2.17）：测这个源时闪退，下次打开检测页
+    // 横幅直接报它；不经过 run，没有起步标记，文件不存在时现建。
+    final crashBucket = crashMarkBucketOf(site);
+    await SiteCheckCrashMarker.markSlot(
+      bucket: crashBucket,
+      siteKey: site.key,
+      siteName: site.name,
+      siteType: typeBadgeOf(site),
+    );
     try {
       final r = await checkOne(site, opt);
       // 覆盖旧结果（本轮 + 持久报告同表）：**必须原位替换**——此前是
@@ -599,6 +609,9 @@ class SourceCheckController extends GetxController {
       SmartDialog.dismiss(status: SmartStatus.loading);
       SmartDialog.showToast('重测失败：$e');
       debugPrint('[source_check] recheck failed: $e');
+    } finally {
+      await SiteCheckCrashMarker.clearSlot(
+          bucket: crashBucket, siteKey: site.key);
     }
   }
 

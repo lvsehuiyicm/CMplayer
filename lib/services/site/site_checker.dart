@@ -340,6 +340,16 @@ bool scopeMatches(T4Site s, SiteCheckScope scope) {
 bool isEngineBucket(T4Site s) =>
     s.isPy || s.isQjs || s.isDrpy3 || s.isJar;
 
+/// 崩溃标记桶名（2.2.17）：jar/py/qjs/dr3 各自一格，其余（t4/cms）走 http 格。
+/// 单源重测（不经过 run）也用它定格名。
+String crashMarkBucketOf(T4Site s) {
+  if (s.isJar) return 'jar';
+  if (s.isPy) return 'py';
+  if (s.isQjs) return 'qjs';
+  if (s.isDrpy3) return 'dr3';
+  return 'http';
+}
+
 /// 引擎可用性前置（D3）：不可用返回用户可读原因（→ not_supported 秒回
 /// 不烧超时），可用返回 null。qjs 系（qjs/dr3/dr2）同闸
 /// `Drpy3Service.availability()`（Stage 5b 起内置，引擎装载态唯一前提）；
@@ -770,6 +780,9 @@ class SiteChecker {
     _checking = true;
     _stopRequested = false;
     final seq = ++_seq;
+    // 崩溃标记起步（2.2.17）：先写一轮开始时间、清空各格，盖掉上次的旧
+    // 标记；各桶测前再写自己那格。正常跑完/被停时 finally 删文件。
+    await SiteCheckCrashMarker.markRunStarted();
     final sw = Stopwatch()..start();
     final results = <SiteCheckResult>[];
     var done = 0;
@@ -798,7 +811,18 @@ class SiteChecker {
       while (httpCursor < httpSites.length) {
         if (stale()) return;
         final s = httpSites[httpCursor++];
-        await checkAndDeliver(s);
+        await SiteCheckCrashMarker.markSlot(
+          bucket: 'http',
+          siteKey: s.key,
+          siteName: s.name,
+          siteType: typeBadgeOf(s),
+        );
+        try {
+          await checkAndDeliver(s);
+        } finally {
+          await SiteCheckCrashMarker.clearSlot(
+              bucket: 'http', siteKey: s.key);
+        }
       }
     }
 
@@ -816,26 +840,32 @@ class SiteChecker {
 
     /// 引擎桶执行：[parallel]=1 顺序单流；>1 滑动窗口并发（py/qjs 桶）
     /// ——与 HTTP 桶 worker 同款 cursor 模型。
-    /// [crashMark]：jar 桶专用——测前写崩溃标记、测完清除（串行分支才写，
-    /// 单文件哨兵不支持并行；jar 桶恒 1，见下）。
+    /// [bucket]：崩溃标记格名（2.2.17：每个桶测前写自己那格、测完清掉；
+    /// jar/py/qjs/dr3/http 各记各的，互不覆盖；并行桶一格只留最近开测
+    /// 的那个源）。
     Future<void> engineLoop(
       List<T4Site> sites, {
       int parallel = 1,
-      bool crashMark = false,
+      required String bucket,
     }) async {
+      Future<void> markSite(T4Site s) => SiteCheckCrashMarker.markSlot(
+            bucket: bucket,
+            siteKey: s.key,
+            siteName: s.name,
+            siteType: typeBadgeOf(s),
+          );
+      Future<void> unmarkSite(T4Site s) => SiteCheckCrashMarker.clearSlot(
+            bucket: bucket,
+            siteKey: s.key,
+          );
       if (parallel <= 1 || sites.length <= 1) {
         for (final s in sites) {
           if (stale()) return;
-          if (crashMark) {
-            await SiteCheckCrashMarker.mark(
-              siteKey: s.key,
-              siteName: s.name,
-            );
-          }
+          await markSite(s);
           try {
             await checkAndDeliver(s);
           } finally {
-            if (crashMark) await SiteCheckCrashMarker.clear();
+            await unmarkSite(s);
           }
         }
         return;
@@ -845,7 +875,12 @@ class SiteChecker {
         while (cursor < sites.length) {
           if (stale()) return;
           final s = sites[cursor++];
-          await checkAndDeliver(s);
+          await markSite(s);
+          try {
+            await checkAndDeliver(s);
+          } finally {
+            await unmarkSite(s);
+          }
         }
       }
 
@@ -870,23 +905,26 @@ class SiteChecker {
         httpPool,
         // py 桶并发可配（插件卡滑块 0-32 默认 8；1.2.1 插件热路径零锁化
         // 后吞吐上限大幅提高；I/O 型源 requests 释放 GIL 重叠）
-        engineLoop(pySites, parallel: Pref.pyEngineConcurrency),
+        engineLoop(pySites, parallel: Pref.pyEngineConcurrency, bucket: 'py'),
         // qjs 桶并发可配（插件卡滑块 0-32 默认 8；qjsstress 压测 8/16
         // 档存活背书）：冷 spawn ~3s/源的串行时代结束；坏源 unwind 崩溃
         // 打死引擎进程时 IPC 自愈重绑（其余在跑源标失败重试，可接受）
-        engineLoop(qjsSites, parallel: Pref.qjsEngineConcurrency),
-        engineLoop(dr3Sites),
+        engineLoop(qjsSites, parallel: Pref.qjsEngineConcurrency, bucket: 'qjs'),
+        engineLoop(dr3Sites, bucket: 'dr3'),
         // jar 桶串行（2.2.15，撒旦闪退：122 个 jar 源在主进程 DexClassLoader
         // 并行加载，约 1 秒退回桌面、无日志；桥侧接 Throwable 故非 Java
         // 异常，疑似原生层/内存。先串行排除并行加载干扰，配合崩溃标记定位
         // 具体是哪个源；桥侧 JarSpiderBridge 固定 4 线程池，串行后不积压）。
-        engineLoop(jarSites, parallel: 1, crashMark: true),
+        engineLoop(jarSites, parallel: 1, bucket: 'jar'),
       ]);
     } finally {
       if (seq == _seq) {
         // 仅本轮收尾才落 _checking（已被新一轮顶替时由新一轮管理）
         _checking = false;
         _stopRequested = false;
+        // 本轮正常跑完/被停：删崩溃标记（只在进程死了时留下来；新一轮
+        // 已顶替时不动它的标记）。
+        await SiteCheckCrashMarker.clear();
       }
       Audit.log('site.check.batch',
           after: {

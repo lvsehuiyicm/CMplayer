@@ -391,17 +391,54 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
     );
   }
 
-  /// 上次闪退横幅（2.2.15）：上次检测死在某个 jar 源上时，打开检测页显示
-  /// 「上次检测到「XXX」时闪退」+ 时间；点「知道了」清除标记。新一轮开始
-  /// 时 controller 已清掉旧标记，检测中不显示。
+  /// 上次闪退横幅（2.2.15 jar 单源 → 2.2.17 各桶一格 + 起步态）：
+  /// - 格子里有源：头条是 jar 格（jar 是唯一能静默杀进程的路径），没
+  ///   有 jar 格时取最近开测的那格，写「上次检测到「XXX」（jar 源）时
+  ///   闪退」；还有别的格在测时副标题列出来（「同时还在测：py「A」·
+  ///   qjs「B」」）。只有一个格在测时副标题还是老文案。
+  /// - 格子全空：闪在检测刚开始、还没测到源（起步阶段）。
+  /// 点「知道了」清除标记。新一轮开始时 controller 已清掉旧标记，检测中不显示。
   Widget _crashBanner() {
     final m = c.crashMark.value;
     if (m == null) return const SizedBox.shrink();
-    final name = (m['siteName'] as String?) ?? '';
-    final at = (m['startedAt'] as num?)?.toInt() ?? 0;
-    final t = DateTime.fromMillisecondsSinceEpoch(at);
-    final time =
-        '${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final slots = <String, Map<String, dynamic>>{};
+    final rawSlots = m['slots'];
+    if (rawSlots is Map) {
+      for (final e in rawSlots.entries) {
+        if (e.value is Map) {
+          slots[e.key.toString()] = Map<String, dynamic>.from(e.value as Map);
+        }
+      }
+    }
+    String title;
+    String sub;
+    if (slots.isEmpty) {
+      title = '上次检测刚开始就闪退了';
+      sub =
+          '${_crashTime((m['runStartedAt'] as num?)?.toInt() ?? 0)} · 还没测到源，问题不在某个源身上';
+    } else {
+      final byRecent = slots.entries.toList()
+        ..sort((a, b) =>
+            ((b.value['startedAt'] as num?)?.toInt() ?? 0).compareTo(
+                (a.value['startedAt'] as num?)?.toInt() ?? 0));
+      final headKey =
+          slots.containsKey('jar') ? 'jar' : byRecent.first.key;
+      final head = slots[headKey]!;
+      final headName = (head['siteName'] as String?) ?? '';
+      final headType = (head['siteType'] as String?) ?? '';
+      title = '上次检测到「$headName」（$headType 源）时闪退';
+      final time = _crashTime((head['startedAt'] as num?)?.toInt() ?? 0);
+      if (slots.length == 1) {
+        sub = '$time · 再测这组如果还闪退，就是这个源的问题';
+      } else {
+        final others = byRecent
+            .where((e) => e.key != headKey)
+            .map((e) =>
+                '${e.value['siteType'] ?? ''}「${e.value['siteName'] ?? ''}」')
+            .join(' · ');
+        sub = '$time · 同时还在测：$others';
+      }
+    }
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -422,7 +459,7 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '上次检测到「$name」时闪退',
+                  title,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -431,7 +468,7 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$time · 再测这组如果还闪退，就是这个源的问题',
+                  sub,
                   style: TextStyle(fontSize: 11, color: AppColors.text2),
                 ),
               ],
@@ -444,6 +481,12 @@ class _SourceCheckPageState extends State<SourceCheckPage> {
         ],
       ),
     );
+  }
+
+  /// 崩溃标记时间（MM-dd HH:mm）。
+  String _crashTime(int ms) {
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    return '${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
   /// 顶层模式切换：有效性检测 | 风险检测（SOURCE-RISK-CHECK-DESIGN §五）
