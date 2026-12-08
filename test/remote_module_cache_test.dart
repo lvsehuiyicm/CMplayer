@@ -22,8 +22,9 @@ void main() {
     });
 
     File stampFile(DateTime mtime) {
-      final f = File('${tmp.path}/mod.js')..writeAsStringSync('// x');
-      f.setLastModifiedSync(mtime);
+      final f = File('${tmp.path}/mod.js')
+        ..writeAsStringSync('// x')
+        ..setLastModifiedSync(mtime);
       return f;
     }
 
