@@ -4,7 +4,7 @@ import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('JarActionCrashMarker（蜘蛛 action 崩溃标记，2.2.24）', () {
+  group('JarActionCrashMarker（蜘蛛 action 崩溃标记，2.2.24 建、2.2.25 分阶段）', () {
     late Directory tmp;
 
     setUp(() {
@@ -73,6 +73,55 @@ void main() {
       expect(await JarActionCrashMarker.read(), isNull);
       await JarActionCrashMarker.clearFile();
       expect(await JarActionCrashMarker.read(), isNull);
+    });
+
+    test('mark 后阶段是 call', () async {
+      await JarActionCrashMarker.mark(
+        siteKey: 'k1',
+        siteName: '甲',
+        action: 'a1',
+      );
+      final m = await JarActionCrashMarker.read();
+      expect(m!['stage'], 'call');
+    });
+
+    test('updateStage 改成 returned，身份不变', () async {
+      final startedAt = await JarActionCrashMarker.mark(
+        siteKey: 'k1',
+        siteName: '甲',
+        action: 'a1',
+      );
+      await JarActionCrashMarker.updateStage(
+        siteKey: 'k1',
+        action: 'a1',
+        startedAt: startedAt,
+        stage: 'returned',
+      );
+      final m = await JarActionCrashMarker.read();
+      expect(m!['stage'], 'returned');
+      expect(m!['siteKey'], 'k1');
+      expect(m!['startedAt'], startedAt);
+    });
+
+    test('updateStage 身份不对不改', () async {
+      final startedAt = await JarActionCrashMarker.mark(
+        siteKey: 'k1',
+        siteName: '甲',
+        action: 'a1',
+      );
+      await JarActionCrashMarker.updateStage(
+        siteKey: 'k1',
+        action: 'a2',
+        startedAt: startedAt,
+        stage: 'returned',
+      );
+      expect((await JarActionCrashMarker.read())!['stage'], 'call');
+    });
+
+    test('旧文件无 stage 字段读出来默认 call', () async {
+      File('${tmp.path}/jar-action-crash-marker.json').writeAsStringSync(
+        '{"siteKey":"k1","siteName":"甲","action":"a1","startedAt":7}');
+      expect((await JarActionCrashMarker.read())!['stage'], 'call');
     });
 
     test('清掉不存在的标记不报错', () async {

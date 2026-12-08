@@ -242,15 +242,20 @@ Future<void> _bootstrap() async {
   //（docs/infra/LOGGER-DESIGN.md §3.2/§5.3）。须在 GStorage.init 后（Pref 就绪）
   // 、runApp 前；再补 zone 外异步错误的兜底口。
   LogBus.install();
-  // 蜘蛛 action 崩溃标记（2.2.24）：上次点卡死在蜘蛛 action 里时标记
-  // 文件还在——往悬浮日志写一句定罪（E 级，恒落盘），重开导日志就能
-  // 看到；报完清掉，下次启动不再重复报。
+  // 蜘蛛 action 崩溃标记（2.2.24 建、2.2.25 分阶段）：上次点卡后
+  // 进程没了时标记文件还在——往悬浮日志写一句定罪（E 级，恒落盘），
+  // 重开导日志就能看到；报完清掉，下次启动不再重复报。
+  // 阶段 'call' = 死在调蜘蛛那一下；'returned' = 动作已回来，死在
+  // 回来后 5 秒内（2.2.24 日志实锤是后一种）。
   unawaited(JarActionCrashMarker.read().then((m) {
     if (m == null) return;
+    final returned = m['stage']?.toString() == 'returned';
     LogBus.instance.log(
       LogLevel.error,
       'jar',
-      '上次点卡死在蜘蛛 action 里：${m['siteName']} · ${m['action']}',
+      returned
+          ? '上次点卡后不久就闪退了：${m['siteName']} · ${m['action']}（动作已回来，死在回来后 5 秒内）'
+          : '上次点卡死在蜘蛛 action 里：${m['siteName']} · ${m['action']}',
     );
     unawaited(JarActionCrashMarker.clear(
       siteKey: m['siteKey']?.toString() ?? '',

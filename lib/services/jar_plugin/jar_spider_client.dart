@@ -304,10 +304,11 @@ class JarSpiderClient {
   /// value 透传给桥（spider.action 是单参协议，桥侧只取 action；带值
   /// 的源把值拼进 action 串，catvod 约定如此）
   ///
-  /// 崩溃标记（2.2.24）：配置中心点卡闪退定位——调蜘蛛前写标记、回来
-  /// （成功/失败都走 finally）清掉；死在蜘蛛里时标记留下来，下次启动
-  /// 读出来定罪。日志三行（开始/回来/失败）记进悬浮日志，点卡这条路
-  /// 以前一条记录都没有。
+  /// 崩溃标记（2.2.24 建、2.2.25 分阶段）：配置中心点卡闪退定位——
+  /// 调蜘蛛前写标记（阶段 'call'），回来（成功/失败都走 finally）
+  /// 先改阶段 'returned'、5 秒后再清掉；死在蜘蛛里或死在回来后
+  /// 5 秒内时标记都留下来，下次启动读出来定罪。日志三行（开始/回来/
+  /// 失败）记进悬浮日志，点卡这条路以前一条记录都没有。
   Future<dynamic> action({required String action, String value = ''}) async {
     final sw = Stopwatch()..start();
     LogBus.instance.log(
@@ -340,12 +341,24 @@ class JarSpiderClient {
       );
       rethrow;
     } finally {
-      if (startedAt != null) {
-        await JarActionCrashMarker.clear(
+      // 2.2.25：回来后标记再留 5 秒——2.2.24 日志证明死在动作回来
+      // 之后 1~2 秒，回来就清掉抓不到。先改阶段 'returned'，5 秒后
+      // 再清（身份对不上时不动，并行里后起的动作不受影响）。
+      final at = startedAt;
+      if (at != null) {
+        await JarActionCrashMarker.updateStage(
           siteKey: site.key,
           action: action,
-          startedAt: startedAt,
+          startedAt: at,
+          stage: 'returned',
         );
+        unawaited(Future.delayed(const Duration(seconds: 5), () async {
+          await JarActionCrashMarker.clear(
+            siteKey: site.key,
+            action: action,
+            startedAt: at,
+          );
+        }));
       }
     }
   }
