@@ -167,7 +167,7 @@ class _SpiderDialogViewState extends State<SpiderDialogView> {
   Widget _qrView(String data) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
       ),
