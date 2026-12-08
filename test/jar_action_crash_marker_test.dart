@@ -99,8 +99,8 @@ void main() {
       );
       final m = await JarActionCrashMarker.read();
       expect(m!['stage'], 'returned');
-      expect(m!['siteKey'], 'k1');
-      expect(m!['startedAt'], startedAt);
+      expect(m['siteKey'], 'k1');
+      expect(m['startedAt'], startedAt);
     });
 
     test('updateStage 身份不对不改', () async {
