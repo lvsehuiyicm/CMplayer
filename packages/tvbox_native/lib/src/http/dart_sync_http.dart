@@ -272,6 +272,12 @@ class DartSyncHttpClient implements SyncHttpClient {
                   '${e.key}': _jsonSafe(e.value)
               }
             : request.data?.toString(),
+        // 二进制 data（JS ArrayBuffer/Uint8Array → Dart Uint8List）：JSON
+        // 无法原样传字节，base64 走独立字段，worker 侧还原（见 _doRequest）。
+        // 注意不能复用 'data'：非 Map 的 data 在这里会被 toString 成垃圾。
+        'dataB64': request.data is List<int>
+            ? base64Encode(request.data as List<int>)
+            : null,
         'body': request.body,
         'postType': request.postType.name,
         'buffer': request.buffer.code,
@@ -514,6 +520,22 @@ HttpClient _getSharedHttpClient() =>
       ..connectionTimeout = const Duration(milliseconds: 5000)
       ..idleTimeout = const Duration(seconds: 30);
 
+/// 判断 JS 传来的请求体字符串是否为二进制字符串（逐字节拼的 protobuf/密文）。
+///
+/// 真：全部码元 ≤0xFF，且含 \t \n \r 之外的控制字符——正常文本请求体
+/// （JSON/表单/纯文本）不会含裸控制字符；含中文的文本必有 >0xFF 的码元，
+/// 仍判假。假：其余一律按文本处理，走 UTF-8。
+/// 局限：极短且恰好不含控制字符的二进制串会被判成文本；实测中加密
+/// protobuf 体（随机密文 + 字段头）几乎必然含控制字符。
+bool _isBinaryString(String s) {
+  var hasControl = false;
+  for (final c in s.codeUnits) {
+    if (c > 0xFF) return false;
+    if (c < 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) hasControl = true;
+  }
+  return hasControl;
+}
+
 /// 用 dart:io HttpClient 执行一次请求（纯异步，跑在 worker isolate）。
 /// 请求级 connectTimeoutMs 语义收敛为 client 级 5s（总超时由外层
 /// timeout() 兜底，语义不变）。
@@ -541,10 +563,19 @@ Future<_WorkerResult> _doRequest(
   // 请求体（原版语义：body 优先于 data；data 按 postType 编码）。
   final body = req['body'] as String?;
   final data = req['data'];
+  final dataB64 = req['dataB64'] as String?;
   List<int>? bodyBytes;
   String? impliedContentType;
   if (body != null) {
-    bodyBytes = utf8.encode(body);
+    // 二进制字符串体（JS 侧 String.fromCharCode 逐字节拼的 protobuf/密文，
+    // 如咕噜咕噜源）：必须按字节原样发；utf8.encode 会把 ≥0x80 的字节拆成
+    // 两个字节，服务器解不开、首页空白。_isBinaryString 只认「含裸控制
+    // 字符的纯 Latin-1 串」，正常文本体（JSON/表单/中文）不受影响。
+    bodyBytes =
+        _isBinaryString(body) ? latin1.encode(body) : utf8.encode(body);
+  } else if (dataB64 != null && dataB64.isNotEmpty) {
+    // 二进制 data（JS ArrayBuffer → Uint8List，见 _requestToJson）：还原字节原样发。
+    bodyBytes = base64Decode(dataB64);
   } else if (data is Map && data.isNotEmpty) {
     switch (req['postType'] as String?) {
       case 'form':
@@ -574,7 +605,9 @@ Future<_WorkerResult> _doRequest(
         impliedContentType = 'application/json';
     }
   } else if (data is String && data.isNotEmpty) {
-    bodyBytes = utf8.encode(data);
+    // 字符串 data 同 body：二进制串按字节原样发，文本走 UTF-8。
+    bodyBytes =
+        _isBinaryString(data) ? latin1.encode(data) : utf8.encode(data);
   }
   if (bodyBytes != null && httpMethod != 'HEAD') {
     final existing = openReq.headers.value(HttpHeaders.contentTypeHeader);

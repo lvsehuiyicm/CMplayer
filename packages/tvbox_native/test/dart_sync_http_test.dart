@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tvbox_core/tvbox_core.dart';
@@ -54,6 +55,12 @@ Future<void> _serverMain(SendPort sp) async {
         'content-type': req.headers.value('content-type') ?? '',
         'body': body,
       }));
+      await req.response.close();
+    } else if (path == '/echo-bytes') {
+      // 原始请求字节回显：把收到的请求体按 base64 原样返回，供二进制体测试比对。
+      final bytes = await req.fold<List<int>>([], (p, e) => p..addAll(e));
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({'bodyB64': base64Encode(bytes)}));
       await req.response.close();
     } else if (path == '/redirect') {
       req.response.redirect(
@@ -170,6 +177,55 @@ Future<void> main() async {
     expect(res.status, 0);
     expect(res.contentAsString, isEmpty);
     expect(res.headers, isEmpty);
+    client.dispose();
+  });
+
+  test('离线：二进制 body 字符串按字节原样发（咕噜咕噜源）', () async {
+    // JS 侧 String.fromCharCode 逐字节拼的 protobuf/密文：0~255 每个字节
+    // 一个字符。以前 utf8.encode 会把 ≥0x80 的字节拆成两个字节，服务器
+    // 解不开、首页空白；现在必须原样到达。
+    final bytes = List.generate(256, (i) => i);
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-bytes',
+      method: 'post',
+      body: String.fromCharCodes(bytes),
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(base64Decode(echoed['bodyB64'] as String), bytes);
+    client.dispose();
+  });
+
+  test('离线：二进制 data（Uint8List）按字节原样发', () async {
+    // JS 侧 ArrayBuffer → Dart Uint8List：以前经 toString 成垃圾字符串。
+    final bytes = List.generate(256, (i) => (i * 7 + 3) % 256);
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-bytes',
+      method: 'post',
+      data: Uint8List.fromList(bytes),
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(base64Decode(echoed['bodyB64'] as String), bytes);
+    client.dispose();
+  });
+
+  test('离线：中文文本 body 仍走 UTF-8（不回归）', () async {
+    const text = '{"q":"你好世界"}';
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-bytes',
+      method: 'post',
+      body: text,
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(base64Decode(echoed['bodyB64'] as String), utf8.encode(text));
     client.dispose();
   });
 
