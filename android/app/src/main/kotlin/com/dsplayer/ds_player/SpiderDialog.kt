@@ -316,7 +316,7 @@ object SpiderDialog {
                 min = min,
                 max = max,
                 choices = choices,
-                enabled = flag(field, "enabled", true),
+                initialEnabled = flag(field, "enabled", true),
             )
             if (view is Spinner) bindSelect(control, view)
             val value: Any = if (field.has("value")) field.get("value") else ""
