@@ -5,13 +5,19 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import android.widget.Toast
 import com.dsplayer.jar.JarLoader
 import com.github.catvod.Runtime
 import com.github.catvod.crawler.Spider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.InputStream
+import java.lang.ref.WeakReference
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.function.Function
 
 /**
  * Jar 爬虫桥（J1，jar-plan.md）：MethodChannel 'com.dsplayer/jar_spider' →
@@ -53,14 +59,47 @@ object JarSpiderBridge {
     private val main = Handler(Looper.getMainLooper())
 
     private lateinit var loader: JarLoader
+    private lateinit var channel: MethodChannel
+
+    // 宿主 Activity（register 时的 FlutterActivity；WeakReference 防
+    // 引擎重建后旧 Activity 泄漏；Runtime.activity() 侧再判
+    // isFinishing/isDestroyed，见 catvod Runtime）。
+    private var activityRef: WeakReference<Activity>? = null
+
+    // 在途蜘蛛弹窗（requestId → 待回填 future + 蜘蛛实时更新回调）：
+    // showSpiderDialog 建 future 立刻返回给蜘蛛，Dart 弹框回结果后
+    // spiderDialogResult 回填；非关闭按钮走 spiderDialogEvent 往返。
+    // 两端都可能先到——Dart 回结果/事件时查不到即报 SPIDER_DIALOG_GONE。
+    private val pendingDialogs = ConcurrentHashMap<String, SpiderDialogRequest>()
+
+    private class SpiderDialogRequest(
+        val future: CompletableFuture<String>,
+        val callback: Function<String, CompletableFuture<String>>?,
+    )
 
     fun register(act: Activity, messenger: BinaryMessenger) {
         // catvod 运行时上下文：Path/Local/Prefers 全靠 Runtime.context()，
         // 必须在任何 jar 调用前置位（register 在 configureFlutterEngine 调，
         // 早于任何 Dart 调用）。
-        Runtime.set(act.applicationContext)
-        loader = JarLoader(act.applicationContext)
-        MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
+        val appContext = act.applicationContext
+        Runtime.set(appContext)
+        // 2.2.23 宿主能力接线（FongMi App.attachBaseContext 同款）：
+        // 没接之前 Spider.getActivity() 恒 null、Runtime.toast() 空指针、
+        // Runtime.dialog() 报「Dialog requires a compatible App」——
+        // 配置中心点卡闪退与网盘登录弹不出框的根子都在这。
+        activityRef = WeakReference(act)
+        Runtime.setActivity { activityRef?.get() }
+        Runtime.setToast { text ->
+            main.post {
+                Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
+            }
+        }
+        Runtime.setDialog { options, callback ->
+            showSpiderDialog(options, callback)
+        }
+        loader = JarLoader(appContext)
+        channel = MethodChannel(messenger, CHANNEL)
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "ping" -> result.success(mapOf("ok" to true))
                 "loadJar" -> {
@@ -131,6 +170,79 @@ object JarSpiderBridge {
                         mapOf("ok" to true)
                     }
                 }
+                // 蜘蛛弹窗回填（Dart SpiderDialogService 调）：
+                // spiderDialogResult：用户点了按钮/关了框，future 回填
+                // （result=null=关框/取消；error= Dart 侧解析失败，
+                // future 异常完成，蜘蛛 dialog() 侧抛错，与 FongMi
+                // SpiderDialog.completeExceptionally 同语义）。
+                // spiderDialogEvent：非关闭按钮的实时更新往返——调蜘蛛
+                // 的 callback（catvod Dialog.enqueue，只是入队不阻塞），
+                // 等蜘蛛回更新 JSON 再复 result（主线程复，与 asyncCall
+                // 同款「后台等、主线程复」；callback.apply 本身不阻塞）。
+                "spiderDialogResult" -> {
+                    val requestId = call.argument<String>("requestId") ?: ""
+                    val request = pendingDialogs.remove(requestId)
+                    if (request == null) {
+                        result.error(
+                            "SPIDER_DIALOG_GONE",
+                            "Unknown spider dialog request: $requestId",
+                            null,
+                        )
+                    } else {
+                        val error = call.argument<String>("error")
+                        if (error != null) {
+                            request.future.completeExceptionally(
+                                IllegalArgumentException(error),
+                            )
+                        } else {
+                            request.future.complete(
+                                call.argument<String>("result"),
+                            )
+                        }
+                        result.success(null)
+                    }
+                }
+                "spiderDialogEvent" -> {
+                    val requestId = call.argument<String>("requestId") ?: ""
+                    val event = call.argument<String>("event") ?: ""
+                    val request = pendingDialogs[requestId]
+                    val callback = request?.callback
+                    if (request == null) {
+                        result.error(
+                            "SPIDER_DIALOG_GONE",
+                            "Unknown spider dialog request: $requestId",
+                            null,
+                        )
+                    } else if (callback == null) {
+                        result.error(
+                            "SPIDER_DIALOG_NO_CALLBACK",
+                            "Spider dialog has no callback",
+                            null,
+                        )
+                    } else {
+                        try {
+                            callback.apply(event).whenComplete { value, error ->
+                                main.post {
+                                    if (error != null) {
+                                        result.error(
+                                            "SPIDER_DIALOG_EVENT_FAILED",
+                                            "${error.javaClass.simpleName}: ${error.message}",
+                                            null,
+                                        )
+                                    } else {
+                                        result.success(value)
+                                    }
+                                }
+                            }
+                        } catch (e: Throwable) {
+                            result.error(
+                                "SPIDER_DIALOG_EVENT_FAILED",
+                                "${e.javaClass.simpleName}: ${e.message}",
+                                null,
+                            )
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -171,6 +283,40 @@ object JarSpiderBridge {
             "isVideoFormat" -> spider.isVideoFormat(args["url"] as? String ?: "").toString()
             else -> throw IllegalArgumentException("Unknown spider method: $method")
         }
+    }
+
+    // 蜘蛛弹窗（Runtime.dialog 的宿主实现，FongMi SpiderDialog::show
+    // 同款语义）：建 future 立刻返回，不阻塞蜘蛛工作线程；Dart 侧
+    // SpiderDialogService 弹框、回结果后 spiderDialogResult 回填。
+    // 无可用 Activity 时直接异常完成（FongMi 抛的
+    // "No Activity available for dialog" 原句），蜘蛛 dialog() 侧
+    // 抛错、桥 asyncCall 接住回 JAR_FAILED，不杀进程。
+    // 注意：invokeMethod 必须在主线程调，蜘蛛工作线程来时先 main.post。
+    private fun showSpiderDialog(
+        options: String,
+        callback: Function<String, CompletableFuture<String>>?,
+    ): CompletableFuture<String> {
+        val future = CompletableFuture<String>()
+        val activity = activityRef?.get()
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            future.completeExceptionally(
+                IllegalStateException("No Activity available for dialog"),
+            )
+            return future
+        }
+        val requestId = UUID.randomUUID().toString()
+        pendingDialogs[requestId] = SpiderDialogRequest(future, callback)
+        main.post {
+            channel.invokeMethod(
+                "showSpiderDialog",
+                mapOf(
+                    "requestId" to requestId,
+                    "options" to options,
+                    "hasCallback" to (callback != null),
+                ),
+            )
+        }
+        return future
     }
 
     // Proxy.proxy 返回 Object[]{code:Int, contentType:String, body:InputStream}

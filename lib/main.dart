@@ -34,6 +34,7 @@ import 'package:ds_player/services/py_plugin/py_incoming_service.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_host.dart'
     show runQjsEngine;
+import 'package:ds_player/services/jar_plugin/spider_dialog_service.dart';
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/sniffer.dart' show SnifferService;
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -357,6 +358,10 @@ Future<void> _bootstrap() async {
   // Web 多开窗口桥（docs/web/WEB-WINDOW-DESIGN.md v2）：原生 WebWindowActivity
   // 的 ds 桥信封转发到本引擎处理（req/store/openVod/播放全能力保留）
   WebWindowBridge.init();
+
+  // 蜘蛛弹窗通道（2.2.23）：接原生 Runtime.dialog 发来的弹窗请求
+  // （jar 蜘蛛的网盘登录/设置框）；只设通道回调，不弹框。
+  SpiderDialogService.ensureInitialized();
 
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) {

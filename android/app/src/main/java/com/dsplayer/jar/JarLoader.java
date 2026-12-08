@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import com.github.catvod.crawler.Spider;
+import com.github.catvod.crawler.SpiderApi;
 import com.github.catvod.net.Download;
 import com.github.catvod.net.Net;
 import com.github.catvod.net.OkHttp;
@@ -61,6 +62,11 @@ public class JarLoader extends SpiderLoader {
     // JarLoader 跨切换保留后，靠它发现用户换了新的 spider.jar 文件。
     private final ConcurrentHashMap<String, long[]> fileStamps;
     private volatile String recent;
+
+    // 宿主传给全部 jar 蜘蛛的 SpiderApi 共享实例（无状态：webParse/
+    // multiReq 目前给安全默认值，见 SpiderApi 注释；log/getPort/
+    // getAddress/lrcToSrt/getScreenOrientation 是真实实现）。
+    private static final SpiderApi SPIDER_API = new SpiderApi();
 
     public JarLoader(Context context) {
         this.appContext = context.getApplicationContext();
@@ -365,6 +371,14 @@ public class JarLoader extends SpiderLoader {
             if (e.getCause() instanceof Error error) throw error;
             throw e;
         }
+        // 2.2.23：宿主传一个能干活的 SpiderApi（2.1.17 只补了类、没传实例，
+        // Spider.api 一直是 null，按新版编的蜘蛛调 api.webParse/multiReq
+        // 等直接空指针）。共享实例即可——SpiderApi 无状态（webParse/
+        // multiReq 目前给安全默认值，见 SpiderApi 注释；log/getPort/
+        // getAddress/lrcToSrt/getScreenOrientation 是真实实现）。
+        // 在 createSpider 的 spider.init(context, ext) 之前调：蜘蛛的
+        // init 里就可能用 api。
+        spider.initApi(SPIDER_API);
         spider.siteKey = key;
         spider.net = new Net(JarJsHost.INSTANCE, key);
         spider.local = new Local(key);
