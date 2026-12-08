@@ -395,6 +395,78 @@ class QjsPluginManager {
     return '${dir.path}/drpy2.min.js';
   }
 
+  /// 内置 cat 生态库（OK影视 / 蜜果盒子同款 `assets/js/lib/`）解压到本地。
+  ///
+  /// cat 格式 js 源靠 `assets://js/lib/<库>` import 公共库（cat.js、
+  /// cheerio、crypto-js、gbk、http、spider、similarity、jquery、pako、
+  /// node-rsa、net.js、utils.js、模板.js，以及蜜果盒子 lib/ 同款的
+  /// drpy2.min.js、jinja.js、jsencrypt.js、json5.js、template.js）；此前引擎只在用户另装的 sdcard catLib 库包里找，没装就
+  /// 返回空模块，源打不开。本方法把随包的这套库解压到应用私有目录，作
+  /// [assetLibDirs] 的回落候选——用户装了 catLib 库包仍优先用他的。
+  ///
+  /// marker 与 drpy2 同款：全部 asset 文件的 size+md5 联合指纹（sha1），
+  /// assets 随版本更新后自动重解压。
+  ///
+  /// 失败策略与 drpy2 不同：drpy2 资产缺失抛错（只影响 drpy2 源）；
+  /// 这里返回 ''（[assetLibDirs] 会滤掉），避免一次资产缺失拖垮全部
+  /// QJS 源——assetLibDirs 在每次 QJS spawn 都被调用。
+  Future<String> ensureBundledCatLib() async {
+    const files = <String>[
+      'cat.js',
+      'cheerio.min.js',
+      'crypto-js.js',
+      'gbk.js',
+      'http.js',
+      'similarity.js',
+      'spider.js',
+      'jquery.min.js',
+      'pako.min.js',
+      'node-rsa.js',
+      'net.js',
+      'utils.js',
+      '模板.js',
+      'drpy2.min.js',
+      'jinja.js',
+      'jsencrypt.js',
+      'json5.js',
+      'template.js',
+    ];
+    try {
+      final support = await getApplicationSupportDirectory();
+      final dir = Directory('${support.path}/qjs_bundled/catlib');
+      final marker = File('${dir.path}/.bundled');
+      final fingerprintParts = <int>[];
+      final loaded = <String, Uint8List>{};
+      for (final name in files) {
+        final text = await AssetPack.read('assets/qjs/catlib/$name');
+        if (text == null) {
+          debugPrint('[qjs] catlib asset unavailable: $name');
+          return '';
+        }
+        final bytes = Uint8List.fromList(utf8.encode(text));
+        loaded[name] = bytes;
+        fingerprintParts
+          ..addAll(utf8.encode(name))
+          ..addAll(utf8.encode('${bytes.length}:'))
+          ..addAll(crypto.md5.convert(bytes).bytes);
+      }
+      final fingerprint = crypto.sha1.convert(fingerprintParts).toString();
+      if (marker.existsSync() && marker.readAsStringSync().trim() == fingerprint) {
+        return dir.path;
+      }
+      await dir.create(recursive: true);
+      for (final entry in loaded.entries) {
+        await File('${dir.path}/${entry.key}')
+            .writeAsBytes(entry.value, flush: true);
+      }
+      marker.writeAsStringSync(fingerprint, flush: true);
+      return dir.path;
+    } catch (e) {
+      debugPrint('[qjs] ensureBundledCatLib failed: $e');
+      return '';
+    }
+  }
+
   /// 源的代理基址（统一事实源见 [LocalGatewayPort.proxyBase]）。
   /// 网关未启动返回空串（host_api 回退默认，源内 js2Proxy 功能降级）。
   Future<String> proxyBaseFor(String siteKey) async =>
@@ -409,10 +481,19 @@ class QjsPluginManager {
   /// `<sdcard根>/cmplayer/catLib/`；桌面 sdcard 模拟根 = appSupport/sdcard
   ///（2026-10-10 扁平化，与移动端逐段对应）。worker isolate 读不到
   /// path_provider，须在 spawn 前于宿主解析注入。
+  ///
+  /// 第二候选是随包内置的 cat 生态库（[ensureBundledCatLib] 解压到
+  /// `<appSupport>/qjs_bundled/catlib/`）：用户没装 catLib 库包时回落
+  /// 到它，cat 格式 js 源开箱即用；用户装了仍优先用他的（探测顺序）。
+  /// 内置资产缺失时 [ensureBundledCatLib] 返回 ''，此处滤掉，只剩
+  /// 用户库包，等同旧行为。
   Future<List<String>> assetLibDirs() async {
     final support = await getApplicationSupportDirectory();
     final sdcard = Platform.isAndroid ? '/storage/emulated/0/' : '${support.path}/sdcard/';
-    return ['${sdcard}cmplayer/catLib'];
+    final bundled = await ensureBundledCatLib();
+    final dirs = ['${sdcard}cmplayer/catLib'];
+    if (bundled.isNotEmpty) dirs.add(bundled);
+    return dirs;
   }
 }
 

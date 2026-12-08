@@ -1870,6 +1870,19 @@ class SiteController extends GetxController {
         raw.startsWith('/')) {
       return raw;
     }
+    // `img+` 前缀（图里藏 jar，AVBox 同款写法）：前缀后的地址是绝对地址
+    // 就原样透传（Java 侧 JarLoader 剥前缀再解包）；是相对地址就先对
+    // 配置 URL 归一、再把前缀拼回去。不处理会被当成相对路径拼坏。
+    if (raw.startsWith('img+')) {
+      final inner = raw.substring(4);
+      if (inner.startsWith('http://') ||
+          inner.startsWith('https://') ||
+          inner.startsWith('file://') ||
+          inner.startsWith('/')) {
+        return raw;
+      }
+      return 'img+${normalizeRelativeUrl(inner, [configUrl])}';
+    }
     return normalizeRelativeUrl(raw, [configUrl]);
   }
 

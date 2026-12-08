@@ -2,6 +2,7 @@ package com.dsplayer.jar;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.Base64;
 import android.util.Log;
 
 import com.github.catvod.crawler.Spider;
@@ -16,6 +17,7 @@ import com.github.catvod.utils.RuntimeModule;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
@@ -27,6 +29,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
@@ -38,6 +41,8 @@ import java.util.Objects;
 import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import dalvik.system.DexClassLoader;
 import dalvik.system.DexFile;
@@ -270,12 +275,77 @@ public class JarLoader extends SpiderLoader {
         if (md5.startsWith("http")) md5 = OkHttp.string(md5).trim();
         jar = texts[0];
         if (!md5.isEmpty() && Crypto.equals(Path.jar(jar), md5)) return Path.jar(jar);
-        if (jar.startsWith("http")) return Download.create(jar, Path.jar(jar)).get();
+        if (jar.startsWith("http") || jar.startsWith("img+")) return downloadHttpJar(jar, Path.jar(jar));
         if (jar.startsWith("assets")) return copyAssetJar(jar);
         if (jar.startsWith("file")) return copyLocalJar(jar);
         if (isLocalFile(jar)) return copyLocalJar(jar);
         Log.e(TAG, "Unsupported spider JAR location, skip loading: " + jar);
         throw new SpiderLoadException(new IllegalStateException("Unsupported spider JAR location: " + jar));
+    }
+
+    // 图里藏 jar 的记号（嗷呜同款）：响应是张图 + `XXXXXXXX**` + Base64 jar。
+    // 与 Dart 侧解配置的 unwrapEmbeddedConfig 同一个正则，只取 Base64 段、
+    // 不解析 JSON；机制自己写，没抄 AVBox 的 getImgJar 原文。
+    private static final Pattern IMG_JAR_PATTERN =
+            Pattern.compile("[A-Za-z0-9]{8}\\*\\*([A-Za-z0-9+/=]+)");
+
+    // http(s) jar 下载（含图里藏 jar 解包）。触发二选一：位置串带 `img+`
+    // 前缀（AVBox 同款写法），或下载回来的响应体里含记号（嗷呜的 spider
+    // 就是裸 PNG 地址，没带 img+ 前缀）。真 jar 是 ZIP（头两字节 `PK`），
+    // 不会误判；只有非 PK 的响应才去找记号解包，找不到就原样返回、走老路
+    // 加载报错，不比原来更差。解出的 jar 写回同一缓存文件，配置里的
+    // `;md5;` 校验（对解包后的 jar 算）不受影响。
+    private static File downloadHttpJar(String location, File cache) {
+        String url = location;
+        boolean inImg = false;
+        if (url.startsWith("img+")) {
+            url = url.substring(4);
+            inImg = true;
+        }
+        File downloaded = Download.create(url, cache).get();
+        if (!inImg && isZipFile(downloaded)) return downloaded;
+        byte[] jarBytes = unpackImgJar(downloaded);
+        if (jarBytes == null) {
+            if (inImg) {
+                throw new SpiderLoadException(new IllegalStateException("No embedded JAR found in image: " + location));
+            }
+            return downloaded;
+        }
+        try (OutputStream out = new FileOutputStream(downloaded)) {
+            out.write(jarBytes);
+            return downloaded;
+        } catch (IOException e) {
+            throw new SpiderLoadException(new IllegalStateException("Cannot write unpacked JAR: " + cache, e));
+        }
+    }
+
+    // ZIP 魔数：jar 就是 ZIP，头两字节是 `PK`。
+    private static boolean isZipFile(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            return in.read() == 'P' && in.read() == 'K';
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    // 在响应体里找 `8 位字符 + **` 记号，取其后 Base64 解码成 jar 字节；
+    // 找不到记号或解码失败返回 null。响应是二进制图片，读字节后按
+    // ISO-8859-1 转串（每字节 1 字符不走样），ASCII 记号与 Base64 不受影响。
+    private static byte[] unpackImgJar(File file) {
+        try {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            try (InputStream in = new FileInputStream(file)) {
+                byte[] chunk = new byte[8192];
+                int read;
+                while ((read = in.read(chunk)) != -1) buffer.write(chunk, 0, read);
+            }
+            Matcher matcher = IMG_JAR_PATTERN.matcher(
+                    new String(buffer.toByteArray(), StandardCharsets.ISO_8859_1));
+            if (!matcher.find()) return null;
+            return Base64.decode(matcher.group(1), Base64.DEFAULT);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private void loadJar(String key, String jar) {

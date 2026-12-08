@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:ds_player/services/qjs_plugin/remote_module_cache.dart';
 import 'package:tvbox_core/tvbox_core.dart';
 import 'package:tvbox_native/tvbox_native.dart';
 
@@ -366,9 +367,14 @@ class _CacheModuleSource implements ModuleSource {
     final path = _cachePath(resolved);
     final f = File(path);
     if (f.existsSync()) {
-      final c = f.readAsStringSync();
-      _cache[resolved] = c;
-      return c;
+      // 远程模块 7 天有效（AVBox setCache(604800) 同款）：过期不读旧文件，
+      // 往下走重新下载；下载失败返回空模块（原有逻辑），不吃旧内容。
+      if (!resolved.startsWith('http') ||
+          !isRemoteModuleCacheExpired(f)) {
+        final c = f.readAsStringSync();
+        _cache[resolved] = c;
+        return c;
+      }
     }
     if (!resolved.startsWith('http')) return null;
     final res = _http.execute(SyncHttpRequest(
@@ -407,6 +413,12 @@ class _CacheModuleSource implements ModuleSource {
   Uint8List? loadBytecode(String name) {
     try {
       final resolved = _resolve(name, _base);
+      // 远程模块过期时不返回旧字节码：逼 getModuleBytecode 走 loadSync
+      // 重新下载并重编译，否则 7 天刷新永远生效不了（.bb 先于源码被命中）。
+      if (resolved.startsWith('http')) {
+        final src = File(_cachePath(resolved));
+        if (!src.existsSync() || isRemoteModuleCacheExpired(src)) return null;
+      }
       final f = File(_bytecodePath(resolved));
       return f.existsSync() ? f.readAsBytesSync() : null;
     } catch (_) {
