@@ -1,6 +1,7 @@
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
 import 'package:ds_player/utils/site_backup.dart';
+import 'package:path/path.dart' as p;
 
 /// 电视源注册表共享层（2026-10-16 新增，EPG/电视设置弹窗批次）：
 /// `liveProfiles`（自定义地址列表）/ `livesOverrides`（接口 lives 本地覆盖
@@ -66,6 +67,19 @@ abstract final class LiveProfiles {
   /// 当前启用的自定义电视地址（空 = 接口默认）
   static String get activeUrl =>
       (GStorage.setting.get(SettingBoxKey.customLiveUrl) ?? '').toString();
+
+  /// 从手机上选的直播文件（.m3u/.txt）派生一条手动电视源：名字 = 文件名
+  /// 去扩展名，地址 = file:// 绝对路径。纯函数（源管理页「添加电视文件」
+  /// 入口用；T4Request.get 本来就对 file:// 走读盘短路）。
+  static ({String name, String url, String ua, String epg}) fromFilePath(
+    String path,
+  ) =>
+      (
+        name: p.basenameWithoutExtension(path),
+        url: 'file://$path',
+        ua: '',
+        epg: '',
+      );
 
   /// 接口默认电视源选择（空 = 第一条）。存 site box 跟 liveProfiles 同箱
   /// 进 SiteBackup 快照

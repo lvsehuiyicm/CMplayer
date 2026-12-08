@@ -69,4 +69,24 @@ void main() {
     expect(LiveProfiles.isOverridden('http://i/live.txt'), isFalse,
         reason: '双空 = 恢复下发值（删除覆盖）');
   });
+
+  test('fromFilePath：文件名去扩展名起名，地址为 file:// 绝对路径', () {
+    final a = LiveProfiles.fromFilePath(
+      '/storage/emulated/0/直播/北京移动单播.m3u',
+    );
+    expect(a.name, '北京移动单播');
+    expect(a.url, 'file:///storage/emulated/0/直播/北京移动单播.m3u');
+    expect(a.ua, '');
+    expect(a.epg, '');
+    final b = LiveProfiles.fromFilePath('/storage/emulated/0/直播/v6.txt');
+    expect(b.name, 'v6');
+    expect(b.url, 'file:///storage/emulated/0/直播/v6.txt');
+  });
+
+  test('file:// 手动源进出库：save/list 原样保留', () {
+    LiveProfiles.save([LiveProfiles.fromFilePath('/sdcard/直播/v6.txt')]);
+    final p = LiveProfiles.list().single;
+    expect(p.name, 'v6');
+    expect(p.url, 'file:///sdcard/直播/v6.txt');
+  });
 }

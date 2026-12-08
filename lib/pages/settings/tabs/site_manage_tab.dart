@@ -156,6 +156,8 @@ class _SiteManageTabState extends State<SiteManageTab> {
       'site.single.add': _addSingleSource,
       'site.single.toggle': () =>
           setState(() => _singleExpanded = !_singleExpanded),
+      // 电视源卡（2.2.31）：+ 添加电视文件（选 .m3u/.txt）
+      'site.live.addfile': _addLiveProfileFromFile,
     });
     // 回收站角标（删除/恢复后随 setState 重拉）
     _reloadTrashCount();
@@ -827,6 +829,19 @@ class _SiteManageTabState extends State<SiteManageTab> {
               style: TextStyle(fontSize: 11),
             ),
             onTap: _addLiveProfile,
+          ),
+        ),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.add, size: 18),
+            title: const Text('添加电视文件', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '.m3u / .txt，选完直接加进列表，点一下就能切',
+              style: TextStyle(fontSize: 11),
+            ),
+            onTap: _addLiveProfileFromFile,
           ),
         ),
         // 首页内容源（2026-10-20 用户需求）：三选一——浏览器（默认）/
@@ -3305,6 +3320,31 @@ class _SiteManageTabState extends State<SiteManageTab> {
     _saveLiveProfiles(list);
     setState(() {});
     _activateLiveUrl(url);
+  }
+
+  /// 添加电视文件：选手机上的 .m3u/.txt → 按文件名起名、file:// 地址
+  /// 入库，与手动加链接同一张表（改名/删除/排序走同一 ⋮ 菜单）；已加过
+  /// 同一文件时不重复加，直接切过去。
+  Future<void> _addLiveProfileFromFile() async {
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['m3u', 'txt'],
+    );
+    final file = res.singleOrNull;
+    final path = file?.path;
+    if (path == null || path.isEmpty) {
+      if (file != null) SmartDialog.showToast('选中的文件没有路径，换个文件试试');
+      return; // 用户取消静默
+    }
+    final profile = LiveProfiles.fromFilePath(path);
+    if (_liveProfiles().any((e) => e.url == profile.url)) {
+      _activateLiveUrl(profile.url); // 已加过：直接切过去
+      return;
+    }
+    final list = _liveProfiles()..add(profile);
+    _saveLiveProfiles(list);
+    setState(() {});
+    _activateLiveUrl(profile.url);
   }
 
   /// 源级启停（SOURCE-CHECK-DESIGN §3.2 / §五-8）：条目 ⋮ 菜单「禁用/启用」。
