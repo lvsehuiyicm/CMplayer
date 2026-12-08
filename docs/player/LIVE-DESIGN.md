@@ -15,8 +15,12 @@
 - 解析器 `lib/services/t4/live_service.dart`：`Future<List<LiveGroup>> parse(LiveSource src)`
   —— GET url（超时 15s、失败重试 1 次）→ 按格式解析 → `LiveGroup{name, channels}` /
   `LiveChannel{name, urls:[...], currentUrlIndex}`。
-- 配置来源：`SiteController` 启动时从**当前启用 profile 的配置 JSON** 顺带取出 `lives`
-  存 `GStorage.site('lives')`（`importConfigJson` 已解析整个 JSON，顺手存字段即可，不新增请求）。
+- 配置来源：`SiteController` 从配置 JSON 顺带取出 `lives` 按 profile 分键存
+  `GStorage.site('profileLives:<id>')`（2.2.30：此前只存全局 'lives' 键、切
+  接口不换 lives，本地包的直播源切过去也显示不出来——电视源为空）；切接口时
+  `_rebuildSites` 调 `applyProfileLives` 把当前接口的 lives 注入全局 'lives'
+  键（电视页 `LiveSource.allFromConfig` 的读口径）。分键不存在时不动全局键
+  （老版本数据兜底）。
 
 ## 二、页面（`lib/pages/live/`，shell 新增「电视」入口）
 

@@ -5,7 +5,9 @@ import 'package:ds_player/app/catalog.dart' show ProCatalog;
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
+import 'package:ds_player/services/site/boot_guard.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/services/t4/epg_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/extension/num_ext.dart' show formatBytes;
@@ -27,6 +29,7 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _clearing = false;
+  bool _clearingAll = false;
 
   @override
   void initState() {
@@ -39,6 +42,7 @@ class _ProfilePageState extends State<ProfilePage> {
       // 源管理卡入口（独立源管理页；整卡可点，原菜单组「源管理」行已拿掉）
       'profile.sourceCard.open': _openSourceManage,
       'profile.menu.cache': _clearCache,
+      'profile.menu.cache_all': _clearAllCache,
       'profile.menu.disclaimer': () => Get.toNamed(Routes.disclaimer),
       'profile.menu.settings': () => Get.toNamed(Routes.settings),
     });
@@ -415,6 +419,8 @@ class _ProfilePageState extends State<ProfilePage> {
           // 不再占菜单组一行。
           _cacheRow(context),
           Container(height: 1, color: cs.outlineVariant),
+          _clearAllCacheRow(context),
+          Container(height: 1, color: cs.outlineVariant),
           _menuRow(
             context,
             icon: Icons.verified_user_outlined,
@@ -541,6 +547,28 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  /// 清理全部缓存（2.2.30）：图片缓存 + 详情磁盘缓存 + 首页磁盘快照 +
+  /// EPG 缓存。源、收藏、历史、设置不动。确认 → 清空 → toast。
+  Future<void> _clearAllCache() async {
+    final ok = await confirmAction(
+      context,
+      content: '确定清理全部缓存？图片、详情、首页快照、节目单缓存都会清掉，浏览时自动重建。源、收藏、历史、设置不受影响。',
+      confirmText: '清理',
+    );
+    if (!ok) return;
+    if (!mounted) return;
+    setState(() => _clearingAll = true);
+    try {
+      final size = await T4ImageCache.totalSize();
+      await T4ImageCache.clear();
+      await BootGuard.clearTempCaches();
+      await EpgService.clearDisk();
+      SmartDialog.showToast(size == 0 ? '缓存已清理' : '已清理 ${formatBytes(size)}');
+    } finally {
+      if (mounted) setState(() => _clearingAll = false);
+    }
+  }
+
   /// 清理图片缓存：trailing 实时显示占用，点击清空并提示（流程与 v1 一致）
   Widget _cacheRow(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -549,6 +577,28 @@ class _ProfilePageState extends State<ProfilePage> {
       icon: Icons.cleaning_services_outlined,
       title: '清理图片缓存',
       onTap: _clearing ? null : _clearCache,
+      trailing: FutureBuilder<int>(
+        future: T4ImageCache.totalSize(),
+        builder: (context, snap) {
+          final size = snap.data ?? 0;
+          return Text(
+            size == 0 ? '暂无缓存' : formatBytes(size),
+            style: TextStyle(fontSize: 11.5, color: cs.outline),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 清理全部缓存（2.2.30）：图片 + 详情 + 首页快照 + EPG。trailing 与
+  /// 上面同款显示图片缓存占用（占大头）。
+  Widget _clearAllCacheRow(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return _menuRow(
+      context,
+      icon: Icons.delete_sweep_outlined,
+      title: '清理缓存',
+      onTap: _clearingAll ? null : _clearAllCache,
       trailing: FutureBuilder<int>(
         future: T4ImageCache.totalSize(),
         builder: (context, snap) {

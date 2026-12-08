@@ -570,6 +570,39 @@ void main() {
     expect((lives as List).first['url'], 'http://live.txt');
   });
 
+  test('lives 按 profile 分键存（2.2.30）：importConfigJson 写分键 + 全局注入', () {
+    final c = newController();
+    const text = '''
+{
+  'sites': [{'key': 'k1', 'name': '源1', 'api': 'http://a', 'type': 4}],
+  'lives': [{'name': '直播', 'type': 0, 'url': 'http://live.txt'}],
+}
+''';
+    c.importConfigJson(text);
+    // 分键存了（手动导入 profile 承接）
+    final stored = GStorage.site.get('profileLives:manual_import');
+    expect(stored, isA<List>());
+    expect((stored as List).first['url'], 'http://live.txt');
+    // 全局仍注入（经 _rebuildSites → applyProfileLives）
+    expect((GStorage.site.get('lives') as List).first['url'], 'http://live.txt');
+  });
+
+  test('applyProfileLives：切接口跟换全局 lives；未存过的不动全局键', () {
+    GStorage.site.put('profileLives:prof_a', [
+      {'name': '直播A', 'type': 0, 'url': 'http://live-a.txt'},
+    ]);
+    GStorage.site.put('profileLives:prof_b', [
+      {'name': '直播B', 'type': 0, 'url': 'http://live-b.txt'},
+    ]);
+    SiteController.applyProfileLives('prof_a');
+    expect((GStorage.site.get('lives') as List).first['url'], 'http://live-a.txt');
+    SiteController.applyProfileLives('prof_b');
+    expect((GStorage.site.get('lives') as List).first['url'], 'http://live-b.txt');
+    // 从未存过 lives 的 profile 不动全局键（老版本数据兜底）
+    SiteController.applyProfileLives('prof_c');
+    expect((GStorage.site.get('lives') as List).first['url'], 'http://live-b.txt');
+  });
+
   test('refreshActiveWithLocal：无启用 profile 视为成功返回数量差 0', () async {
     final c = newController();
     c.addManualSite(name: '手动源', api: 'http://manual.example');

@@ -1148,6 +1148,9 @@ class SiteController extends GetxController {
     if (Get.isRegistered<ParseManager>()) {
       ParseManager.to.applyProfileParses(active?.id ?? '');
     }
+    // 电视 lives 随 active profile 同步注入（2.2.30：此前 lives 只存全局键、
+    // 切接口不换 lives，本地包的直播源切过去也显示不出来——电视源为空）
+    applyProfileLives(active?.id ?? '');
     _persistSites();
   }
 
@@ -1227,7 +1230,7 @@ class SiteController extends GetxController {
       try {
         final data = configMapOf(await T4Request.getConfig(url));
         if (data != null) {
-          _storeLives(data);
+          _storeLives(p.id, data);
           _storeParses(p.id, data);
           final result = _parseConfigInto(
             jsonEncode(data),
@@ -1311,7 +1314,7 @@ class SiteController extends GetxController {
         debugPrint('[DSDEBUG] refreshProfile: configMapOf null');
         return false;
       }
-      _storeLives(data);
+      _storeLives(id, data);
       _storeParses(id, data);
       final list = _parseConfigMap(data, profile.url);
       if (list == null) {
@@ -2664,11 +2667,26 @@ class SiteController extends GetxController {
     (s) => s.key == 'push_agent' || s.key.endsWith('push_agent'),
   );
 
-  /// 配置 JSON 顺带取出 lives 存 box（docs/player/LIVE-DESIGN.md：不新增请求）
-  static void _storeLives(dynamic json) {
-    final lives = json['lives'];
-    if (lives is List && lives.isNotEmpty) {
-      GStorage.site.put('lives', lives);
+  /// 配置 JSON 顺带取出 lives 按 profile 分键存 box（`profileLives:<id>`，
+  /// 与 parses 的 `profileParses:<id>` 同构；docs/player/LIVE-DESIGN.md：
+  /// 不新增请求）。切接口时 `_rebuildSites` 调 `applyProfileLives` 把
+  /// 当前接口的 lives 注入全局 'lives' 键——此前 lives 只存全局键、切接口
+  /// 不换 lives，本地包的直播源切过去也显示不出来（电视源为空）。
+  /// 空列表也存（该接口确实无 lives），与「从未存过」区分开。
+  static void _storeLives(String profileId, dynamic json) {
+    final lives = json is Map ? json['lives'] : null;
+    if (lives is List) {
+      GStorage.site.put('profileLives:$profileId', lives);
+    }
+  }
+
+  /// active profile 变更/刷新后注入该接口的 lives 到全局 'lives' 键
+  /// （电视页 `LiveSource.allFromConfig` 的读口径）；分键不存在（老版本
+  /// 数据、该 profile 还没刷新过）时不动全局键，沿用旧全局 lives。
+  static void applyProfileLives(String profileId) {
+    final raw = GStorage.site.get('profileLives:$profileId');
+    if (raw is List) {
+      GStorage.site.put('lives', raw);
     }
   }
 
@@ -2702,7 +2720,6 @@ class SiteController extends GetxController {
     try {
       json = JsonUtils.parse(content);
     } catch (_) {}
-    if (json is Map) _storeLives(json);
     final parsed = _parseConfigInto(content, '');
     if (parsed == null) {
       throw const FormatException('配置格式错误：缺少 sites 数组');
@@ -2712,6 +2729,7 @@ class SiteController extends GetxController {
     final active = activeProfile;
     if (active != null && active.url.isNotEmpty) {
       // 并入 active profile 站点集
+      if (json is Map) _storeLives(active.id, json);
       final currentList = _loadProfileSites(active.id);
       for (final site in parsed) {
         final idx = currentList.indexWhere((s) => s.key == site.key);
@@ -2728,6 +2746,7 @@ class SiteController extends GetxController {
     } else {
       // 无可用接口 profile：并入手动导入 profile 并激活（有归属不叠加）
       final p = _ensureManualImportProfile();
+      if (json is Map) _storeLives(p.id, json);
       final list = _loadProfileSites(p.id);
       for (final site in parsed) {
         final idx = list.indexWhere((s) => s.key == site.key);

@@ -237,6 +237,14 @@ abstract final class EpgService {
   static Future<Directory> _cacheDir() async =>
       Directory('$appSupportDirPath/epg_cache')..createSync(recursive: true);
 
+  /// 清空 EPG 磁盘缓存（清理缓存用；缓存可重建，下次拉 EPG 时重下）。
+  static Future<void> clearDisk() async {
+    try {
+      final dir = Directory('$appSupportDirPath/epg_cache');
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+
   static String cacheNameOf(String url) =>
       '${md5.convert(utf8.encode(url))}.xml';
 

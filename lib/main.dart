@@ -26,6 +26,7 @@ import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/log/log_overlay_host.dart';
 import 'package:ds_player/router/app_pages.dart' show Routes;
 import 'package:ds_player/services/site/boot_guard.dart';
+import 'package:ds_player/services/t4/epg_service.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/web/web_window_bridge.dart';
 import 'package:ds_player/services/backup/backup_service.dart';
@@ -376,6 +377,13 @@ Future<void> _bootstrap() async {
   // 启动崩溃守卫（2.1.4）：上次启动死在首页源加载中时，摘掉该源再进首页；
   // 连续两次则清临时缓存。必须在 SiteController 注册后、首页拉取前跑。
   await BootGuard.checkStartup();
+
+  // 启动时自动清理临时缓存（2.2.30）：详情缓存、首页快照、EPG 缓存——
+  // 这些是「接口清缓存后才能用」的元凶（旧快照存了坏结果）；清掉后每次
+  // 启动重新拉，接口不再被旧缓存拖死。图片缓存不动，海报加载快。
+  // 不阻塞启动（unawaited），失败静默。
+  unawaited(BootGuard.clearTempCaches());
+  unawaited(EpgService.clearDisk());
 
   // Web 多开窗口桥（docs/web/WEB-WINDOW-DESIGN.md v2）：原生 WebWindowActivity
   // 的 ds 桥信封转发到本引擎处理（req/store/openVod/播放全能力保留）
