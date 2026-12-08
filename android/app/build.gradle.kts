@@ -35,6 +35,9 @@ dependencies {
     implementation("io.github.carguo:gsyvideoplayer-ex_so:13.2.1")
     // J1 jar 加载：TVBox spider 运行时支持库（:catvod 模块，FongMi fork 原样搬入）。
     implementation(project(":catvod"))
+    // 2.2.26 蜘蛛原生弹窗：qrcode 字段是待编码文本，本机用 ZXing 生成二维码位图
+    //（FongMi fork 的 QRCode.java 同款，只用 core 的 MultiFormatWriter）。
+    implementation("com.google.zxing:core:3.5.3")
     // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
     //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
