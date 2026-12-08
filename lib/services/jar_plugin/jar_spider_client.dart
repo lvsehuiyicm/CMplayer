@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
+import 'package:ds_player/services/log/log_bus.dart';
+import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/py_plugin/py_result_cache.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
@@ -300,11 +303,51 @@ class JarSpiderClient {
   /// 源内动作透传（响应可能为对象或纯文本，同 T4Client.action 语义）。
   /// value 透传给桥（spider.action 是单参协议，桥侧只取 action；带值
   /// 的源把值拼进 action 串，catvod 约定如此）
+  ///
+  /// 崩溃标记（2.2.24）：配置中心点卡闪退定位——调蜘蛛前写标记、回来
+  /// （成功/失败都走 finally）清掉；死在蜘蛛里时标记留下来，下次启动
+  /// 读出来定罪。日志三行（开始/回来/失败）记进悬浮日志，点卡这条路
+  /// 以前一条记录都没有。
   Future<dynamic> action({required String action, String value = ''}) async {
-    final raw = await _callRaw(
-        'action', {'action': action, 'value': value}, 'action');
-    if (raw == null || raw.isEmpty) return null;
-    return JsonUtils.parse(raw) ?? raw;
+    final sw = Stopwatch()..start();
+    LogBus.instance.log(
+      LogLevel.info,
+      'jar',
+      '${site.name} · action 开始：$action',
+    );
+    int? startedAt;
+    try {
+      await _ensureLoaded();
+      startedAt = await JarActionCrashMarker.mark(
+        siteKey: site.key,
+        siteName: site.name,
+        action: action,
+      );
+      final raw = await _callRaw(
+          'action', {'action': action, 'value': value}, 'action');
+      LogBus.instance.log(
+        LogLevel.info,
+        'jar',
+        '${site.name} · action 回来了 ${sw.elapsedMilliseconds}ms',
+      );
+      if (raw == null || raw.isEmpty) return null;
+      return JsonUtils.parse(raw) ?? raw;
+    } catch (e) {
+      LogBus.instance.log(
+        LogLevel.error,
+        'jar',
+        '${site.name} · action 失败 ${sw.elapsedMilliseconds}ms · $e',
+      );
+      rethrow;
+    } finally {
+      if (startedAt != null) {
+        await JarActionCrashMarker.clear(
+          siteKey: site.key,
+          action: action,
+          startedAt: startedAt,
+        );
+      }
+    }
   }
 
   // ============ 代理与解析（网关 /proxy、解析池用） ============

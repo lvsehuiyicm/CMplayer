@@ -2,6 +2,8 @@ import 'dart:async' show unawaited;
 
 import 'package:ds_player/services/jar_plugin/spider_dialog.dart';
 import 'package:ds_player/services/jar_plugin/spider_dialog_view.dart';
+import 'package:ds_player/services/log/log_bus.dart';
+import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/t4/sniffer.dart' show SnifferService;
 import 'package:flutter/services.dart'
     show MethodCall, MethodChannel, PlatformException;
@@ -40,6 +42,13 @@ abstract final class SpiderDialogService {
     final options = args['options']?.toString() ?? '';
     final hasCallback = args['hasCallback'] == true;
     if (requestId.isEmpty) return null;
+    // 崩溃标记（2.2.24）：点卡闪退定位——弹窗请求到没到、框弹没弹出来、
+    // 结果回没回，都记进悬浮日志；以前这条路一条记录都没有。
+    LogBus.instance.log(
+      LogLevel.info,
+      'jar',
+      '蜘蛛弹窗请求到了：$requestId',
+    );
     // 原生 invokeMethod 不等回复：这里立刻回 null，弹框走异步，
     // 完事再调 spiderDialogResult 回填（与 FongMi `SpiderDialog.show`
     // 「建 future 立刻返回」同款）。
@@ -63,6 +72,11 @@ abstract final class SpiderDialogService {
       if (context == null) {
         throw const SpiderDialogException('没有可用的页面来显示弹窗');
       }
+      LogBus.instance.log(
+        LogLevel.info,
+        'jar',
+        '蜘蛛弹窗已打开：${config.title}（$requestId）',
+      );
       result = await showDialog<String?>(
         context: context,
         barrierDismissible: config.cancelable,
@@ -77,8 +91,10 @@ abstract final class SpiderDialogService {
       );
     } on SpiderDialogException catch (e) {
       error = e.message;
+      LogBus.instance.log(LogLevel.error, 'jar', '蜘蛛弹窗失败：$error');
     } catch (e) {
       error = e.toString();
+      LogBus.instance.log(LogLevel.error, 'jar', '蜘蛛弹窗失败：$error');
     }
     try {
       await _channel.invokeMethod('spiderDialogResult', {
@@ -86,6 +102,11 @@ abstract final class SpiderDialogService {
         'result': ?result,
         'error': ?error,
       });
+      LogBus.instance.log(
+        LogLevel.info,
+        'jar',
+        '蜘蛛弹窗已回结果：$requestId',
+      );
     } catch (_) {
       // 原生已不在乎结果（引擎/进程已走），静默丢弃，只记日志
       debugPrint('[spider-dialog] 回原生结果失败：$requestId');

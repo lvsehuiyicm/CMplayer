@@ -34,6 +34,7 @@ import 'package:ds_player/services/py_plugin/py_incoming_service.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_host.dart'
     show runQjsEngine;
+import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
 import 'package:ds_player/services/jar_plugin/spider_dialog_service.dart';
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/sniffer.dart' show SnifferService;
@@ -241,6 +242,22 @@ Future<void> _bootstrap() async {
   //（docs/infra/LOGGER-DESIGN.md §3.2/§5.3）。须在 GStorage.init 后（Pref 就绪）
   // 、runApp 前；再补 zone 外异步错误的兜底口。
   LogBus.install();
+  // 蜘蛛 action 崩溃标记（2.2.24）：上次点卡死在蜘蛛 action 里时标记
+  // 文件还在——往悬浮日志写一句定罪（E 级，恒落盘），重开导日志就能
+  // 看到；报完清掉，下次启动不再重复报。
+  unawaited(JarActionCrashMarker.read().then((m) {
+    if (m == null) return;
+    LogBus.instance.log(
+      LogLevel.error,
+      'jar',
+      '上次点卡死在蜘蛛 action 里：${m['siteName']} · ${m['action']}',
+    );
+    unawaited(JarActionCrashMarker.clear(
+      siteKey: m['siteKey']?.toString() ?? '',
+      action: m['action']?.toString() ?? '',
+      startedAt: (m['startedAt'] as num?)?.toInt() ?? 0,
+    ));
+  }));
   PlatformDispatcher.instance.onError = (e, s) {
     LogBus.instance.log(
       LogLevel.error,
