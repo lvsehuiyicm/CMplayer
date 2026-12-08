@@ -169,7 +169,7 @@ class _SpiderDialogViewState extends State<SpiderDialogView> {
       padding: const EdgeInsets.all(12),
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
       ),
       child: QrImageView(data: data, size: 220, backgroundColor: Colors.white),
     );
@@ -207,7 +207,7 @@ class _SpiderDialogViewState extends State<SpiderDialogView> {
     if (input.isSelect) {
       return DropdownButtonFormField<String>(
         decoration: decoration,
-        value: (_selected[input.name] ?? '').isEmpty
+        initialValue: (_selected[input.name] ?? '').isEmpty
             ? null
             : _selected[input.name],
         items: [

@@ -3,7 +3,6 @@ import 'dart:async' show unawaited;
 import 'package:ds_player/services/jar_plugin/spider_dialog.dart';
 import 'package:ds_player/services/jar_plugin/spider_dialog_view.dart';
 import 'package:ds_player/services/t4/sniffer.dart' show SnifferService;
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart'
     show MethodCall, MethodChannel, PlatformException;
 import 'package:material_ui/material_ui.dart';
@@ -84,8 +83,8 @@ abstract final class SpiderDialogService {
     try {
       await _channel.invokeMethod('spiderDialogResult', {
         'requestId': requestId,
-        if (result != null) 'result': result,
-        if (error != null) 'error': error,
+        'result': ?result,
+        'error': ?error,
       });
     } catch (_) {
       // 原生已不在乎结果（引擎/进程已走），静默丢弃，只记日志

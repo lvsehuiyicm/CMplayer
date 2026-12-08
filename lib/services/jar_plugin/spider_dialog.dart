@@ -276,7 +276,7 @@ class SpiderDialogUpdate {
           throw SpiderDialogException('更新包 errors 里有未知输入：$name');
         }
         final v = entry.value;
-        errors[name] = v == null ? null : v.toString();
+        errors[name] = v?.toString();
       }
     }
     return SpiderDialogUpdate(
