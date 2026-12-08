@@ -601,7 +601,7 @@ object SpiderDialog {
                 val options = buttons[which]
                 button?.isEnabled = enabled && (options == null || options.enabled)
             }
-            for (input in inputs.values) input.setEnabled(enabled && input.enabled)
+            for (input in inputs.values) input.enabled = enabled && input.enabled
             copyButton?.isEnabled = enabled
         }
 
@@ -652,8 +652,16 @@ object SpiderDialog {
         private val min: Int,
         private val max: Int,
         val choices: List<Choice>,
-        var enabled: Boolean,
+        initialEnabled: Boolean,
     ) {
+        // `enabled` 属性的 setter 同时开关输入框本身：替代原来与属性
+        // 合成 setter 签名冲突的显式 setEnabled() 方法（2.2.26 编译错）。
+        var enabled: Boolean = initialEnabled
+            set(value) {
+                field = value
+                view.isEnabled = value
+            }
+
         var selected: String = ""
 
         fun value(): Any {
@@ -687,10 +695,6 @@ object SpiderDialog {
                 (view as EditText).setText(value as String)
             }
             clearError()
-        }
-
-        fun setEnabled(enabled: Boolean) {
-            view.isEnabled = enabled
         }
 
         fun focus(): Boolean = view.requestFocus()
