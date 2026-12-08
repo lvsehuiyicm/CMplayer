@@ -77,22 +77,19 @@ object JarSpiderBridge {
         // 中心点卡闪退，2.2.24/2.2.25 的崩溃标记都没抓到死点，换原生框
         // 是对照着两家的做法改的。Activity/Toast 不动。Dart 侧蜘蛛弹窗
         // 服务（lib/services/jar_plugin/spider_dialog*）自此休眠。
-        // 2.2.28 试验版（xu 16:20 批准）：把 setDialog/setActivity 关掉，让宿主
-        // 环境退回和 OK影视一样（OK影视 dex 里根本没有 Runtime，蜘蛛拿不到
-        // Activity 也弹不了宿主框）。只关这两样，Toast 留着（Runtime.toast()
-        // 没判空，关了会空指针，引入新崩溃就测不准了）。
-        // 若这版点配置中心不闪了，死点就在弹框/Activity 这条路上；还闪，
-        // 这条路就排除了。试验完无论结果都要恢复这两行。
+        // 2.2.29：恢复 setDialog/setActivity（2.2.28 试验已做完，弹框/界面
+        // 这条路排除了，死因不在这里；试验版关掉这两样只是为了验证，正式用
+        // 还得靠它们弹网盘登录的框）。
         activityRef = WeakReference(act)
-        // Runtime.setActivity { activityRef?.get() }  // 2.2.28 试验：关掉
+        Runtime.setActivity { activityRef?.get() }
         Runtime.setToast { text ->
             main.post {
                 Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
             }
         }
-        // Runtime.setDialog { options, callback ->  // 2.2.28 试验：关掉
-        //     SpiderDialog.show(options, callback)
-        // }
+        Runtime.setDialog { options, callback ->
+            SpiderDialog.show(options, callback)
+        }
         loader = JarLoader(appContext)
         channel = MethodChannel(messenger, CHANNEL)
         channel.setMethodCallHandler { call, result ->
