@@ -256,14 +256,14 @@ class QjsRunnerPool {
     // 写进悬浮日志（LogBus，INFO 级，tag qjs）——worker isolate 的
     // print 到不了主进程 LogBus，悬浮日志导出看不到。只收 String 行，
     // 其它消息忽略；日志管道绝不能反向炸调用点。
-    final logPort = RawReceivePort();
-    logPort.handler = (Object? m) {
-      if (m is String && m.isNotEmpty) {
-        try {
-          LogBus.instance.log(LogLevel.info, 'qjs', m);
-        } catch (_) {}
-      }
-    };
+    final logPort = RawReceivePort()
+      ..handler = (Object? m) {
+        if (m is String && m.isNotEmpty) {
+          try {
+            LogBus.instance.log(LogLevel.info, 'qjs', m);
+          } catch (_) {}
+        }
+      };
     unawaited(runner.onExit.then((_) => logPort.close()));
     await runner.init(
       key: site.key,
