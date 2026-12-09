@@ -17,6 +17,8 @@ void main() {
       DetailTrace.testDir = null;
       DetailTrace.resetForTest();
       DetailTrace.maxTraceBytes = 200 * 1024;
+      DetailTrace.heartbeatInterval = const Duration(milliseconds: 250);
+      DetailTrace.heartbeatWindow = const Duration(seconds: 60);
       if (tmp.existsSync()) tmp.deleteSync(recursive: true);
     });
 
@@ -111,6 +113,25 @@ void main() {
       final text = traceFile().readAsStringSync();
       expect(text, contains('详情 y'));
       expect(text, isNot(contains('详情 x')));
+    });
+
+    test('心跳：start 后按间隔写 heartbeat，窗口过后停', () async {
+      DetailTrace.heartbeatInterval = const Duration(milliseconds: 10);
+      DetailTrace.heartbeatWindow = const Duration(milliseconds: 35);
+      DetailTrace.start(
+        siteName: 's',
+        method: 'detailContent',
+        label: '详情 x',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      final text = traceFile().readAsStringSync();
+      final beats = 'heartbeat'.allMatches(text).length;
+      expect(beats, greaterThanOrEqualTo(2));
+      expect(beats, lessThanOrEqualTo(5));
+      // 窗口已过：再等一会儿，心跳行数不再增长（定时器已停）。
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final after = traceFile().readAsStringSync();
+      expect('heartbeat'.allMatches(after).length, beats);
     });
   });
 }

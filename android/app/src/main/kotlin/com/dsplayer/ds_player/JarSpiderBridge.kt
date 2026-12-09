@@ -70,20 +70,24 @@ object JarSpiderBridge {
         Runtime.set(appContext)
         // 2.2.23 宿主能力接线（FongMi App.attachBaseContext 同款）：
         // 没接之前 Spider.getActivity() 恒 null、Runtime.toast() 空指针。
-        // 2.2.38 删掉 Runtime.setDialog 接线与 SpiderDialog.kt：OK影视 5.6.0
-        // 的 dex 里根本没有 Runtime/SpiderDialog，网盘登录框是蜘蛛自己弹的；
-        // CMplayer 2.2.26 起走的原生框是 fork 的较新机制，不是 OK 的路子。
-        // 删弹框修不好配置中心点卡闪退（2.2.28 关掉弹框仍闪已证实），删它是
-        // 让登录框按 OK 的方式弹出来，不是修闪退。setActivity 留着：蜘蛛可能
-        // 用 Spider.getActivity() 做非弹框的事，留着不干扰。
+        // 2.2.42 接回 Runtime.setDialog（2.2.38 删过）：2.2.41 追踪证明
+        // 蜘蛛 detailContent 返回空、Dart 走完后原生层杀进程——蜘蛛在
+        // detailContent 里要弹登录框，通道不在就回空。接回自研原生框
+        // SpiderDialog（容错解析 + DialogTrace 全程记录蜘蛛的 dialog
+        // 请求与结果），框出来是修复、没出来也有实锤。setActivity 留着：
+        // 蜘蛛可能用 Spider.getActivity() 做非弹框的事。
         // Dart 侧蜘蛛弹窗服务（lib/services/jar_plugin/spider_dialog*）自
         // 2.2.26 起休眠，本版不动（另行清理）。
         activityRef = WeakReference(act)
         Runtime.setActivity { activityRef?.get() }
         Runtime.setToast { text ->
+            DialogTrace.log("toast", text)
             main.post {
                 Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
             }
+        }
+        Runtime.setDialog { options, callback ->
+            SpiderDialog.show(options, callback)
         }
         loader = JarLoader(appContext)
         channel = MethodChannel(messenger, CHANNEL)

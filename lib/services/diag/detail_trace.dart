@@ -1,15 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ds_player/utils/utf16_sanitize.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-/// 详情调用后路追踪（2.2.41 取证 v3，一次性诊断功能）。
+/// 详情调用后路追踪（2.2.41 取证 v3、2.2.42 加心跳与弹框记录）。
 ///
-/// 背景：2.2.40 抓到的定罪句说，死在 detailContent("login") 回来后 5 秒内——
-/// 蜘蛛调用已回来，死在回来之后。但回来之后还做了好几件事（解码、解析成
-/// 详情、交给详情页、页面备好、自动起播、解析播放地址），不知道死在哪一步。
-/// 本文件在那条后路上埋记号：每一步同步写一行到手机存储的追踪文件，下次
-/// 闪退后看最后停在哪一步，就知道死在哪。
+/// 背景：2.2.40 抓到的定罪句说，死在 detailContent("login") 回来后 5 秒内；
+/// 2.2.41 追踪进一步证明：蜘蛛对 login/switch 返回空，Dart 侧走完
+/// （「获取详情失败」）后约 2.7 秒内进程死。2.2.42 接回蜘蛛弹框通道
+/// （原生侧 DialogTrace 把 dialog 请求记进同一追踪文件），本文件再加
+/// 心跳：[start] 后每 250ms 写一行 heartbeat、持续 60 秒——闪退后看
+/// 最后一行心跳的时间，就知道进程死在哪一刻（弹框前、弹框中还是
+/// 弹框后）。
 ///
 /// 两个文件（都在手机存储 `/storage/emulated/0/cmplayer/`，文件管理器
 /// 直接可见，xu 发回即是证据）：
@@ -44,15 +47,24 @@ abstract final class DetailTrace {
   /// 追踪文件超过这么大才重开（默认 200KB；测试可调小）。
   static int maxTraceBytes = 200 * 1024;
 
+  /// 心跳间隔与持续窗口（2.2.42；测试可调）。
+  static Duration heartbeatInterval = const Duration(milliseconds: 250);
+  static Duration heartbeatWindow = const Duration(seconds: 60);
+
   /// 测试注入：flutter test 里无手机存储，测试可直接传目录；生产传 null，
   /// 走 /storage/emulated/0/cmplayer。
   static Directory? testDir;
 
   static bool _active = false;
+  static Timer? _hbTimer;
+  static DateTime? _hbDeadline;
 
   @visibleForTesting
   static void resetForTest() {
     _active = false;
+    _hbTimer?.cancel();
+    _hbTimer = null;
+    _hbDeadline = null;
   }
 
   static String _now() {
@@ -91,7 +103,7 @@ abstract final class DetailTrace {
   }
 
   /// 新一段追踪开始（调 detailContent 前）：追加段头，激活本进程的步骤
-  /// 记录。文件过大时重开，避免无限长。
+  /// 记录，并启动心跳（见文件头）。文件过大时重开，避免无限长。
   static void start({
     required String siteName,
     required String method,
@@ -105,7 +117,25 @@ abstract final class DetailTrace {
       }
       _active = true;
       _append(f, '===== ${_date()} $siteName · $method $label =====\n');
+      _startHeartbeat();
     } catch (_) {}
+  }
+
+  /// 心跳：窗口内每 [heartbeatInterval] 写一行 heartbeat；新一段
+  /// [start] 会取消旧心跳重开。进程被杀时最后一行心跳即死亡时刻
+  /// （误差一个间隔）。写失败静默（_append 已兜）。
+  static void _startHeartbeat() {
+    _hbTimer?.cancel();
+    _hbDeadline = DateTime.now().add(heartbeatWindow);
+    _hbTimer = Timer.periodic(heartbeatInterval, (_) {
+      final deadline = _hbDeadline;
+      if (deadline == null || DateTime.now().isAfter(deadline)) {
+        _hbTimer?.cancel();
+        _hbTimer = null;
+        return;
+      }
+      _append(_traceFile(), '${_now()} heartbeat\n');
+    });
   }
 
   /// 后路上的一步。未 start 过时空操作。
