@@ -7,6 +7,9 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:ds_player/models/t4/t4.dart' show T4Site;
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/services/log/log_bus.dart';
+import 'package:ds_player/services/log/log_level.dart';
+import 'package:ds_player/services/qjs_plugin/engine_log_drain.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart'
     show QjsRunnerPool, QjsException;
@@ -392,6 +395,14 @@ class QjsIpcSession {
       // 大响应解析降载（PERF B1-2）：>256KB 进 isolate，主 isolate 免长任务
       final decoded = await JsonUtils.parseLarge(raw?.toString() ?? '');
       final m = decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+      // 诊断日志捎带（2.2.35）：引擎进程的 `[http]` 行随 call 响应回来——
+      // 成功失败都先写进主进程悬浮日志（LogBus，INFO 级，tag qjs），再走
+      // 原有成功/失败分支。
+      for (final line in extractQjsLogs(m)) {
+        try {
+          LogBus.instance.log(LogLevel.info, 'qjs', line);
+        } catch (_) {}
+      }
       if (m?['success'] != true) {
         throw QjsException(m?['error']?.toString() ?? '调用失败');
       }

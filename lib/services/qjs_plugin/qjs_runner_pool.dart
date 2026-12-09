@@ -80,6 +80,12 @@ class QjsRunnerPool {
   /// 引擎进程注入的 spawn 配置（null = 宿主进程实时解析）
   static QjsSpawnConfig Function(T4Site site)? injectSpawnConfig;
 
+  /// 诊断日志外发钩子（2.2.35）：`:qjs` 引擎进程内 LogBus 无人读，`[http]`
+  /// 行须经此钩子交回引擎宿主（随下次 `call` 响应捎带回主进程）。主进程不设
+  /// 此钩子（null），行直接进主进程 LogBus（2.2.34 行为不变）。同
+  /// `injectSpawnConfig` 的注入形态。
+  static void Function(String line)? injectLogSink;
+
   /// [method] 决定超时档（LocalSourceLimits）：必传——默认值会把漏标的
   /// 新调用点静默当 action 档（60s），掩盖分类错误
   Future<T> _withRunner<T>(
@@ -261,6 +267,12 @@ class QjsRunnerPool {
         if (m is String && m.isNotEmpty) {
           try {
             LogBus.instance.log(LogLevel.info, 'qjs', m);
+          } catch (_) {}
+          // 2.2.35：引擎进程内 LogBus 无人读——经注入钩子交引擎宿主捎带回
+          // 主进程；主进程不设钩子（null），行为与 2.2.34 一致。日志通道
+          // 绝不能反向炸调用点。
+          try {
+            injectLogSink?.call(m);
           } catch (_) {}
         }
       };

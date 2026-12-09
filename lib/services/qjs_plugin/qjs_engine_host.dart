@@ -8,6 +8,7 @@ import 'package:ds_player/models/t4/t4.dart' show T4Site;
 import 'package:ds_player/services/drpy3/drpy3_worker.dart'
     show Drpy3WorkerConfig, drpy3WorkerMain;
 import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/services/qjs_plugin/engine_log_drain.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter/widgets.dart'
@@ -67,6 +68,10 @@ class QjsEngineHost {
         (site) => _siteConfigs[site.key] ?? _fallbackConfig(site);
     // 容量兜底（bootstrap 带宿主 Pref 值后覆盖）：本进程无 Hive，不能读 Pref
     QjsRunnerPool.injectMaxIdle = 8;
+    // 诊断日志捎带（2.2.35）：本进程内 pool 的 `[http]` 行经此钩子攒进
+    // _logDrain，随下次 `call` 响应回主进程。主进程不跑本入口，钩子只在
+    // 引擎进程生效。
+    QjsRunnerPool.injectLogSink = _logDrain.add;
     channel.setMethodCallHandler(_onCall);
     channel.invokeMethod('ready', {
       'pid': _pid,
@@ -166,6 +171,11 @@ class QjsEngineHost {
   /// 主进程侧消费后落盘（快照延迟到下次调用，可接受——本就是持久化
   /// 优化而非实时语义）
   final _dr3Events = <Map<String, Object?>>[];
+
+  /// 诊断日志捎带（2.2.35）：本进程内 pool 的 `[http]` 行经 `injectLogSink`
+  /// 攒到这里，随下次 `call` 响应（`logs` 字段）回主进程（同 `_dr3Events`
+  /// 的捎带范式）。主进程侧消费后写进悬浮日志 LogBus。
+  final _logDrain = QjsLogDrain();
 
   Future<Object?> _dr3Call(Object? args) async {
     final m = (args as Map).cast<String, dynamic>();
@@ -422,6 +432,9 @@ class QjsEngineHost {
 
   /// 六方法分发（SpiderRunner 同构面）。args 为 JSON 数组字符串。
   Future<Object?> _callMethod(Object? args) async {
+    // catch 里读不到 try 内声明的 method——dr3 标记放 try 外（失败的 dr3
+    // 响应不捎带 `logs`，见下面 catch）。
+    var isDr3 = false;
     try {
       final m = (args as Map).cast<String, dynamic>();
       // 本地源限速档位随调用注入（宿主实时值；本进程无 Hive/Pref）——
@@ -436,6 +449,7 @@ class QjsEngineHost {
       // dr3 引擎隔离区（Drpy3Service 经通用 call 通道转发）：不走 openSession
       // 登记，必须在会话检查之前分发（否则恒报 unknown session: dr3）
       if (method == 'dr3Call') {
+        isDr3 = true;
         return await _dr3Call(argsRaw.isNotEmpty && argsRaw != '[]'
             ? jsonDecode(argsRaw)
             : const <String, dynamic>{});
@@ -490,21 +504,27 @@ class QjsEngineHost {
           );
         case 'action':
           // Spider.action 返回可空（源未实现该动作）
-          return {
+          return attachQjsLogs({
             'success': true,
             'result': await pool.action(
               site,
               list.isNotEmpty ? '${list[0]}' : '',
             ) ??
                 '',
-          };
+          }, _logDrain.drain());
         default:
           return {'success': false, 'error': 'unknown method: $method'};
       }
-      return {'success': true, 'result': result};
+      return attachQjsLogs(
+        {'success': true, 'result': result},
+        _logDrain.drain(),
+      );
     } catch (e, st) {
       _log('call failed: $e');
-      return {'success': false, 'error': '$e', 'stack': '$st'};
+      final err = {'success': false, 'error': '$e', 'stack': '$st'};
+      // dr3 的响应主进程不消费 `logs`——只给蜘蛛调用（六方法 + action）捎带，
+      // 否则行被 drain 掉却没人读。失败的蜘蛛调用也捎带（主进程成功失败都先读日志）。
+      return isDr3 ? err : attachQjsLogs(err, _logDrain.drain());
     }
   }
 
