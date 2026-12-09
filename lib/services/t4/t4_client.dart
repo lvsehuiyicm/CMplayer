@@ -4,6 +4,7 @@ import 'dart:convert' show base64Encode, jsonEncode, utf8;
 
 import 'package:ds_player/http/init.dart';
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/log/log_settings.dart';
@@ -279,7 +280,10 @@ class T4Client {
   }
 
   Future<T4Vod?> _detailInner(String vodId) async {
-    return normalizeDetailId(vodId, await _detailByEngine(vodId));
+    final v = await _detailByEngine(vodId);
+    // 2.2.41 取证 v3：引擎详情已回来、归一前记一步。
+    DetailTrace.step('t4-detail-returned', 'vod=${v?.vodId ?? '空'}');
+    return normalizeDetailId(vodId, v);
   }
 
   /// detail 回显 vod_id 归一为入口 id：传参源（复合 vod_id「站点$id」，如

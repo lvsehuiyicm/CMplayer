@@ -38,6 +38,7 @@ import 'package:ds_player/services/player/kernel_factory.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/player/kernel_switcher.dart';
 import 'package:ds_player/services/diag/degrade_policy.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/diag/play_diag.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -487,6 +488,11 @@ class DetailController extends GetxController {
       // 未命中再调引擎，新拉到的详情顺手进缓存（供下次点开/预取命中）。
       final cached = await DetailCache.get(site.key, vod.vodId);
       final detail = cached ?? await client.detail(vod.vodId);
+      // 2.2.41 取证 v3：详情已拿到（缓存或刚拉到），记一步。
+      DetailTrace.step(
+        'controller-got-detail',
+        detail == null ? '空' : 'lines=${detail.lines.length}',
+      );
       if (detail == null) {
         loading.value = false;
         error.value = '获取详情失败';
@@ -513,6 +519,8 @@ class DetailController extends GetxController {
         lines.value = detail.lines;
       }
       loading.value = false;
+      // 2.2.41 取证 v3：详情页备好（线路已定、loading 已关），记一步。
+      DetailTrace.step('detail-ready', 'lines=${lines.length}');
       // freshStart 一次性消费：**先取局部再重置**（2026-09-23 无限续播实锤：
       // 原先重置在历史恢复判断之前，!_freshStart 恒 true，续播下一部的
       // 「恒第 1 集 0 秒」语义完全失效——每部都恢复到历史集+片尾进度，
@@ -569,6 +577,9 @@ class DetailController extends GetxController {
         episodeIndex.value = hit < 0 ? 0 : hit;
       }
       _loadSkipMemory(history);
+      // 2.2.41 取证 v3：马上自动起播，记一步——死在起播里时追踪停在这里。
+      DetailTrace.step('play-episode-start',
+          'line=${lineIndex.value} ep=${episodeIndex.value}');
       playEpisode(lineIndex.value, episodeIndex.value, seekSeconds: pos);
     } catch (e) {
       loading.value = false;

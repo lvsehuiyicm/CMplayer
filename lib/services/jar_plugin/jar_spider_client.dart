@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_level.dart';
@@ -131,6 +132,15 @@ class JarSpiderClient {
   ) async {
     await _ensureLoaded();
     final label = _callLabel(method, args);
+    // 2.2.41 取证 v3：详情调用的后路追踪从这里开始——段头写进追踪文件，
+    // 之后解码/解析/详情页/起播的每一步都追加在同一段里。
+    if (method == 'detailContent') {
+      DetailTrace.start(
+        siteName: site.name,
+        method: method,
+        label: label,
+      );
+    }
     final startedAt = await JarActionCrashMarker.mark(
       siteKey: site.key,
       siteName: site.name,
@@ -209,6 +219,9 @@ class JarSpiderClient {
   ) async {
     final raw = await _callRaw(method, args, limitMethod);
     if (raw == null || raw.isEmpty) return null;
+    // 2.2.41 取证 v3：详情原串在解码前记下来——解码死在这里也能看到
+    // 蜘蛛到底回了什么。
+    if (method == 'detailContent') DetailTrace.recordRaw(raw);
     return raw.length > _bigResp ? compute(_decodeMap, raw) : _decodeMap(raw);
   }
 
@@ -326,6 +339,14 @@ class JarSpiderClient {
       }
     }
     final list = _parseVodList(rawList);
+    // 2.2.41 取证 v3：解析出的片名、线路数、播放地址头——蜘蛛回的详情
+    // 到底长什么样（比如 login 卡是不是带了特殊播放地址）。
+    DetailTrace.step(
+      'detail-parsed',
+      list.isEmpty
+          ? 'list=0 空'
+          : 'list=${list.length} first=${list.first.vodName} | ${list.first.playUrl}',
+    );
     for (final vod in list) {
       if (vod.vodId == vodId) return vod;
     }

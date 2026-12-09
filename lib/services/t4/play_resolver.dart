@@ -6,6 +6,7 @@ import 'dart:io' show HttpClient, HttpClientResponse;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/gateway/direct_link_cache.dart'
     show DirectLinkCache;
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart' show FixAdService;
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_level.dart';
@@ -55,6 +56,8 @@ class PlayResolver {
     String flag = '',
   }) async {
     final sw = Stopwatch()..start();
+    // 2.2.41 取证 v3：解析入口记一步——死在起播解析里时追踪停在这里。
+    DetailTrace.step('resolve-start', 'url=$playUrl flag=$flag');
     try {
       final result = await _resolveInner(playUrl: playUrl, flag: flag);
       // 自定义阅读协议识别收口在出口（含 push 递归、画质分支之后），
