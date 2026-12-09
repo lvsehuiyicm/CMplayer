@@ -65,7 +65,7 @@ abstract final class JarExporter {
     ];
     for (final root in roots) {
       final f = File('${root.path}/$_jarDirName/$jarFileName');
-      if (await f.exists() && await f.length() > 0) return f;
+      if (f.existsSync() && f.lengthSync() > 0) return f;
     }
     return null;
   }
@@ -86,8 +86,8 @@ abstract final class JarExporter {
       final dir = Directory(sdcardDir);
       if (!dir.existsSync()) dir.createSync(recursive: true);
       final dst = File('${dir.path}/$jarFileName');
-      await src.copy(dst.path);
-      final size = await dst.length();
+      src.copySync(dst.path);
+      final size = dst.lengthSync();
       SmartDialog.showToast('已导出：$sdcardDir/$jarFileName（$size 字节）');
       Audit.log('data.export', target: jarFileName);
       return true;
@@ -95,7 +95,7 @@ abstract final class JarExporter {
       // 直拷失败（常见于无写权限）→ 回落 SAF 系统保存框。
     }
     try {
-      final bytes = await src.readAsBytes();
+      final bytes = src.readAsBytesSync();
       final location = await FilePicker.saveFile(
         fileName: jarFileName,
         type: FileType.custom,
