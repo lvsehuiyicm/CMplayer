@@ -1,9 +1,11 @@
 import 'dart:convert' show utf8;
+import 'dart:io' show Platform;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/common/constants.dart';
 import 'package:ds_player/common/widgets/confirm.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
+import 'package:ds_player/services/diag/jar_exporter.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -134,18 +136,41 @@ class _DataTabState extends State<DataTab> {
         // 分享；此前只有调试命令能开，设置里没有入口。开关走 LogSettings
         //（打开强制精简模式，关闭重置窗口位置），不直写 Pref
         Card(
-          child: ValueListenableBuilder<bool>(
-            valueListenable: LogSettings.enabled,
-            builder: (context, enabled, _) => SwitchListTile(
-              dense: true,
-              title: const Text('悬浮日志', style: TextStyle(fontSize: 13)),
-              subtitle: const Text(
-                '屏幕边上出现日志按钮，点开可实时看日志、导出分享',
-                style: TextStyle(fontSize: 11),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: LogSettings.enabled,
+                builder: (context, enabled, _) => SwitchListTile(
+                  dense: true,
+                  title: const Text('悬浮日志', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text(
+                    '屏幕边上出现日志按钮，点开可实时看日志、导出分享',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: enabled,
+                  onChanged: LogSettings.setEnabled,
+                ),
               ),
-              value: enabled,
-              onChanged: LogSettings.setEnabled,
-            ),
+              // 导出嗷呜二阶段 jar（诊断取证，一次性）：嗷呜启动器下载的真蜘蛛
+              // woshinidie.jar 落在应用私有目录 files/aowu/ 下，点一下拷到
+              // /sdcard/cmplayer/，供开发侧读真代码定位点卡闪退；未下载会提示
+              if (Platform.isAndroid)
+                ListTile(
+                  dense: true,
+                  leading:
+                      const Icon(Icons.file_download_outlined, size: 18),
+                  title: const Text(
+                    '导出嗷呜二阶段 jar',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  subtitle: const Text(
+                    '把已下载的 woshinidie.jar 拷到 /sdcard/cmplayer/（未下载会提示）',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  onTap: _exportSpiderJar,
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -307,6 +332,13 @@ class _DataTabState extends State<DataTab> {
     setState(() {});
     // 调小上限立即生效：后台跑一次清理（不阻塞设置页）
     T4ImageCache.pruneDisk();
+  }
+
+  /// 导出嗷呜二阶段 jar（诊断取证）：源文件在应用私有目录
+  /// files/aowu/woshinidie.jar；成功 / 不存在 / 失败的提示都在
+  /// JarExporter.export() 里 toast，这里只调一下
+  Future<void> _exportSpiderJar() async {
+    await JarExporter.export();
   }
 
   Future<void> _export(
