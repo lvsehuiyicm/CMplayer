@@ -536,6 +536,42 @@ bool _isBinaryString(String s) {
   return hasControl;
 }
 
+/// 从 Content-Type 里取声明的 charset（没声明返回 null）。
+String? _declaredCharset(String? contentType) {
+  if (contentType == null || contentType.isEmpty) return null;
+  for (final part in contentType.split(';')) {
+    final p = part.trim().toLowerCase();
+    if (p.startsWith('charset=')) {
+      return p.substring('charset='.length).replaceAll('"', '').trim();
+    }
+  }
+  return null;
+}
+
+/// 请求头里取 Content-Type（键名大小写不敏感）。
+String? _requestContentType(Map? headers) {
+  if (headers == null) return null;
+  for (final e in headers.entries) {
+    if ('${e.key}'.toLowerCase() == 'content-type') return '${e.value}';
+  }
+  return null;
+}
+
+/// 字符串请求体编码（对齐 FongMi/OK影视 NetRequest.rawBody 的规则）：
+/// Content-Type 声明了 charset 就按声明的编（iso-8859-1 → latin1 原样发，
+/// utf-8 → utf8）；没声明时用 _isBinaryString 启发式兜底（2.2.32 的修法，
+/// 保住不声明 charset 的二进制源）。
+List<int> _encodeStringBody(String s, String? contentType) {
+  final declared = _declaredCharset(contentType)?.toLowerCase();
+  if (declared == 'latin1' || declared == 'iso-8859-1') {
+    // 声明 latin1 且串里全是单字节码元时原样发；含多字节字符时退回 utf8。
+    if (s.codeUnits.every((c) => c <= 0xFF)) return latin1.encode(s);
+    return utf8.encode(s);
+  }
+  if (declared == 'utf-8' || declared == 'utf8') return utf8.encode(s);
+  return _isBinaryString(s) ? latin1.encode(s) : utf8.encode(s);
+}
+
 /// 用 dart:io HttpClient 执行一次请求（纯异步，跑在 worker isolate）。
 /// 请求级 connectTimeoutMs 语义收敛为 client 级 5s（总超时由外层
 /// timeout() 兜底，语义不变）。
@@ -567,12 +603,10 @@ Future<_WorkerResult> _doRequest(
   List<int>? bodyBytes;
   String? impliedContentType;
   if (body != null) {
-    // 二进制字符串体（JS 侧 String.fromCharCode 逐字节拼的 protobuf/密文，
-    // 如咕噜咕噜源）：必须按字节原样发；utf8.encode 会把 ≥0x80 的字节拆成
-    // 两个字节，服务器解不开、首页空白。_isBinaryString 只认「含裸控制
-    // 字符的纯 Latin-1 串」，正常文本体（JSON/表单/中文）不受影响。
-    bodyBytes =
-        _isBinaryString(body) ? latin1.encode(body) : utf8.encode(body);
+    // 编码规则对齐 FongMi/OK影视：先看 Content-Type 声明的 charset，
+    // 没声明时再用 _isBinaryString 启发式兜底（见 _encodeStringBody）。
+    bodyBytes = _encodeStringBody(
+        body, _requestContentType(req['headers'] as Map?));
   } else if (dataB64 != null && dataB64.isNotEmpty) {
     // 二进制 data（JS ArrayBuffer → Uint8List，见 _requestToJson）：还原字节原样发。
     bodyBytes = base64Decode(dataB64);
@@ -605,9 +639,9 @@ Future<_WorkerResult> _doRequest(
         impliedContentType = 'application/json';
     }
   } else if (data is String && data.isNotEmpty) {
-    // 字符串 data 同 body：二进制串按字节原样发，文本走 UTF-8。
-    bodyBytes =
-        _isBinaryString(data) ? latin1.encode(data) : utf8.encode(data);
+    // 字符串 data 同 body：编码规则与 body 一致（见 _encodeStringBody）。
+    bodyBytes = _encodeStringBody(
+        data, _requestContentType(req['headers'] as Map?));
   }
   if (bodyBytes != null && httpMethod != 'HEAD') {
     final existing = openReq.headers.value(HttpHeaders.contentTypeHeader);

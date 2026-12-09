@@ -782,7 +782,12 @@ class QuickjsEngine implements JsEngine {
     try {
       final rc = _bridge.toCString(_ctxPointer, slot, outPtr, lenPtr);
       if (rc != 0) return null;
-      final s = outPtr.value.toDartString();
+      // 按 JS_ToCStringLen 回的长度读字节，不用 NUL 截断的 toDartString()：
+      // 二进制字符串里含 0x00 时 toDartString 会从 NUL 处截断，请求体就缺
+      // 了一截、服务器解不开（FongMi 的 Java 字符串是按长度的，没这问题）。
+      final len = lenPtr.value;
+      final bytes = outPtr.value.cast<Uint8>().asTypedList(len);
+      final s = utf8.decode(bytes, allowMalformed: true);
       _bridge.freeBuffer(outPtr.value.cast());
       return s;
     } finally {

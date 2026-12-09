@@ -198,6 +198,42 @@ Future<void> main() async {
     client.dispose();
   });
 
+  test('离线：声明 charset=ISO-8859-1 的二进制体按 latin1 原样发', () async {
+    // 对齐 FongMi/OK影视（NetRequest.rawBody）：Content-Type 声明了
+    // charset 就按声明的编。关键：这段体里没有控制字符（32~255），
+    // 只靠 _isBinaryString 启发式会判成文本走 UTF-8、≥0x80 的字节被拆
+    // 成两个字节；声明了 charset 必须直接走 latin1。
+    final bytes = List.generate(224, (i) => i + 32);
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-bytes',
+      method: 'post',
+      headers: {'content-type': 'application/x-protobuf; charset=ISO-8859-1'},
+      body: String.fromCharCodes(bytes),
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(base64Decode(echoed['bodyB64'] as String), bytes);
+    client.dispose();
+  });
+
+  test('离线：声明 charset=utf-8 的中文体走 UTF-8', () async {
+    const text = '{"q":"你好世界"}';
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-bytes',
+      method: 'post',
+      headers: {'content-type': 'application/json; charset=utf-8'},
+      body: text,
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(base64Decode(echoed['bodyB64'] as String), utf8.encode(text));
+    client.dispose();
+  });
+
   test('离线：二进制 data（Uint8List）按字节原样发', () async {
     // JS 侧 ArrayBuffer → Dart Uint8List：以前经 toString 成垃圾字符串。
     final bytes = List.generate(256, (i) => (i * 7 + 3) % 256);
