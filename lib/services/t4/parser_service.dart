@@ -23,12 +23,59 @@ final HttpClient _parserClient = AppHttpClient.create(
 /// - json 型：GET `<parser.url><encodeURIComponent(待解析url)>`，按 urlPath 取直链
 /// - web 型：交嗅探（由调用方处理）
 class ParserService {
+  /// 响应顶层可当播放请求头的键（大小写不敏感）→ 标准请求头名
+  static const _topHeaderNames = {
+    'user-agent': 'User-Agent',
+    'ua': 'User-Agent',
+    'referer': 'Referer',
+    'cookie': 'Cookie',
+  };
+
+  /// 是否为一条完整解析链接：url= 参数的值本身是 http(s) 地址（明文或 URL 编码）。
+  /// 普通视频页带同名参数时不算，避免误判。
+  static bool isParseLink(String url) => innerUrl(url) != null;
+
+  /// 从解析链接里拆出内层视频页地址；不是解析链接返回 null。
+  /// 形态：?url=https://v.qq.com/... 或 ?url=https%3A%2F%2Fv.qq.com%2F...（双重解码）。
+  static String? innerUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) {
+      return null;
+    }
+    String? raw;
+    for (final part in uri.query.split('&')) {
+      if (part.startsWith('url=')) {
+        raw = part.substring(4);
+        break;
+      }
+    }
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    var inner = raw;
+    try {
+      for (var i = 0; i < 2; i++) {
+        final decoded = Uri.decodeFull(inner);
+        if (decoded == inner) {
+          break;
+        }
+        inner = decoded;
+      }
+    } catch (_) {
+      return null;
+    }
+    if (inner.startsWith('http://') || inner.startsWith('https://')) {
+      return inner;
+    }
+    return null;
+  }
+
   /// 尝试直接按 json 解析器解析；失败返回 null（调用方可回退 web/嗅探）。
   /// P1 约定：url 若是常见 json 解析接口（含 url= 参数），直接请求取 `url` 字段。
   static Future<String?> tryParse(String parseUrl) async {
     if (parseUrl.isEmpty) return null;
     // 仅当看起来像 json 解析接口时尝试（如 /json?url= 或 ?url=）
-    if (!parseUrl.contains('url=')) return null;
+    if (!isParseLink(parseUrl)) return null;
     final uri = Uri.tryParse(parseUrl);
     if (uri == null) return null;
 
@@ -37,7 +84,7 @@ class ParserService {
       final resp = await req.close();
       final body = await resp.transform(utf8.decoder).join();
       final json = JsonUtils.parse(body);
-      final direct = _extractUrl(json);
+      final direct = _extractUrl(json) ?? _extractUrl(json, 'data.url');
       if (direct != null && direct.startsWith('http')) return direct;
     } catch (_) {
       return null;
@@ -63,16 +110,26 @@ class ParserService {
       final body =
           await resp.transform(utf8.decoder).join().timeout(kParserTimeout);
       final json = JsonUtils.parse(body);
-      final direct = _extractUrl(json);
+      final direct = _extractUrl(json) ?? _extractUrl(json, 'data.url');
       if (direct == null || !direct.startsWith('http')) return null;
-      final headerRaw = json is Map ? json['header'] : null;
-      return ParserDirect(
-        url: direct,
-        headers: headerRaw is Map
-            ? headerRaw
-                .map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''))
-            : const {},
-      );
+      final headers = <String, String>{};
+      if (json is Map) {
+        // 响应顶层 UA/Referer/Cookie/ua（FongMi 形态）：有就当播放请求头
+        for (final entry in json.entries) {
+          final name = _topHeaderNames[entry.key.toString().toLowerCase()];
+          if (name != null) {
+            headers[name] = entry.value?.toString() ?? '';
+          }
+        }
+        // header 字段（TVBox 主流形态）后写，冲突时它赢
+        final headerRaw = json['header'];
+        if (headerRaw is Map) {
+          headerRaw.forEach(
+            (k, v) => headers[k.toString()] = v?.toString() ?? '',
+          );
+        }
+      }
+      return ParserDirect(url: direct, headers: headers);
     } catch (_) {
       return null;
     }

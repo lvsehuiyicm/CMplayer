@@ -186,7 +186,7 @@ class PlayResolver {
       }
       return T4PlayResult(
         type: PlayType.parse,
-        parseUrl: url,
+        parseUrl: ParserService.innerUrl(url) ?? url,
         headers: headers,
         danmakuUrl: danmaku,
           subs: subs,
@@ -278,7 +278,7 @@ class PlayResolver {
         }
         return T4PlayResult(
           type: PlayType.parse,
-          parseUrl: url,
+          parseUrl: ParserService.innerUrl(url) ?? url,
           headers: headers,
           danmakuUrl: danmaku,
           subs: subs,
