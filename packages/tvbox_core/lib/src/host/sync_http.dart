@@ -86,6 +86,29 @@ class SyncHttpResponse {
       content is String ? content as String : content.toString();
 }
 
+/// 诊断日志用 URL：只留 scheme://host[:port]/path，去 query/fragment，
+/// 防 token/口令进日志。解析失败时原样返回。
+String syncHttpLogUrl(String url) {
+  final q = url.indexOf('?');
+  final h = url.indexOf('#');
+  var end = url.length;
+  if (q >= 0) end = q;
+  if (h >= 0 && h < end) end = h;
+  return url.substring(0, end);
+}
+
+/// 诊断日志用响应体字节数（近似值）：bytes 模式取 List 长度；base64 模式
+/// 按编码长度折算；text 模式取字符数。
+int syncHttpResponseBytes(SyncHttpResponse res, HttpBufferMode buffer) {
+  final c = res.content;
+  if (c is List) return c.length;
+  if (c is String) {
+    if (buffer == HttpBufferMode.base64) return c.length * 3 ~/ 4;
+    return c.length;
+  }
+  return 0;
+}
+
 /// 同步 HTTP 客户端。
 ///
 /// **这是整个项目的架构级决策点。** JS 爬虫大量使用同步请求：

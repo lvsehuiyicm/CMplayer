@@ -34,6 +34,10 @@ class QjsWorkerConfig {
   /// init 消息 config 里携带的中断句柄回报端口键（SendPort，不进 JSON）
   static const interruptPortKey = '__interruptPort';
 
+  /// init 消息 config 里携带的日志回报端口键（SendPort，不进 JSON）
+  /// ——worker 把 `[http]` 诊断行发回主进程写进悬浮日志（2.2.34）。
+  static const logPortKey = '__logPort';
+
   const QjsWorkerConfig({
     required this.libPath,
     required this.cacheDir,
@@ -73,6 +77,10 @@ class QjsWorkerConfig {
 
 QjsWorkerConfig? _cfg;
 
+/// 主进程的日志回报端口（_factory 从 config 取；JsHostApi 的 `[http]`
+/// 诊断行经此发回主进程写进悬浮日志）。
+SendPort? _logPort;
+
 /// Isolate 顶层入口（SpiderRunner.spawn(entryPoint, payload: [port, json])）。
 @pragma('vm:entry-point')
 void qjsWorkerMain(SendPort sendPort) => runSpiderWorker(sendPort, _factory);
@@ -80,6 +88,8 @@ void qjsWorkerMain(SendPort sendPort) => runSpiderWorker(sendPort, _factory);
 Spider _factory(
     String key, String api, String ext, Map<String, Object?> config) {
   _cfg = QjsWorkerConfig.fromJson(config);
+  final lp = config[QjsWorkerConfig.logPortKey];
+  if (lp is SendPort) _logPort = lp;
   final cfg = _cfg!;
   final engine = _createEngine(cfg, config);
   return _buildSpider(key, api, cfg, engine);
@@ -117,7 +127,13 @@ Spider _buildSpider(
     http: http,
     storage: _FileKeyValueStore(cfg.cacheDir),
     proxyBaseUrl: cfg.proxyBaseUrl,
-    logger: (m) => debugLog('[qjs:$key] $m'),
+    logger: (m) {
+      debugLog('[qjs:$key] $m');
+      // 诊断（2.2.34）：`[http]` 行发回主进程写进悬浮日志——worker
+      // isolate 的 print 到不了主进程 LogBus，悬浮日志导出看不到。
+      // 只转 `[http]` 行（状态码诊断），`[file]` 等不转，防噪音。
+      if (m.startsWith('[http]')) _logPort?.send('[qjs:$key] $m');
+    },
   );
   _installPresetGlobals(
       engine, [File(api).parent.path, _bundledJson5Dir(cfg.cacheDir)]);

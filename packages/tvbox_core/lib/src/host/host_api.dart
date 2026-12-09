@@ -119,16 +119,21 @@ class JsHostApi {
       final sw = Stopwatch()..start();
       Object? resp;
       try {
-        resp = _toJsResponse(http.execute(request), request.buffer);
+        final result = http.execute(request);
+        resp = _toJsResponse(result, request.buffer);
+        // 诊断（2.2.34）：日志里补 HTTP 状态码 + 响应字节数——源把失败吞了只
+        // 返回空，之前看不到握手到底是连不上（0）、被拒（4xx/5xx）还是回了
+        // 200 但解不开。URL 去 query/fragment，防 token 进日志。
+        logger?.call('[http] ${request.method.toUpperCase()} ${syncHttpLogUrl(url)} -> ${result.status} (${sw.elapsedMilliseconds}ms, ${syncHttpResponseBytes(result, request.buffer)}B)');
       } catch (e) {
-        logger?.call('[http] $url -> EXC ${e.toString().substring(0, e.toString().length.clamp(0, 120))} (${sw.elapsedMilliseconds}ms)');
+        logger?.call('[http] ${syncHttpLogUrl(url)} -> EXC ${e.toString().substring(0, e.toString().length.clamp(0, 120))} (${sw.elapsedMilliseconds}ms)');
         rethrow;
       }
-      logger?.call('[http] $url -> ok (${sw.elapsedMilliseconds}ms)');
       return resp;
     }
 
     final response = http.execute(request);
+    logger?.call('[http] ${request.method.toUpperCase()} ${syncHttpLogUrl(url)} -> ${response.status} (${syncHttpResponseBytes(response, request.buffer)}B)');
     engine.callFunction(complete, [_toJsResponse(response, request.buffer)]);
     return null;
   }

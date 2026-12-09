@@ -6,6 +6,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart' show SmartDialog
 
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/log/log_bus.dart';
+import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_worker.dart';
@@ -250,6 +252,19 @@ class QjsRunnerPool {
       hp.close();
     };
     unawaited(runner.onExit.then((_) => hp.close()));
+    // 诊断日志回报端口（2.2.34）：worker 把 `[http]` 行发回主进程，
+    // 写进悬浮日志（LogBus，INFO 级，tag qjs）——worker isolate 的
+    // print 到不了主进程 LogBus，悬浮日志导出看不到。只收 String 行，
+    // 其它消息忽略；日志管道绝不能反向炸调用点。
+    final logPort = RawReceivePort();
+    logPort.handler = (Object? m) {
+      if (m is String && m.isNotEmpty) {
+        try {
+          LogBus.instance.log(LogLevel.info, 'qjs', m);
+        } catch (_) {}
+      }
+    };
+    unawaited(runner.onExit.then((_) => logPort.close()));
     await runner.init(
       key: site.key,
       api: cfg.api,
@@ -257,6 +272,7 @@ class QjsRunnerPool {
       config: {
         ...workerCfg.toJson(),
         QjsWorkerConfig.interruptPortKey: hp.sendPort,
+        QjsWorkerConfig.logPortKey: logPort.sendPort,
       },
     );
     entry._ready = true;
