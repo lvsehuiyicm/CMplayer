@@ -21,14 +21,15 @@ void main() {
     });
 
     test('空行不攒', () {
-      final d = QjsLogDrain();
-      d.add('');
+      final d = QjsLogDrain()..add('');
       expect(d.isEmpty, isTrue);
     });
 
     test('超 200 行丢最旧的', () {
       final d = QjsLogDrain();
-      for (var i = 0; i < 205; i++) d.add('line $i');
+      for (var i = 0; i < 205; i++) {
+        d.add('line $i');
+      }
       expect(d.length, QjsLogDrain.maxLines);
       expect(d.drain().first, 'line 5');
     });
