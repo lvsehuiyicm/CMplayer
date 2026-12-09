@@ -243,26 +243,44 @@ Future<void> _bootstrap() async {
   //（docs/infra/LOGGER-DESIGN.md §3.2/§5.3）。须在 GStorage.init 后（Pref 就绪）
   // 、runApp 前；再补 zone 外异步错误的兜底口。
   LogBus.install();
-  // 蜘蛛 action 崩溃标记（2.2.24 建、2.2.25 分阶段）：上次点卡后
-  // 进程没了时标记文件还在——往悬浮日志写一句定罪（E 级，恒落盘），
-  // 重开导日志就能看到；报完清掉，下次启动不再重复报。
-  // 阶段 'call' = 死在调蜘蛛那一下；'returned' = 动作已回来，死在
+  // 蜘蛛调用崩溃标记（2.2.24 建、2.2.25 分阶段、2.2.40 扩到全部蜘蛛
+  // 调用）：上次调蜘蛛后进程没了时标记文件还在——往悬浮日志写一句定罪
+  // （E 级，恒落盘），重开导日志就能看到；再写一份到手机存储
+  // /storage/emulated/0/cmplayer/last-crash.txt，重开几次、晚导出
+  // 都丢不了（文件只在下次闪退时被新定罪覆盖）。写文件成功才清标记；
+  // Android 上写文件失败时标记留着，下次启动再报一次（浮动日志里会
+  // 重复出现，直到写成功）。非 Android 没有这份文件，报完即清。
+  // 阶段 'call' = 死在调蜘蛛那一下；'returned' = 调用已回来，死在
   // 回来后 5 秒内（2.2.24 日志实锤是后一种）。
   unawaited(JarActionCrashMarker.read().then((m) {
     if (m == null) return;
     final returned = m['stage']?.toString() == 'returned';
-    LogBus.instance.log(
-      LogLevel.error,
-      'jar',
-      returned
-          ? '上次点卡后不久就闪退了：${m['siteName']} · ${m['action']}（动作已回来，死在回来后 5 秒内）'
-          : '上次点卡死在蜘蛛 action 里：${m['siteName']} · ${m['action']}',
-    );
-    unawaited(JarActionCrashMarker.clear(
-      siteKey: m['siteKey']?.toString() ?? '',
-      action: m['action']?.toString() ?? '',
-      startedAt: (m['startedAt'] as num?)?.toInt() ?? 0,
-    ));
+    final method = m['method']?.toString() ?? 'action';
+    final label = m['label']?.toString() ?? m['action']?.toString() ?? '';
+    final site = m['siteName']?.toString() ?? '';
+    final verdict = returned
+        ? '上次蜘蛛调用回来后不久就闪退了：$site · $label（方法 $method，已回来，死在回来后 5 秒内）'
+        : '上次蜘蛛调用死在蜘蛛里：$site · $label（方法 $method）';
+    LogBus.instance.log(LogLevel.error, 'jar', verdict);
+    var wroteFile = false;
+    if (Platform.isAndroid) {
+      try {
+        final when = DateTime.fromMillisecondsSinceEpoch(
+          (m['startedAt'] as num?)?.toInt() ?? 0,
+        );
+        final f = File('/storage/emulated/0/cmplayer/last-crash.txt');
+        f.parent.createSync(recursive: true);
+        f.writeAsStringSync('$verdict\n时间：$when\n', flush: true);
+        wroteFile = true;
+      } catch (_) {}
+    }
+    if (wroteFile || !Platform.isAndroid) {
+      unawaited(JarActionCrashMarker.clear(
+        siteKey: m['siteKey']?.toString() ?? '',
+        label: label,
+        startedAt: (m['startedAt'] as num?)?.toInt() ?? 0,
+      ));
+    }
   }));
   PlatformDispatcher.instance.onError = (e, s) {
     LogBus.instance.log(

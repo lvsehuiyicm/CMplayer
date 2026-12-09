@@ -3,27 +3,28 @@ import 'dart:io';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// 蜘蛛 action 崩溃标记（2.2.24 建、2.2.25 分阶段，配置中心点卡闪退定位）：
-/// 点配置中心任何一张卡都闪退（2.2.23 实测），框一次没弹出来，日志里
-/// 没有点卡的记录、闪退也没有任何 Dart 报错——死在 Dart 外面（蜘蛛
-/// 自己起的线程 / 原生层 / 蜘蛛主动杀进程），且死在调 Runtime.dialog
-/// 之前。桥的 asyncCall 只接得住自己线程上的 Throwable，所以普通
-/// Java 报错杀不死进程；标记是唯一能定罪的办法。
+/// 蜘蛛调用崩溃标记（2.2.24 建、2.2.25 分阶段、2.2.40 扩到全部蜘蛛调用）：
+/// 配置中心点卡闪退定位——死在 Dart 外面（蜘蛛自己起的线程 / 原生层 /
+/// 蜘蛛主动杀进程），日志里没有点卡记录、闪退也没有任何 Dart 报错，
+/// 标记是唯一能定罪的办法。
 ///
-/// 2.2.24 日志实锤：死不是死在调蜘蛛那一下，是死在动作回来之后
-/// 1~2 秒（2.2.24 的日志里没有定罪那句——动作一回来标记就清掉了，
-/// 死在回来之后抓不到）。所以 2.2.25 标记多留 5 秒并记阶段：
-/// 调蜘蛛前 [mark] 写盘（阶段 'call'），回来（成功/失败都走
-/// finally）先 [updateStage] 改成 'returned'，5 秒后再 [clear]。
-/// 下次启动 main 里 [read] 读出来往悬浮日志写一句定罪，分清死在
-/// 调的时候还是回来之后。
+/// 2.2.24–2.2.39 的教训：标记只包 JarSpiderClient.action()，点卡走
+/// detail/category 等路时一次都没记上，定罪句从没出现过；定罪句还只
+/// 在重开那次会话的悬浮日志内存里、报完就清，晚导出就丢。所以 2.2.40
+/// 两处改硬：① 标记挪到 _callRaw（全部蜘蛛调用的唯一漏斗：home/
+/// category/detail/search/play/action 都经这里），不管点卡走哪条路
+/// 都留得下，并记下方法名；② 定罪句除写悬浮日志外，再写一份到手机
+/// 存储 /storage/emulated/0/cmplayer/last-crash.txt（main 里），
+/// 重开几次、晚导出都丢不了。
 ///
-/// 文件：`<appSupport>/jar-action-crash-marker.json`；写盘 flush:true，
-/// 进程被杀也留得下（断电不保，不影响定位）。
-/// 形状：`{siteKey, siteName, action, startedAt, stage}`，
-/// stage 为 'call'（调蜘蛛中）或 'returned'（动作已回来，5 秒窗口内）。
-/// 单文件单格（一次只跑一个 action）；[clear] 与 [updateStage] 只动
-/// 还写着同一份标记的文件，并行里后起的 action 已盖掉它时不动（源检测
+/// 标记写盘 flush:true，进程被杀也留得下（断电不保，不影响定位）。
+/// 文件：`<appSupport>/jar-action-crash-marker.json`；形状：
+/// `{siteKey, siteName, method, label, startedAt, stage}`，
+/// stage 为 'call'（调蜘蛛中）或 'returned'（调用已回来，5 秒窗口内）。
+/// method 是桥方法名（action/detailContent/categoryContent/…），
+/// label 是人话标签（动作串 / 详情 id / 分类 tid…）。
+/// 单文件单格（一次只跑一个调用）；[clear] 与 [updateStage] 只动
+/// 还写着同一份标记的文件，并行里后起的调用已盖掉它时不动（源检测
 /// 标记 clearSlot 同款「只清对上身份的」语义）。
 class JarActionCrashMarker {
   static const _fileName = 'jar-action-crash-marker.json';
@@ -37,12 +38,13 @@ class JarActionCrashMarker {
     return File('${dir.path}/$_fileName');
   }
 
-  /// 调蜘蛛前标记：写下正在调的源和动作，阶段 'call'。返回 startedAt
+  /// 调蜘蛛前标记：写下正在调的源、方法和标签，阶段 'call'。返回 startedAt
   /// （毫秒），调用方调 [clear] / [updateStage] 时原样传回，用作身份比对。
   static Future<int> mark({
     required String siteKey,
     required String siteName,
-    required String action,
+    required String method,
+    required String label,
   }) async {
     final startedAt = DateTime.now().millisecondsSinceEpoch;
     try {
@@ -51,25 +53,26 @@ class JarActionCrashMarker {
         JsonUtils.encode({
           'siteKey': siteKey,
           'siteName': siteName,
-          'action': action,
+          'method': method,
+          'label': label,
           'startedAt': startedAt,
           'stage': 'call',
         }),
         flush: true,
       );
     } catch (_) {
-      // 标记写失败不挡点卡本身（最坏是这次闪退抓不到名字）。
+      // 标记写失败不挡调用本身（最坏是这次闪退抓不到名字）。
     }
     return startedAt;
   }
 
-  /// 动作回来后改阶段：调完（成功/失败都走 finally）把阶段改成
-  /// 'returned'，不清文件——2.2.25：2.2.24 日志证明死在动作回来
-  /// 之后 1~2 秒，回来就清掉抓不到；改完阶段由调用方 5 秒后 [clear]。
+  /// 调用回来后改阶段：调完（成功/失败都走 finally）把阶段改成
+  /// 'returned'，不清文件——2.2.24 日志证明死在调用回来之后 1~2 秒，
+  /// 回来就清掉抓不到；改完阶段由调用方 5 秒后 [clear]。
   /// 只改还写着这份标记的文件，身份对不上不动。
   static Future<void> updateStage({
     required String siteKey,
-    required String action,
+    required String label,
     required int startedAt,
     required String stage,
   }) async {
@@ -79,7 +82,7 @@ class JarActionCrashMarker {
       final m = _readSync(f);
       if (m == null) return;
       if (m['siteKey'] != siteKey ||
-          m['action'] != action ||
+          m['label'] != label ||
           (m['startedAt'] as num?)?.toInt() != startedAt) {
         return;
       }
@@ -87,7 +90,8 @@ class JarActionCrashMarker {
         JsonUtils.encode({
           'siteKey': m['siteKey'],
           'siteName': m['siteName'],
-          'action': m['action'],
+          'method': m['method'],
+          'label': m['label'],
           'startedAt': m['startedAt'],
           'stage': stage,
         }),
@@ -96,10 +100,10 @@ class JarActionCrashMarker {
     } catch (_) {}
   }
 
-  /// 调完清除（只清还写着这份标记的文件；后起的 action 已盖掉它时不动）。
+  /// 调完清除（只清还写着这份标记的文件；后起的调用已盖掉它时不动）。
   static Future<void> clear({
     required String siteKey,
-    required String action,
+    required String label,
     required int startedAt,
   }) async {
     try {
@@ -111,7 +115,7 @@ class JarActionCrashMarker {
         return;
       }
       if (m['siteKey'] == siteKey &&
-          m['action'] == action &&
+          m['label'] == label &&
           (m['startedAt'] as num?)?.toInt() == startedAt) {
         f.deleteSync();
       }
@@ -126,7 +130,7 @@ class JarActionCrashMarker {
     } catch (_) {}
   }
 
-  /// 读标记：null = 上次没有死在蜘蛛 action 里。
+  /// 读标记：null = 上次没有死在蜘蛛调用里。
   static Future<Map<String, dynamic>?> read() async {
     try {
       final f = await _file();
@@ -138,14 +142,22 @@ class JarActionCrashMarker {
   }
 
   /// 同步读（无文件/坏文件返回 null，不抛）。
+  /// 旧文件（2.2.24–2.2.39）只有 action 字段、无 method/label：
+  /// method 默认 'action'，label 取 action 的值。
   static Map<String, dynamic>? _readSync(File f) {
     if (!f.existsSync()) return null;
     final parsed = JsonUtils.parseMap(f.readAsStringSync());
     if (parsed == null || parsed['siteKey'] is! String) return null;
+    final label = parsed['label']?.toString() ??
+        parsed['action']?.toString() ??
+        '';
     return {
       'siteKey': parsed['siteKey'],
       'siteName': parsed['siteName']?.toString() ?? '',
-      'action': parsed['action']?.toString() ?? '',
+      'method': parsed['method']?.toString() ?? 'action',
+      'label': label,
+      // 旧读法兼容：action 即 label。
+      'action': label,
       'startedAt': (parsed['startedAt'] as num?)?.toInt() ?? 0,
       // 旧文件（2.2.24）无 stage 字段，默认 'call'。
       'stage': parsed['stage']?.toString() ?? 'call',

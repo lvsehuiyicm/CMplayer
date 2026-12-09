@@ -116,12 +116,27 @@ class JarSpiderClient {
   /// PlatformException(JAR_FAILED) → JarSpiderException。
   /// [limitMethod] 是 LocalSourceLimits 档位名（home/homeVod/category/
   /// search/detail/play/action），与 spider 方法名不是同一个词。
+  ///
+  /// 崩溃标记（2.2.24 建、2.2.25 分阶段、2.2.40 挪到这里）：配置中心
+  /// 点卡闪退定位——旧标记只包 action()，点卡走 detail/category 等路
+  /// 时一次都没记上；_callRaw 是全部蜘蛛调用的唯一漏斗（home/
+  /// category/detail/search/play/action 都经这里），标记放这里，
+  /// 不管点卡走哪条路都留得下，并记下方法名和人话标签。调前写盘
+  /// （阶段 'call'），回来（成功/失败都走 finally）改 'returned'、
+  /// 5 秒后再清；死在调里或回来后 5 秒内，标记都在，下次启动定罪。
   Future<String?> _callRaw(
     String method,
     Map<String, dynamic> args,
     String limitMethod,
   ) async {
     await _ensureLoaded();
+    final label = _callLabel(method, args);
+    final startedAt = await JarActionCrashMarker.mark(
+      siteKey: site.key,
+      siteName: site.name,
+      method: method,
+      label: label,
+    );
     try {
       return await LocalSourceLimits.run(
         _channel.invokeMethod<String>('call', {
@@ -137,7 +152,53 @@ class JarSpiderClient {
       );
     } on PlatformException catch (e) {
       throw JarSpiderException(e.message ?? 'jar 调用失败');
+    } finally {
+      // 2.2.25：回来后标记再留 5 秒——2.2.24 日志证明死在调用回来
+      // 之后 1~2 秒，回来就清掉抓不到。先改阶段 'returned'，5 秒后
+      // 再清（身份对不上时不动，并行里后起的调用不受影响）。
+      await JarActionCrashMarker.updateStage(
+        siteKey: site.key,
+        label: label,
+        startedAt: startedAt,
+        stage: 'returned',
+      );
+      unawaited(Future.delayed(const Duration(seconds: 5), () async {
+        await JarActionCrashMarker.clear(
+          siteKey: site.key,
+          label: label,
+          startedAt: startedAt,
+        );
+      }));
     }
+  }
+
+  /// 崩溃标记用的人话标签：方法名 + 关键参数（截断，避免超长 id 撑爆
+  /// 标记文件）。空值回落方法名，保证标签永不为空（身份比对用）。
+  String _callLabel(String method, Map<String, dynamic> args) {
+    String trunc(String s, [int n = 80]) =>
+        s.length > n ? '${s.substring(0, n)}…' : s;
+    final String label;
+    switch (method) {
+      case 'action':
+        label = trunc(args['action']?.toString() ?? '');
+      case 'detailContent':
+        final ids = args['ids'];
+        final id = ids is List && ids.isNotEmpty ? ids.first.toString() : '';
+        label = '详情 ${trunc(id)}';
+      case 'categoryContent':
+        label = '分类 ${args['tid'] ?? ''} 第${args['pg'] ?? '1'}页';
+      case 'searchContent':
+        label = '搜索 ${trunc(args['key']?.toString() ?? '')}';
+      case 'playerContent':
+        label = '播放 ${trunc(args['id']?.toString() ?? '')}';
+      case 'homeContent':
+      case 'homeVideoContent':
+        label = '首页';
+      default:
+        label = method;
+    }
+    final trimmed = label.trim();
+    return trimmed.isEmpty ? method : trimmed;
   }
 
   /// call + JSON 解析（大响应走 isolate，与 PySpiderClient 同口径）
@@ -302,13 +363,11 @@ class JarSpiderClient {
 
   /// 源内动作透传（响应可能为对象或纯文本，同 T4Client.action 语义）。
   /// value 透传给桥（spider.action 是单参协议，桥侧只取 action；带值
-  /// 的源把值拼进 action 串，catvod 约定如此）
+  /// 的源把值拼进 action 串，catvod 约定如此）。
   ///
-  /// 崩溃标记（2.2.24 建、2.2.25 分阶段）：配置中心点卡闪退定位——
-  /// 调蜘蛛前写标记（阶段 'call'），回来（成功/失败都走 finally）
-  /// 先改阶段 'returned'、5 秒后再清掉；死在蜘蛛里或死在回来后
-  /// 5 秒内时标记都留下来，下次启动读出来定罪。日志三行（开始/回来/
-  /// 失败）记进悬浮日志，点卡这条路以前一条记录都没有。
+  /// 崩溃标记不在这里写了（2.2.40）：标记挪到 _callRaw（全部蜘蛛调用的
+  /// 唯一漏斗），点卡走哪条路都记得上；这里只留日志三行（开始/回来/
+  /// 失败）进悬浮日志。
   Future<dynamic> action({required String action, String value = ''}) async {
     final sw = Stopwatch()..start();
     LogBus.instance.log(
@@ -316,14 +375,8 @@ class JarSpiderClient {
       'jar',
       '${site.name} · action 开始：$action',
     );
-    int? startedAt;
     try {
       await _ensureLoaded();
-      startedAt = await JarActionCrashMarker.mark(
-        siteKey: site.key,
-        siteName: site.name,
-        action: action,
-      );
       final raw = await _callRaw(
           'action', {'action': action, 'value': value}, 'action');
       LogBus.instance.log(
@@ -340,26 +393,6 @@ class JarSpiderClient {
         '${site.name} · action 失败 ${sw.elapsedMilliseconds}ms · $e',
       );
       rethrow;
-    } finally {
-      // 2.2.25：回来后标记再留 5 秒——2.2.24 日志证明死在动作回来
-      // 之后 1~2 秒，回来就清掉抓不到。先改阶段 'returned'，5 秒后
-      // 再清（身份对不上时不动，并行里后起的动作不受影响）。
-      final at = startedAt;
-      if (at != null) {
-        await JarActionCrashMarker.updateStage(
-          siteKey: site.key,
-          action: action,
-          startedAt: at,
-          stage: 'returned',
-        );
-        unawaited(Future.delayed(const Duration(seconds: 5), () async {
-          await JarActionCrashMarker.clear(
-            siteKey: site.key,
-            action: action,
-            startedAt: at,
-          );
-        }));
-      }
     }
   }
 

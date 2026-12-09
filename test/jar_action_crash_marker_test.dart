@@ -4,7 +4,7 @@ import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('JarActionCrashMarker（蜘蛛 action 崩溃标记，2.2.24 建、2.2.25 分阶段）', () {
+  group('JarActionCrashMarker（蜘蛛调用崩溃标记，2.2.24 建、2.2.25 分阶段、2.2.40 扩到全部蜘蛛调用）', () {
     late Directory tmp;
 
     setUp(() {
@@ -21,21 +21,23 @@ void main() {
       expect(await JarActionCrashMarker.read(), isNull);
     });
 
-    test('mark 后读到对应源和动作，清除后读到 null', () async {
+    test('mark 后读到对应源、方法和标签，清除后读到 null', () async {
       final startedAt = await JarActionCrashMarker.mark(
         siteKey: 'k1',
         siteName: '⚙️┃配置┃中心',
-        action: 'config',
+        method: 'detailContent',
+        label: '详情 网盘登录',
       );
       final m = await JarActionCrashMarker.read();
       expect(m, isNotNull);
       expect(m!['siteKey'], 'k1');
       expect(m['siteName'], '⚙️┃配置┃中心');
-      expect(m['action'], 'config');
+      expect(m['method'], 'detailContent');
+      expect(m['label'], '详情 网盘登录');
       expect(m['startedAt'], startedAt);
       await JarActionCrashMarker.clear(
         siteKey: 'k1',
-        action: 'config',
+        label: '详情 网盘登录',
         startedAt: startedAt,
       );
       expect(await JarActionCrashMarker.read(), isNull);
@@ -45,23 +47,24 @@ void main() {
       final startedAt = await JarActionCrashMarker.mark(
         siteKey: 'k1',
         siteName: '甲',
-        action: 'a1',
+        method: 'action',
+        label: 'a1',
       );
       await JarActionCrashMarker.clear(
         siteKey: 'k1',
-        action: 'a2',
+        label: 'a2',
         startedAt: startedAt,
       );
       expect(await JarActionCrashMarker.read(), isNotNull);
       await JarActionCrashMarker.clear(
         siteKey: 'k1',
-        action: 'a1',
+        label: 'a1',
         startedAt: startedAt + 1,
       );
       expect(await JarActionCrashMarker.read(), isNotNull);
       await JarActionCrashMarker.clear(
         siteKey: 'k1',
-        action: 'a1',
+        label: 'a1',
         startedAt: startedAt,
       );
       expect(await JarActionCrashMarker.read(), isNull);
@@ -79,7 +82,8 @@ void main() {
       await JarActionCrashMarker.mark(
         siteKey: 'k1',
         siteName: '甲',
-        action: 'a1',
+        method: 'action',
+        label: 'a1',
       );
       final m = await JarActionCrashMarker.read();
       expect(m!['stage'], 'call');
@@ -89,11 +93,12 @@ void main() {
       final startedAt = await JarActionCrashMarker.mark(
         siteKey: 'k1',
         siteName: '甲',
-        action: 'a1',
+        method: 'action',
+        label: 'a1',
       );
       await JarActionCrashMarker.updateStage(
         siteKey: 'k1',
-        action: 'a1',
+        label: 'a1',
         startedAt: startedAt,
         stage: 'returned',
       );
@@ -107,11 +112,12 @@ void main() {
       final startedAt = await JarActionCrashMarker.mark(
         siteKey: 'k1',
         siteName: '甲',
-        action: 'a1',
+        method: 'action',
+        label: 'a1',
       );
       await JarActionCrashMarker.updateStage(
         siteKey: 'k1',
-        action: 'a2',
+        label: 'a2',
         startedAt: startedAt,
         stage: 'returned',
       );
@@ -124,10 +130,19 @@ void main() {
       expect((await JarActionCrashMarker.read())!['stage'], 'call');
     });
 
+    test('旧文件只有 action 字段：method 默认 action，label 取 action', () async {
+      File('${tmp.path}/jar-action-crash-marker.json').writeAsStringSync(
+        '{"siteKey":"k1","siteName":"甲","action":"网盘登录","startedAt":7,"stage":"call"}');
+      final m = (await JarActionCrashMarker.read())!;
+      expect(m['method'], 'action');
+      expect(m['label'], '网盘登录');
+      expect(m['action'], '网盘登录');
+    });
+
     test('清掉不存在的标记不报错', () async {
       await JarActionCrashMarker.clear(
         siteKey: 'k1',
-        action: 'a1',
+        label: 'a1',
         startedAt: 1,
       );
       expect(await JarActionCrashMarker.read(), isNull);
