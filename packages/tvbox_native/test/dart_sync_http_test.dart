@@ -62,6 +62,14 @@ Future<void> _serverMain(SendPort sp) async {
       req.response.headers.contentType = ContentType.json;
       req.response.write(jsonEncode({'bodyB64': base64Encode(bytes)}));
       await req.response.close();
+    } else if (path == '/echo-headers') {
+      // 请求头回显：供 Content-Length / chunked 测试用。
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({
+        'content-length': req.headers.value('content-length') ?? '',
+        'transfer-encoding': req.headers.value('transfer-encoding') ?? '',
+      }));
+      await req.response.close();
     } else if (path == '/redirect') {
       req.response.redirect(
           Uri.parse('http://127.0.0.1:${server.port}/hello'),
@@ -215,6 +223,26 @@ Future<void> main() async {
     expect(res.status, 200);
     final echoed = jsonDecode(res.contentAsString) as Map;
     expect(base64Decode(echoed['bodyB64'] as String), bytes);
+    client.dispose();
+  });
+
+  test('离线：POST 带 Content-Length、不走 chunked（咕哩咕噜源 400）', () async {
+    // 2026-12-09 真机实锤：2.2.35 日志里 12 次 POST 全 400、0 字节。
+    // 原因是 dart:io POST 默认 contentLength=-1 走 chunked，
+    // 服务器不认分块传直接拒。修法：发 body 前把长度写上。
+    final bytes = List.generate(256, (i) => i);
+    final client = DartSyncHttpClient();
+    final res = client.execute(SyncHttpRequest(
+      url: '$base/echo-headers',
+      method: 'post',
+      headers: {'content-type': 'application/x-protobuf; charset=ISO-8859-1'},
+      body: String.fromCharCodes(bytes),
+      timeoutMs: 5000,
+    ));
+    expect(res.status, 200);
+    final echoed = jsonDecode(res.contentAsString) as Map;
+    expect(echoed['content-length'], '${bytes.length}');
+    expect(echoed['transfer-encoding'], isNot('chunked'));
     client.dispose();
   });
 

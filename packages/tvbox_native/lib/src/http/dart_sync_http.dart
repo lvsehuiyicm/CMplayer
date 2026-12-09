@@ -649,6 +649,11 @@ Future<_WorkerResult> _doRequest(
         (existing == null || existing.trim().isEmpty)) {
       openReq.headers.set(HttpHeaders.contentTypeHeader, impliedContentType);
     }
+    // 长度必须先写：dart:io 的 POST 默认 contentLength=-1，
+    // 不写就走 Transfer-Encoding: chunked。有些服务器不认分块传，
+    // 直接 400 拒收（咕哩咕噜源 2026-12-09 真机 12 次全 400）。
+    // FongMi/OkHttp 发的是带 Content-Length 的普通 POST。
+    openReq.contentLength = bodyBytes.length;
     openReq.add(bodyBytes);
   }
   await openReq.flush();
