@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io' show File;
+
+import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/utils/breakpoints.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/site/detail_source_queue.dart';
@@ -206,6 +211,107 @@ class VodSkeletonGrid extends StatelessWidget {
   }
 }
 
+/// 横图卡片自动排版（xu 2026-12-10 拍板）：分类列表的海报以横图为主时，
+/// 该列表改一排两个横向卡、图完整显示（contain 不裁）；竖图列表原样不动。
+/// 判定取前几张海报宽高比的中位数，结果按列表指纹会话缓存（切 tab/重进
+/// 不重判、不跳变）。只在 VodGridSliver.autoWideCards 开启的页面生效。
+
+/// 横图判定阈值：中位宽高比大于此值算横图列表（16:9≈1.78、4:3≈1.33；
+/// 竖海报≈0.72，阈值取 1.15 远离两边，方形图不误判）
+const double kWideCardAspectThreshold = 1.15;
+
+/// 判定采样海报张数（取前几张有图的条目）
+const int kWideCardProbeCount = 5;
+
+/// 宽高比样本是否判横图列表：中位数大于阈值；空样本（图全挂/无图）判竖图
+bool isLandscapeAspectList(List<double> aspects) {
+  if (aspects.isEmpty) return false;
+  final sorted = [...aspects]..sort();
+  final mid = sorted.length ~/ 2;
+  final median = sorted.length.isOdd
+      ? sorted[mid]
+      : (sorted[mid - 1] + sorted[mid]) / 2;
+  return median > kWideCardAspectThreshold;
+}
+
+/// 列表指纹：前 3 条的 id+图（翻页追加不改变指纹，切分类必变）
+String wideCardListFingerprint(List<T4Vod> items) =>
+    items.take(3).map((v) => '${v.vodId}|${v.vodPic}').join('~');
+
+/// 探一张海报的宽高比（宽/高）；探不到回 null。走与上屏同一条缓存
+/// （T4ImageCache.fetchFile 在途去重，探针与卡片下载共享同一份）；
+/// 解码缩到宽 64 只取比例，不占大图纹理。
+Future<double?> _probePicAspect(String rawPic) async {
+  if (rawPic.isEmpty) return null;
+  try {
+    final ImageProvider provider;
+    final assetKey = t4AssetKey(rawPic);
+    if (assetKey != null) {
+      provider = ResizeImage(AssetImage(assetKey), width: 64);
+    } else {
+      final (:url, :headers) = parseT4PicUrl(rawPic);
+      final File? file = await T4ImageCache.fetchFile(
+        url,
+        headers,
+        priority: false,
+      );
+      if (file == null) return null;
+      provider = ResizeImage(FileImage(file), width: 64);
+    }
+    final completer = Completer<double?>();
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        stream.removeListener(listener);
+        final h = info.image.height;
+        if (!completer.isCompleted) {
+          completer.complete(h == 0 ? null : info.image.width / h);
+        }
+      },
+      onError: (_, _) {
+        stream.removeListener(listener);
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    stream.addListener(listener);
+    return await completer.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => null,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 横图判定会话缓存：指纹 → 是否横图列表；在途去重
+abstract final class WideCardDecision {
+  static final Map<String, bool> _decided = {};
+  static final Map<String, Future<bool>> _inflight = {};
+
+  static bool? peek(String fingerprint) => _decided[fingerprint];
+
+  static Future<bool> decide(String fingerprint, List<T4Vod> items) {
+    final done = _decided[fingerprint];
+    if (done != null) return Future.value(done);
+    return _inflight.putIfAbsent(fingerprint, () async {
+      final pics = items
+          .map((v) => v.vodPic)
+          .where((p) => p.isNotEmpty)
+          .take(kWideCardProbeCount)
+          .toList();
+      final probed = await Future.wait(pics.map(_probePicAspect));
+      final wide = isLandscapeAspectList([
+        for (final a in probed)
+          if (a != null) a,
+      ]);
+      _decided[fingerprint] = wide;
+      _inflight.remove(fingerprint);
+      return wide;
+    });
+  }
+}
+
 /// 卡片 sliver（home/vod/favorite/search 共用）：按全局布局设置渲染
 /// 海报网格 / 图文列表 / 无图文本三种形态
 class VodGridSliver extends StatelessWidget {
@@ -217,6 +323,7 @@ class VodGridSliver extends StatelessWidget {
     this.padding = const EdgeInsets.all(8),
     this.firstCardFocusNode,
     this.onFocusCard,
+    this.autoWideCards = false,
   });
 
   final List<T4Vod> items;
@@ -233,6 +340,10 @@ class VodGridSliver extends StatelessWidget {
   /// 焦点海报回调（详情预取：焦点落到卡片上时触发；null = 不预取）
   final ValueChanged<T4Vod>? onFocusCard;
 
+  /// 横图卡片自动排版（分类页开）：海报以横图为主的列表改一排两个横向卡、
+  /// 图完整显示；竖图列表与关闭时完全一致。默认关（首页/搜索/文件浏览不动）
+  final bool autoWideCards;
+
   @override
   Widget build(BuildContext context) {
     // 布局经全局 Rx 控制器 Obx 依赖读取：切布局只重建本 sliver
@@ -240,60 +351,172 @@ class VodGridSliver extends StatelessWidget {
     return Obx(() {
       final layout = vodCardLayout.layout.value;
       final width = MediaQuery.sizeOf(context).width;
+      // 横图自动排版只接管竖海报网格两档；用户自选横向剧照/列表流不干预
+      if (autoWideCards &&
+          (layout == VodCardLayout.grid ||
+              layout == VodCardLayout.posterLarge)) {
+        return _AutoWideGridSliver(
+          items: items,
+          fallback: () => SliverPadding(
+            padding: padding,
+            sliver: _posterGridSliver(layout, width),
+          ),
+          wideBuilder: () => SliverPadding(
+            padding: padding,
+            sliver: _wideGridSliver(width),
+          ),
+        );
+      }
       return SliverPadding(
         padding: padding,
         sliver: switch (layout) {
           // 海报网格 / 大海报 / 横向剧照：网格形态
           VodCardLayout.grid ||
           VodCardLayout.posterLarge ||
-          VodCardLayout.still => SliverGrid.builder(
-            gridDelegate: vodLayoutDelegate(layout, width, padding: padding),
-            itemCount: items.length,
-            itemBuilder: (context, i) {
-              final vod = items[i];
-              // 底部只放名字；remarks 已在封面右上角标显示，不再重复
-              return vodGridCardOf(
-                layout,
-                vod,
-                // 点击即登记所在列表（todo9#3 续播下一部的「来源列表」）
-                onTap: (v) {
-                  DetailSourceQueue.register(items);
-                  onTap(v);
-                },
-                subtitle: subtitleOf?.call(vod),
-                focusNode: i == 0 ? firstCardFocusNode : null,
-                onFocusCard: onFocusCard,
-              );
-            },
-          ),
+          VodCardLayout.still => _posterGridSliver(layout, width),
           // 图文列表 / 紧凑列表 / 无图文字 / 宽幅卡片：单列列表流
-          _ => SliverList.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) {
-              final vod = items[i];
-              return Padding(
-                padding: EdgeInsets.only(
-                  // 宽幅卡片自带分量，间距略大
-                  bottom: layout == VodCardLayout.wide ? 8 : 4,
-                ),
-                child: vodListCardOf(
-                  layout,
-                  vod,
-                  // 点击即登记所在列表（同网格分支）
-                  onTap: (v) {
-                    DetailSourceQueue.register(items);
-                    onTap(v);
-                  },
-                  subtitle: subtitleOf?.call(vod),
-                  onFocusCard: onFocusCard,
-                ),
-              );
-            },
-          ),
+          _ => _listSliver(layout),
         },
       );
     });
   }
+
+  /// 海报网格形态（grid/posterLarge/still 共用，原 build 网格分支）
+  Widget _posterGridSliver(VodCardLayout layout, double width) {
+    return SliverGrid.builder(
+      gridDelegate: vodLayoutDelegate(layout, width, padding: padding),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final vod = items[i];
+        // 底部只放名字；remarks 已在封面右上角标显示，不再重复
+        return vodGridCardOf(
+          layout,
+          vod,
+          // 点击即登记所在列表（todo9#3 续播下一部的「来源列表」）
+          onTap: (v) {
+            DetailSourceQueue.register(items);
+            onTap(v);
+          },
+          subtitle: subtitleOf?.call(vod),
+          focusNode: i == 0 ? firstCardFocusNode : null,
+          onFocusCard: onFocusCard,
+        );
+      },
+    );
+  }
+
+  /// 列表流形态（原 build 列表分支）
+  Widget _listSliver(VodCardLayout layout) {
+    return SliverList.builder(
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final vod = items[i];
+        return Padding(
+          padding: EdgeInsets.only(
+            // 宽幅卡片自带分量，间距略大
+            bottom: layout == VodCardLayout.wide ? 8 : 4,
+          ),
+          child: vodListCardOf(
+            layout,
+            vod,
+            // 点击即登记所在列表（同网格分支）
+            onTap: (v) {
+              DetailSourceQueue.register(items);
+              onTap(v);
+            },
+            subtitle: subtitleOf?.call(vod),
+            onFocusCard: onFocusCard,
+          ),
+        );
+      },
+    );
+  }
+
+  /// 横图列表形态：一排两个横向卡（still 同款 delegate），图完整显示不裁
+  Widget _wideGridSliver(double width) {
+    final focusCard = onFocusCard;
+    return SliverGrid.builder(
+      gridDelegate: vodLayoutDelegate(
+        VodCardLayout.still,
+        width,
+        padding: padding,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final vod = items[i];
+        return VodCardStillItem(
+          vod: vod,
+          subtitle: subtitleOf?.call(vod),
+          fit: BoxFit.contain,
+          onTap: () {
+            DetailSourceQueue.register(items);
+            onTap(vod);
+          },
+          onFocusChange: focusCard == null
+              ? null
+              : (focused) {
+                  if (focused) focusCard(vod);
+                },
+        );
+      },
+    );
+  }
+}
+
+/// 横图判定包装：判定落定前渲染原海报网格（海报尚在下载，切换发生在
+/// 首屏图基本就位前）；判横图后切宽卡网格。判定按指纹会话缓存，
+/// 切 tab/翻页追加不重判。
+class _AutoWideGridSliver extends StatefulWidget {
+  const _AutoWideGridSliver({
+    required this.items,
+    required this.fallback,
+    required this.wideBuilder,
+  });
+
+  final List<T4Vod> items;
+  final Widget Function() fallback;
+  final Widget Function() wideBuilder;
+
+  @override
+  State<_AutoWideGridSliver> createState() => _AutoWideGridSliverState();
+}
+
+class _AutoWideGridSliverState extends State<_AutoWideGridSliver> {
+  String _fingerprint = '';
+  bool _wide = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDecision();
+  }
+
+  @override
+  void didUpdateWidget(_AutoWideGridSliver oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncDecision();
+  }
+
+  void _syncDecision() {
+    final fp = wideCardListFingerprint(widget.items);
+    if (fp == _fingerprint) return;
+    _fingerprint = fp;
+    final known = WideCardDecision.peek(fp);
+    if (known != null) {
+      _wide = known;
+      return;
+    }
+    _wide = false;
+    WideCardDecision.decide(fp, widget.items).then((wide) {
+      if (mounted && _fingerprint == fp && wide != _wide) {
+        setState(() => _wide = wide);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _wide ? widget.wideBuilder() : widget.fallback();
 }
 
 /// 非 sliver 的 7 布局内嵌渲染（搜索热搜等外层已有滚动容器的场景）：

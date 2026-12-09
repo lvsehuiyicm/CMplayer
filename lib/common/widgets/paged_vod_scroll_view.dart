@@ -35,6 +35,7 @@ class PagedVodScrollView extends StatefulWidget {
     this.browseState,
     this.browserOnMenu,
     this.onFocusCard,
+    this.autoWideCards = false,
   });
 
   final PagedController<T4Vod> controller;
@@ -76,6 +77,9 @@ class PagedVodScrollView extends StatefulWidget {
 
   /// 行上菜单键（TV：弹「视图与排序」面板）
   final VoidCallback? browserOnMenu;
+
+  /// 横图卡片自动排版透传 VodGridSliver（分类页开；首页/文件夹/搜索不动）
+  final bool autoWideCards;
 
   @override
   State<PagedVodScrollView> createState() => _PagedVodScrollViewState();
@@ -343,6 +347,7 @@ class _PagedVodScrollViewState extends State<PagedVodScrollView> {
                           items: controller.list,
                           onTap: widget.onTap ?? (_) {},
                           onFocusCard: widget.onFocusCard,
+                          autoWideCards: widget.autoWideCards,
                         );
                       }),
                       Obx(

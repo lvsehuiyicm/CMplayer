@@ -224,6 +224,8 @@ class _VodPageState extends State<VodPage> {
                 browserMode: browser,
                 browseState: _browse,
                 browserOnMenu: () => showBrowseSortViewSheet(context, _browse),
+                // 横图卡片自动排版（配置中心这类横图列表一排两个、图完整）
+                autoWideCards: true,
                 emptyText: browser ? '此目录为空' : null,
                 emptyIcon: browser
                     ? Icons.folder_open_outlined

@@ -372,6 +372,7 @@ class VodCardStillItem extends StatelessWidget {
     this.subtitle,
     this.marquee = true,
     this.onFocusChange,
+    this.fit = BoxFit.cover,
   });
 
   final T4Vod vod;
@@ -386,6 +387,9 @@ class VodCardStillItem extends StatelessWidget {
 
   /// 焦点进出回调（详情预取用），透传 _PressableCard
   final ValueChanged<bool>? onFocusChange;
+
+  /// 图片填充方式（默认 cover 裁满；横图卡片自动排版传 contain 显示完整图）
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -409,6 +413,7 @@ class VodCardStillItem extends StatelessWidget {
                   else
                     T4Image(
                       vod.vodPic,
+                      fit: fit,
                       // 横图卡单元宽可达 ~300dp，放宽解码上限
                       cacheWidth: (320 * MediaQuery.devicePixelRatioOf(context))
                           .round(),
