@@ -70,25 +70,20 @@ object JarSpiderBridge {
         Runtime.set(appContext)
         // 2.2.23 宿主能力接线（FongMi App.attachBaseContext 同款）：
         // 没接之前 Spider.getActivity() 恒 null、Runtime.toast() 空指针。
-        // 2.2.26 蜘蛛弹框改走原生框（Koreplay / FongMi 走法）：Runtime.setDialog
-        // 指向 SpiderDialog.show——Kotlin 侧直接弹 framework AlertDialog，
-        // 不走 Dart/Flutter 往返。OK影视与 Koreplay 的 dex 实查都没有
-        // Runtime→Dart 弹框这条路；CMplayer 2.2.23 起走 Dart 弹框后配置
-        // 中心点卡闪退，2.2.24/2.2.25 的崩溃标记都没抓到死点，换原生框
-        // 是对照着两家的做法改的。Activity/Toast 不动。Dart 侧蜘蛛弹窗
-        // 服务（lib/services/jar_plugin/spider_dialog*）自此休眠。
-        // 2.2.29：恢复 setDialog/setActivity（2.2.28 试验已做完，弹框/界面
-        // 这条路排除了，死因不在这里；试验版关掉这两样只是为了验证，正式用
-        // 还得靠它们弹网盘登录的框）。
+        // 2.2.38 删掉 Runtime.setDialog 接线与 SpiderDialog.kt：OK影视 5.6.0
+        // 的 dex 里根本没有 Runtime/SpiderDialog，网盘登录框是蜘蛛自己弹的；
+        // CMplayer 2.2.26 起走的原生框是 fork 的较新机制，不是 OK 的路子。
+        // 删弹框修不好配置中心点卡闪退（2.2.28 关掉弹框仍闪已证实），删它是
+        // 让登录框按 OK 的方式弹出来，不是修闪退。setActivity 留着：蜘蛛可能
+        // 用 Spider.getActivity() 做非弹框的事，留着不干扰。
+        // Dart 侧蜘蛛弹窗服务（lib/services/jar_plugin/spider_dialog*）自
+        // 2.2.26 起休眠，本版不动（另行清理）。
         activityRef = WeakReference(act)
         Runtime.setActivity { activityRef?.get() }
         Runtime.setToast { text ->
             main.post {
                 Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
             }
-        }
-        Runtime.setDialog { options, callback ->
-            SpiderDialog.show(options, callback)
         }
         loader = JarLoader(appContext)
         channel = MethodChannel(messenger, CHANNEL)
