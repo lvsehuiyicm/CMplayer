@@ -323,7 +323,10 @@ class JarSpiderClient {
     final hit = PyResultCache.get(ck);
     if (hit is T4Page) {
       return T4Page(
-          list: List.of(hit.list), page: hit.page, hasNext: hit.hasNext);
+          list: List.of(hit.list),
+          page: hit.page,
+          hasNext: hit.hasNext,
+          style: hit.style);
     }
     if (!await _loadOkForPassiveRead()) {
       return T4Page(list: [], page: pg, hasNext: false);
@@ -331,15 +334,22 @@ class JarSpiderClient {
     final json = await _invoke('categoryContent',
         {'tid': tid, 'pg': '$pg', 'filter': true, 'extend': ext}, 'category');
     final list = _parseVodList(json?['list']);
-    final page =
-        T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    final page = T4Page(
+      list: list,
+      page: pg,
+      hasNext: _resolveHasNext(json, list, pg),
+      style: T4CardStyle.fromStyleJson(json?['style']),
+    );
     if (page.list.isNotEmpty || !page.hasNext) {
       PyResultCache.put(site.key, ck, page);
     }
     // 拷贝出队：与缓存的 T4Page 解耦（py _categoryRemote 同款投毒问题；
     // 命中分支已拷贝，两路同口径）。
     return T4Page(
-        list: List.of(page.list), page: page.page, hasNext: page.hasNext);
+        list: List.of(page.list),
+        page: page.page,
+        hasNext: page.hasNext,
+        style: page.style);
   }
 
   /// 详情：ids 按 spider 语义传数组；回显缺 vod_id 时用请求参数回填

@@ -388,7 +388,7 @@ class VodCardStillItem extends StatelessWidget {
   /// 焦点进出回调（详情预取用），透传 _PressableCard
   final ValueChanged<bool>? onFocusChange;
 
-  /// 图片填充方式（默认 cover 裁满；横图卡片自动排版传 contain 显示完整图）
+  /// 图片填充方式（默认 cover 裁满；蜘蛛横卡排版传 contain 显示完整图）
   final BoxFit fit;
 
   @override

@@ -211,6 +211,7 @@ class HomeSiteFeed {
         'vod_play_from': v.playFrom,
         'vod_play_url': v.playUrl,
         'vod_tag': v.vodTag,
+        if (v.style != null) 'style': v.style!.toJson(),
       };
 
   /// 首页源变更（或插件重载等）后主动失效

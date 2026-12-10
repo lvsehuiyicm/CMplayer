@@ -126,7 +126,12 @@ class Drpy3SpiderClient {
     final json = await Drpy3Service.call(
         site.key, 'category', [tid, pg, true, ext]);
     final list = _parseVodList(json['list']);
-    return T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    return T4Page(
+      list: list,
+      page: pg,
+      hasNext: _resolveHasNext(json, list, pg),
+      style: T4CardStyle.fromStyleJson(json['style']),
+    );
   }
 
   Future<T4Vod?> detail(String vodId) async {

@@ -287,7 +287,10 @@ class PySpiderClient {
     if (hit is T4Page) {
       _prefetchNextPage(tid, pg, ext, hit);
       return T4Page(
-          list: List.of(hit.list), page: hit.page, hasNext: hit.hasNext);
+          list: List.of(hit.list),
+          page: hit.page,
+          hasNext: hit.hasNext,
+          style: hit.style);
     }
     final page = await _categoryRemote(tid, pg, ext);
     _prefetchNextPage(tid, pg, ext, page);
@@ -304,7 +307,12 @@ class PySpiderClient {
   }) async {
     final json = await _invoke('category', [tid, pg, 1, ext]);
     final list = _parseVodList(json?['list']);
-    final page = T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
+    final page = T4Page(
+      list: list,
+      page: pg,
+      hasNext: _resolveHasNext(json, list, pg),
+      style: T4CardStyle.fromStyleJson(json?['style']),
+    );
     // 空页仅在已到底（!hasNext，合法末页）时缓存；「空页+还有下一页」是
     // 上游异常信号，落缓存会把空态固化到自愈重拉（同 home 的脏缓存问题）
     if (page.list.isNotEmpty || !page.hasNext) {
@@ -315,7 +323,10 @@ class PySpiderClient {
     // 拷贝出队：与缓存的 T4Page 解耦（同 home 的投毒问题，调用方改动
     // page.list 不再污染缓存；命中分支已拷贝，两路同口径）。
     return T4Page(
-        list: List.of(page.list), page: page.page, hasNext: page.hasNext);
+        list: List.of(page.list),
+        page: page.page,
+        hasNext: page.hasNext,
+        style: page.style);
   }
 
   /// 空闲预取下一页：延迟 500ms（错开当前页渲染帧）后后台拉取；引擎忙

@@ -231,14 +231,36 @@ class VodController extends PagedController<T4Vod>
         // 数据一到即预取首屏海报（2026-12-04 海报首屏慢）：前 12 张
         // 先下进磁盘缓存，网格挂载时直接命中，不等卡片上屏才开下
         T4ImageCache.prefetchPosters(_homeList.map((v) => v.vodPic));
-        return PagedResult(List.of(_homeList), hasNext: true);
+        return PagedResult(
+          List.of(_homeList),
+          hasNext: true,
+          cardStyle: _homeList.first.style,
+        );
       }
       final res = await _fetch(1);
       T4ImageCache.prefetchPosters(res.list.map((v) => v.vodPic));
-      return PagedResult(res.list, hasNext: res.hasNext && res.list.isNotEmpty);
+      return PagedResult(
+        res.list,
+        hasNext: res.hasNext && res.list.isNotEmpty,
+        cardStyle: _styleOf(res),
+      );
     }
     final res = await _fetch(page);
-    return PagedResult(res.list, hasNext: res.hasNext);
+    return PagedResult(
+      res.list,
+      hasNext: res.hasNext,
+      cardStyle: _styleOf(res),
+    );
+  }
+
+  /// 本页生效卡片样式：结果级 > 首条 vod 级 > 当前分类级
+  T4CardStyle? _styleOf(T4Page res) {
+    final i = tabIndex.value - 1;
+    return T4CardStyle.effective(
+      page: res.style,
+      firstVod: res.list.isEmpty ? null : res.list.first.style,
+      category: i >= 0 && i < classes.length ? classes[i].style : null,
+    );
   }
 
   Future<T4Page> _fetch(int pg) {

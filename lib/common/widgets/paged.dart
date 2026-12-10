@@ -7,13 +7,19 @@ import 'package:flutter/widgets.dart'
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
+import 'package:ds_player/models/t4/t4.dart' show T4CardStyle;
+
 /// 一页数据的结果（fetchPage 的返回值）
 class PagedResult<T> {
   final List<T> items;
 
   /// 源侧的 hasNext 哨兵（no_data 过滤后由 t4_client 归一）
   final bool hasNext;
-  const PagedResult(this.items, {this.hasNext = false});
+
+  /// 本页生效的卡片样式（蜘蛛 style/land 标记，见 T4CardStyle）；
+  /// null = 没声明，渲染走默认海报网格
+  final T4CardStyle? cardStyle;
+  const PagedResult(this.items, {this.hasNext = false, this.cardStyle});
 }
 
 /// 分页列表控制器的最小基座：loading/error/list/hasNext + loadFirst/loadMore。
@@ -25,6 +31,10 @@ abstract class PagedController<T extends Object> extends GetxController {
   final loading = true.obs;
   final error = ''.obs;
   final list = <T>[].obs;
+
+  /// 当前列表生效的卡片样式（fetchPage 随 PagedResult 带回）；
+  /// 网格据此决定横卡排版，null = 默认海报网格
+  final cardStyle = Rxn<T4CardStyle>();
 
   bool hasNext = false;
   bool _loadingMore = false;
@@ -135,6 +145,7 @@ abstract class PagedController<T extends Object> extends GetxController {
       // 翻页即炸，2026-10-15 真机实锤）。此处是 list 的唯一写入点，收口防呆
       list.value = List<T>.of(res.items);
       hasNext = res.hasNext;
+      cardStyle.value = res.cardStyle;
       _page = 1;
       loading.value = false;
     } catch (e) {
@@ -217,6 +228,7 @@ abstract class PagedController<T extends Object> extends GetxController {
       }
       list.addAll(fresh);
       hasNext = res.hasNext;
+      if (res.cardStyle != null) cardStyle.value = res.cardStyle;
       _page++;
       loadMoreState.value = 0;
     } catch (_) {

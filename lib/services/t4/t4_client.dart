@@ -236,7 +236,12 @@ class T4Client {
     final json = await _get(params);
     final list = _parseVodList(json?['list']);
     final hasNext = _resolveHasNext(json, list, pg);
-    return T4Page(list: list, page: pg, hasNext: hasNext);
+    return T4Page(
+      list: list,
+      page: pg,
+      hasNext: hasNext,
+      style: T4CardStyle.fromStyleJson(json?['style']),
+    );
   }
 
   /// cr 演员跳转列表（FongMi CLICKER 约定，lib/utils/clicker_text.dart）：

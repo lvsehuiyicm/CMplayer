@@ -227,14 +227,71 @@ class T4Site {
   }
 }
 
+/// 蜘蛛声明的卡片样式（TVBox/FongMi 协议 style/land/circle/ratio）：
+/// type rect/oval/list，ratio 为图宽高比。壳子只认 rect 横卡（ratio>1）
+/// ——配置中心/资源中心这类列表一排两个、图完整显示；其余一律不动
+/// （xu 2026-12-10 定：只改配置中心的卡片，其他不要动）。
+class T4CardStyle {
+  final String type;
+  final double ratio;
+  const T4CardStyle(this.type, this.ratio);
+
+  /// rect 且图比宽高（横卡）；oval/list/竖 rect 都不算
+  bool get isLand => type == 'rect' && ratio > 1.0;
+
+  /// style 对象 {type, ratio}（结果级或 vod 级）；解析不出回 null
+  static T4CardStyle? fromStyleJson(dynamic v) {
+    if (v is! Map) return null;
+    final type = v['type']?.toString() ?? '';
+    if (type.isEmpty) return null;
+    final r = _ratioOf(v['ratio']);
+    return T4CardStyle(
+      type,
+      r <= 0 ? (type == 'oval' ? 1.0 : 0.75) : (r > 4 ? 4 : r),
+    );
+  }
+
+  /// 分类（class）上的 land/circle/ratio 标记（FongMi Style.get 同口径：
+  /// land=1 → rect 默认 1.33；circle=1 → oval 默认 1.0）
+  static T4CardStyle? fromClassJson(Map<String, dynamic> json) {
+    final r = _ratioOf(json['ratio']);
+    if (_flagOf(json['land'])) {
+      return T4CardStyle('rect', r <= 0 ? 1.33 : (r > 4 ? 4 : r));
+    }
+    if (_flagOf(json['circle'])) {
+      return T4CardStyle('oval', r <= 0 ? 1.0 : (r > 4 ? 4 : r));
+    }
+    return null;
+  }
+
+  /// 生效样式：结果级 > 首条 vod 级 > 分类级（FongMi Result.getStyle 同序）
+  static T4CardStyle? effective({
+    T4CardStyle? page,
+    T4CardStyle? firstVod,
+    T4CardStyle? category,
+  }) =>
+      page ?? firstVod ?? category;
+
+  static bool _flagOf(dynamic v) => v == 1 || v == '1' || v == true;
+
+  static double _ratioOf(dynamic v) =>
+      v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0;
+
+  Map<String, dynamic> toJson() => {'type': type, 'ratio': ratio};
+}
+
 class T4Category {
   final String typeId;
   final String name;
-  const T4Category({required this.typeId, required this.name});
+
+  /// 分类声明的卡片样式（land/circle/ratio）；null = 没声明
+  final T4CardStyle? style;
+  const T4Category({required this.typeId, required this.name, this.style});
 
   factory T4Category.fromJson(Map<String, dynamic> json) => T4Category(
     typeId: sanitizeUtf16(json['type_id']?.toString() ?? ''),
     name: sanitizeUtf16(json['type_name']?.toString() ?? ''),
+    style: T4CardStyle.fromClassJson(json),
   );
 }
 
@@ -307,6 +364,9 @@ class T4Vod {
   final String playUrl;
   final String vodTag;
 
+  /// vod 自带的卡片样式（style 对象）；null = 没声明
+  final T4CardStyle? style;
+
   T4Vod({
     required this.vodId,
     required this.vodName,
@@ -323,6 +383,7 @@ class T4Vod {
     this.playFrom = '',
     this.playUrl = '',
     this.vodTag = '',
+    this.style,
   });
 
   factory T4Vod.fromJson(dynamic raw) {
@@ -348,6 +409,7 @@ class T4Vod {
       playFrom: s('vod_play_from'),
       playUrl: s('vod_play_url'),
       vodTag: s('vod_tag'),
+      style: T4CardStyle.fromStyleJson(json['style']),
     );
   }
 
@@ -369,6 +431,7 @@ class T4Vod {
         'vod_play_from': playFrom,
         'vod_play_url': playUrl,
         'vod_tag': vodTag,
+        if (style != null) 'style': style!.toJson(),
       };
 
   /// no_data 哨兵条目过滤（协议通用约定）。
@@ -392,6 +455,7 @@ class T4Vod {
         playFrom: playFrom,
         playUrl: playUrl,
         vodTag: vodTag,
+        style: style,
       );
 
   /// 详情图缺省回退（约定）：detail 未返回有效图片时沿用进详情页前
@@ -460,7 +524,15 @@ class T4Page {
   final List<T4Vod> list;
   final int page;
   final bool hasNext;
-  const T4Page({required this.list, required this.page, required this.hasNext});
+
+  /// 结果级卡片样式（响应 style 对象）；null = 没声明
+  final T4CardStyle? style;
+  const T4Page({
+    required this.list,
+    required this.page,
+    required this.hasNext,
+    this.style,
+  });
 }
 
 /// novel / pics 为壳子自定义阅读协议（docs/reader/READER-DESIGN.md §3.1）：

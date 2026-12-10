@@ -202,7 +202,15 @@ class HomeController extends PagedController<T4Vod>
       if (SiteController.to.homeSite?.key == fetchSiteKey) {
         _listSiteKey = fetchSiteKey;
       }
-      return PagedResult(res.list, hasNext: res.hasNext);
+      return PagedResult(
+        res.list,
+        hasNext: res.hasNext,
+        cardStyle: T4CardStyle.effective(
+          page: res.style,
+          firstVod: res.list.isEmpty ? null : res.list.first.style,
+          category: cat.style,
+        ),
+      );
     }
     if (page == 1) {
       final site = SiteController.to.homeSite;
@@ -225,6 +233,8 @@ class HomeController extends PagedController<T4Vod>
           // 快照数据直接上屏：海报多半还是冷的，顺手预取首屏 12 张
           T4ImageCache.prefetchPosters(disk.list.map((v) => v.vodPic));
           list.value = List<T4Vod>.of(disk.list);
+          cardStyle.value =
+              disk.list.isEmpty ? null : disk.list.first.style;
           _listSiteKey = site.key;
           appliedDisk = true;
         }
@@ -248,7 +258,11 @@ class HomeController extends PagedController<T4Vod>
         _listSiteKey = site.key;
         T4ImageCache.prefetchPosters(items.map((v) => v.vodPic));
         // 首页推荐多数源支持 ac=category 同参数翻页；不可翻页时由空页终止
-        return PagedResult(items, hasNext: items.isNotEmpty);
+        return PagedResult(
+          items,
+          hasNext: items.isNotEmpty,
+          cardStyle: items.isEmpty ? null : items.first.style,
+        );
       } catch (_) {
         if (appliedDisk) _clearDiskApplied();
         rethrow;
@@ -260,7 +274,14 @@ class HomeController extends PagedController<T4Vod>
     if (SiteController.to.homeSite?.key == fetchSiteKey) {
       _listSiteKey = fetchSiteKey;
     }
-    return PagedResult(res.list, hasNext: res.hasNext);
+    return PagedResult(
+      res.list,
+      hasNext: res.hasNext,
+      cardStyle: T4CardStyle.effective(
+        page: res.style,
+        firstVod: res.list.isEmpty ? null : res.list.first.style,
+      ),
+    );
   }
 
   @override
