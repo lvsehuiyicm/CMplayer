@@ -572,13 +572,68 @@ List<int> _encodeStringBody(String s, String? contentType) {
   return _isBinaryString(s) ? latin1.encode(s) : utf8.encode(s);
 }
 
+/// URL 嵌账号密码 → 摘 userinfo 改 Authorization: Basic 头
+/// （与 lib/http/init.dart _withBasicAuth 同口径，本包不能 import
+/// app 层故复制小实现；账号邮箱含裸 '@' 按最后一个 '@' 拆）。
+({String url, Map<String, String>? headers}) _withBasicAuth(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
+    return _basicAuthFromUserInfo(uri.userInfo, uri.replace(userInfo: ''));
+  }
+  final schemeEnd = url.indexOf('://');
+  if (schemeEnd < 0) return (url: url, headers: null);
+  final authStart = schemeEnd + 3;
+  var authEnd = url.length;
+  for (final sep in ['/', '?', '#']) {
+    final i = url.indexOf(sep, authStart);
+    if (i >= 0 && i < authEnd) authEnd = i;
+  }
+  final at = url.lastIndexOf('@', authEnd - 1);
+  if (at < authStart) return (url: url, headers: null);
+  final cleanUri =
+      Uri.tryParse('${url.substring(0, authStart)}${url.substring(at + 1)}');
+  if (cleanUri == null || cleanUri.host.isEmpty) {
+    return (url: url, headers: null);
+  }
+  return _basicAuthFromUserInfo(url.substring(authStart, at), cleanUri);
+}
+
+({String url, Map<String, String>? headers}) _basicAuthFromUserInfo(
+  String userInfo,
+  Uri cleanUri,
+) {
+  final colon = userInfo.indexOf(':');
+  String decode(String s) {
+    try {
+      return Uri.decodeComponent(s);
+    } catch (_) {
+      return s;
+    }
+  }
+
+  final user = decode(colon < 0 ? userInfo : userInfo.substring(0, colon));
+  final pass = colon < 0 ? '' : decode(userInfo.substring(colon + 1));
+  return (
+    url: cleanUri.toString(),
+    headers: {
+      'authorization': 'Basic ${base64Encode(utf8.encode('$user:$pass'))}',
+    },
+  );
+}
+
 /// 用 dart:io HttpClient 执行一次请求（纯异步，跑在 worker isolate）。
 /// 请求级 connectTimeoutMs 语义收敛为 client 级 5s（总超时由外层
 /// timeout() 兜底，语义不变）。
 Future<_WorkerResult> _doRequest(
     HttpClient client, Map<String, dynamic> req, int maxBodyBytes) async {
   final noRedirect = req['followRedirects'] == false;
-  final uri = Uri.parse(req['url'] as String);
+  // URL 嵌账号密码（坚果云 WebDAV 接口形态）时 dart:io 不会把
+  // userinfo 变 Authorization 头，裸请求被 401 打回——JS 源模块
+  // 下载全灭（2026-12-10 trace_181：特狗.js 爬虫内容无效）。
+  // 与 lib/http/init.dart _withBasicAuth 同口径拆：userinfo 摘掉
+  // 改 Basic 头；账号是邮箱含裸 '@' 时按最后一个 '@' 手工拆。
+  final auth = _withBasicAuth(req['url'] as String);
+  final uri = Uri.parse(auth.url);
   final rawMethod = (req['method'] as String? ?? 'get');
   final method = rawMethod.toLowerCase();
   // 'header' → HEAD（对齐原版 Req.method 约定）。
@@ -591,7 +646,8 @@ Future<_WorkerResult> _doRequest(
 
   final openReq = await client.openUrl(httpMethod, uri);
   if (noRedirect) openReq.maxRedirects = 0;
-  // 请求头。
+  // 请求头（auth 头先行，显式同名头随后覆盖）。
+  auth.headers?.forEach(openReq.headers.set);
   (req['headers'] as Map?)?.forEach((k, v) {
     openReq.headers.set('$k', '$v');
   });

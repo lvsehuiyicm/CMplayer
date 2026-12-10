@@ -776,18 +776,74 @@ class Spider:
     return key;
   }
 
+  /// URL 嵌账号密码 → 摘 userinfo 改 Authorization: Basic 头
+  /// （与 lib/http/init.dart _withBasicAuth 同口径；账号邮箱含裸
+  /// '@' 按最后一个 '@' 拆）。
+  static ({String url, Map<String, String>? headers}) _withBasicAuth(
+    String url,
+  ) {
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
+      return _basicAuthFromUserInfo(uri.userInfo, uri.replace(userInfo: ''));
+    }
+    final schemeEnd = url.indexOf('://');
+    if (schemeEnd < 0) return (url: url, headers: null);
+    final authStart = schemeEnd + 3;
+    var authEnd = url.length;
+    for (final sep in ['/', '?', '#']) {
+      final i = url.indexOf(sep, authStart);
+      if (i >= 0 && i < authEnd) authEnd = i;
+    }
+    final at = url.lastIndexOf('@', authEnd - 1);
+    if (at < authStart) return (url: url, headers: null);
+    final cleanUri =
+        Uri.tryParse('${url.substring(0, authStart)}${url.substring(at + 1)}');
+    if (cleanUri == null || cleanUri.host.isEmpty) {
+      return (url: url, headers: null);
+    }
+    return _basicAuthFromUserInfo(url.substring(authStart, at), cleanUri);
+  }
+
+  static ({String url, Map<String, String>? headers}) _basicAuthFromUserInfo(
+    String userInfo,
+    Uri cleanUri,
+  ) {
+    final colon = userInfo.indexOf(':');
+    String decode(String s) {
+      try {
+        return Uri.decodeComponent(s);
+      } catch (_) {
+        return s;
+      }
+    }
+
+    final user = decode(colon < 0 ? userInfo : userInfo.substring(0, colon));
+    final pass = colon < 0 ? '' : decode(userInfo.substring(colon + 1));
+    return (
+      url: cleanUri.toString(),
+      headers: {
+        'authorization': 'Basic ${base64Encode(utf8.encode('$user:$pass'))}',
+      },
+    );
+  }
+
   static Future<List<int>> _fetchBytes(String url) async {
     // file:// api 经网关 /file 代理转 http（FILE-PROXY §C5）：裸 HttpClient
     // 只认 http/https，file:// 直抛 Unsupported scheme；转代理后字节语义
     // 不变（网关流式回原始字节，无 utf8 decoder 破坏面）
     final fetchUrl = LocalGatewayPort.gatewayUrlOf(url);
+    // URL 嵌账号密码（坚果云 WebDAV 接口形态）时裸 HttpClient 不会
+    // 把 userinfo 变 Authorization 头，下载被 401 打回——py 源整源
+    // 死（2026-12-10 trace_181）。与配置拉取同口径拆 auth 头。
+    final auth = _withBasicAuth(fetchUrl);
     // 不走 T4Request.dio：全局 responseDecoder 会把响应 utf8 解码成 String，
     // 源脚本的原始字节（中文内容）会被破坏成 null bytes（真机实锤）——
     // 这里用裸 HttpClient 取原始字节，不带 accept-encoding（无解压问题）
     final client = AppHttpClient.create();
     try {
-      final req = await client.getUrl(Uri.parse(fetchUrl));
+      final req = await client.getUrl(Uri.parse(auth.url));
       req.headers.set(HttpHeaders.userAgentHeader, 'CMplayer/2.0');
+      auth.headers?.forEach(req.headers.set);
       final res = await req.close();
       if (res.statusCode != HttpStatus.ok) {
         throw PyPluginException('下载源脚本失败：HTTP ${res.statusCode}');
