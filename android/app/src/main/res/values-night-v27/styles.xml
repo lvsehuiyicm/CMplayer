@@ -12,5 +12,10 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- 2.2.52：蜘蛛开关开状态颜色换森野晨绿（暗色档，见 values/styles.xml） -->
+        <item name="colorPrimary">#FF2FBFA9</item>
+        <item name="colorOnPrimary">#FF00382F</item>
+        <item name="colorPrimaryContainer">#FF0B4F47</item>
+        <item name="colorOnPrimaryContainer">#FFA7E8DC</item>
     </style>
 </resources>

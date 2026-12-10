@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v2.2.52](v2.2.52.md) | 2026-12-10 | **开关颜色修**：2.2.51 真机证实四框开关已出，但开状态是 M3 默认深紫灰、与关状态分不清；NormalTheme 四变体 colorPrimary 系换森野晨绿，开=绿、关=灰 | tag 待发版时填；产物 `cmplayer-2.2.52-arm64.apk` |
 | [v2.2.51](v2.2.51.md) | 2026-12-10 | **开关主题真因修**：2.2.50 探针实锤 MaterialSwitch 两 Context 都抛主题检查，arsc 逐配置解析定因 values-v27/night/night-v27 三份 NormalTheme 父主题仍是平台主题（API 27+ 设备命中 v27 变体），本版四份主题父主题全换 Material3 DayNight 并加显式套主题探针 | tag 待发版时填；产物 `cmplayer-2.2.51-arm64.apk` |
 | [v2.2.50](v2.2.50.md) | 2026-12-10 | **开关主题修 + 取证**：2.2.49 真机四框仍无开关，定因蜘蛛经 Application 环境画框而 application 没设主题、MaterialSwitch 造不出来，本版给 application 补 NormalTheme 并加开关探针；另记蜘蛛抛错完整调用栈（闪电域名定罪）与配置拉取成败（坚果定罪） | tag 待发版时填；产物 `cmplayer-2.2.50-arm64.apk` |
 | [v2.2.49](v2.2.49.md) | 2026-12-10 | **开关控件 + 蜘蛛宿主库补齐**：网盘开关/线路开关是蜘蛛自绘框（trace 全程零 dialog 记录），此前没装 material/appcompat 且主题为原生 Theme.Light，开关画不出来只剩纯行；本版装 material/appcompat 并换 Material3 DayNight 主题，补齐 sardine/smbj/brotli/juniversalchardet/jsoup/snakeyaml，guava/logger 等整包 keep（版本与 FongMi fork 一致） | tag 待发版时填；产物 `cmplayer-2.2.49-arm64.apk` |
