@@ -82,6 +82,7 @@
         android:required="false"/>
     <application
         android:label="CMplayer"
+        android:theme="@style/NormalTheme"
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"

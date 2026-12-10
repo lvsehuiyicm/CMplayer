@@ -6,6 +6,8 @@ import 'package:ds_player/models/t4/action_config.dart';
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/jar_plugin/jar_spider_client.dart'
+    show isSpiderInternalThrow;
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/action_result.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
@@ -102,7 +104,12 @@ Future<ActionExitSignal> openActionEntry(
         break;
     }
   } catch (e) {
-    SmartDialog.showToast('动作执行失败：$e');
+    // 蜘蛛内部抛错不弹「动作执行失败」：蜘蛛抛错前常已把自己的
+    // 框发出来（闪电域名实锤），英文异常 toast 只会误导；FongMi
+    // 的 ACTION 抛错同样不弹。装载类失败（中文文案）照常提示。
+    if (!isSpiderInternalThrow(e)) {
+      SmartDialog.showToast('动作执行失败：$e');
+    }
   }
   return const ActionExitSignal();
 }

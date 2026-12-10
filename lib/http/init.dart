@@ -8,6 +8,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:ds_player/http/retry_interceptor.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart'
@@ -146,20 +147,45 @@ abstract final class T4Request {
 
   /// GET（在线接口配置专用）：与 [get] 同口径，唯独 UA 换成壳子身份。
   /// `file://` 本地配置同样走读盘短路（UA 无意义但口径一致）。
+  /// 追踪用主机名：只取 host，永不把带账号密码的完整地址写进追踪。
+  static String _configHostForTrace(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    return host.isEmpty ? '?' : host;
+  }
+
+  @visibleForTesting
+  static const configHostForTrace = _configHostForTrace;
+
   static Future<dynamic> getConfig(String url) async {
     if (kDebugMode) debugPrint('T4REQ-CFG: $url');
     final dynamic local = await _readLocalIfFileUrl(url);
     if (!identical(local, _noLocal)) return local;
     final auth = _withBasicAuth(url);
+    // 2.2.50 取证：配置拉取成败记进追踪（只记 host 与状态码，
+    // 不记完整地址——地址可能带账号密码）。坚果云这类带凭据的
+    // 接口拉不到时，靠这行分清是验证被打回（401）还是网络问题。
+    final host = _configHostForTrace(auth.url);
+    DetailTrace.line(
+      'config-fetch',
+      'start host=$host auth=${auth.headers != null}',
+    );
     try {
-      return (await dio.get(
+      final res = await dio.get(
         auth.url,
         options: Options(
           headers: {'user-agent': configUserAgent, ...?auth.headers},
         ),
-      ))
-          .data;
+      );
+      DetailTrace.line(
+        'config-fetch',
+        'ok host=$host status=${res.statusCode}',
+      );
+      return res.data;
     } on DioException catch (e) {
+      DetailTrace.line(
+        'config-fetch',
+        'fail host=$host status=${e.response?.statusCode} type=${e.type.name}',
+      );
       if (kDebugMode) {
         debugPrint('T4Request getConfig error: $url -> ${e.message}');
       }

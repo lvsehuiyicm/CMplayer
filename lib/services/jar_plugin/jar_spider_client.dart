@@ -104,6 +104,21 @@ class JarSpiderException implements Exception {
   String toString() => 'JarSpiderException: $message';
 }
 
+/// 是否蜘蛛内部抛错（桥透传的 Java 异常类名打头，如
+/// `NullPointerException: ...`）。动作入口据此决定不弹
+/// 「动作执行失败」：蜘蛛常在抛错前已把自己的框/提示发出来
+/// （闪电 4K「切换域名」实锤：action 1~2ms 内空指针，但选
+/// 域名框照常出现、切换照常生效），再弹一条英文异常只会误导。
+/// FongMi 同口径：ACTION 抛错不弹 toast（handleError 只给
+/// RESULT 弹，通用异常 getError 返回 null）。咱们自己的装载
+/// 失败文案（中文）不命中本判定，照常提示。追踪里 call-throw
+/// 与 throw-stack 行保留，定罪证据不丢。
+bool isSpiderInternalThrow(Object e) {
+  if (e is! JarSpiderException) return false;
+  return RegExp(r'^[A-Z][A-Za-z0-9_$]*(Exception|Error):')
+      .hasMatch(e.message);
+}
+
 /// jar 源客户端：与 T4Client/PySpiderClient/QjsSpiderClient 六方法同构
 /// （对外返回同构结构，调用点无感）。实际执行在主进程 DexClassLoader
 /// 加载的 jar 爬虫里，经 MethodChannel `com.dsplayer/jar_spider`

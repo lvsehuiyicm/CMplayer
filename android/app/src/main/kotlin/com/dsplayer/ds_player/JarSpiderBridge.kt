@@ -6,7 +6,9 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import android.widget.Toast
+import androidx.appcompat.widget.SwitchCompat
 import com.dsplayer.jar.JarLoader
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.github.catvod.Proxy
 import com.github.catvod.Runtime
 import com.github.catvod.crawler.Spider
@@ -99,6 +101,7 @@ object JarSpiderBridge {
             DialogTrace.log("jar", line)
         }
         logHostIdentity(act)
+        probeSwitchWidgets(act, appContext)
         registerLifecycleTrace(act)
         installUncaughtTrace()
         Runtime.setActivity { activityRef?.get() }
@@ -241,6 +244,9 @@ object JarSpiderBridge {
                 "invoke",
                 "throw method=$method ms=$ms ${e.javaClass.name}: ${e.message}",
             )
+            // 2.2.50 取证：抛错时把完整调用栈记进追踪（此前只有异常
+            // 一行，闪电 4K「切换域名」NPE 定不了是哪一行空指针）。
+            logThrowStack(method, e)
             throw e
         }
     }
@@ -280,6 +286,68 @@ object JarSpiderBridge {
             }
         } catch (_: Throwable) {
         }
+    }
+
+    /**
+     * 2.2.50 取证：蜘蛛抛错时把调用栈分片记进追踪（DialogTrace 单行
+     * 截 2000，按 1800 分片；每层 cause 最多 30 帧、cause 链最多
+     * 3 层）。只记类名/方法名/行号，不记参数值。取证失败不挡原抛错。
+     */
+    private fun logThrowStack(method: String, e: Throwable) {
+        try {
+            var cur: Throwable? = e
+            var depth = 0
+            while (cur != null && depth < 3) {
+                val sb = StringBuilder()
+                sb.append("throw-stack method=$method depth=$depth ")
+                sb.append(cur.javaClass.name).append(": ").append(cur.message)
+                for (frame in cur.stackTrace.take(30)) {
+                    sb.append(" | ").append(frame.className).append('.')
+                        .append(frame.methodName).append(':').append(frame.lineNumber)
+                }
+                val text = sb.toString()
+                val chunks = text.chunked(1800)
+                for ((i, chunk) in chunks.withIndex()) {
+                    if (i >= 6) {
+                        DialogTrace.log("invoke", "throw-stack truncated totalLen=${text.length}")
+                        break
+                    }
+                    DialogTrace.log("invoke", chunk)
+                }
+                cur = cur.cause
+                depth++
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * 2.2.50 开关探针：蜘蛛自绘框的开关行在 2.2.49 真机仍只有纯行
+     * （录屏实锤），追踪显示蜘蛛经 Runtime.context() 拿到的是
+     * Application——MaterialSwitch 用非 Material3 主题的 Context
+     * 构造会抛 IllegalArgumentException，蜘蛛兜底成纯行。2.2.49
+     * 只换了 Activity 的 NormalTheme，Application 没设主题（平台
+     * 默认），本版给 application 补 @style/NormalTheme。探针在
+     * register 时分别用 Application 与 Activity 两个 Context 试造
+     * MaterialSwitch / SwitchCompat，把成败记进追踪，真机一次
+     * 定罪主题链是否已通。只构造不挂载，失败不挡 register。
+     */
+    private fun probeSwitchWidgets(act: Activity, appContext: android.content.Context) {
+        fun probe(name: String, make: () -> Any) {
+            try {
+                make()
+                DialogTrace.log("probe", "$name ok")
+            } catch (t: Throwable) {
+                DialogTrace.log(
+                    "probe",
+                    "$name throw ${t.javaClass.name}: ${t.message?.take(160)}",
+                )
+            }
+        }
+        probe("materialSwitch-app") { MaterialSwitch(appContext) }
+        probe("materialSwitch-act") { MaterialSwitch(act) }
+        probe("switchCompat-app") { SwitchCompat(appContext) }
+        probe("switchCompat-act") { SwitchCompat(act) }
     }
 
     /** 取证用参数摘要：只记定位关键字段，不记 ext（可能含 token）。 */
