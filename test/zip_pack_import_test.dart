@@ -27,8 +27,9 @@ Uint8List buildZip({
   u32(content.length);
   u16(nameBytes.length);
   u16(0);
-  b.add(nameBytes);
-  b.add(content);
+  b
+    ..add(nameBytes)
+    ..add(content);
   final cdStart = b.length;
   // central directory
   u32(0x02014b50);
@@ -48,8 +49,9 @@ Uint8List buildZip({
   u16(0);
   u32(0);
   u32(0); // local offset
-  b.add(nameBytes);
-  b.add(extra);
+  b
+    ..add(nameBytes)
+    ..add(extra);
   final cdSize = b.length - cdStart;
   // EOCD
   u32(0x06054b50);

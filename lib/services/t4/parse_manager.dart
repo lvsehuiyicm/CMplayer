@@ -708,7 +708,7 @@ class ParseManager extends GetxService {
 
     final lastOk = last == null ? null : ok(last);
     return [
-      if (lastOk != null) lastOk,
+      ?lastOk,
       for (final p in parsers)
         if (p.id != last?.id) ok(p),
       for (final p in profileParses)
