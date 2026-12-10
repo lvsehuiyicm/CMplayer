@@ -508,10 +508,16 @@ object JarSpiderBridge {
         val code = (res[0] as? Number)?.toInt() ?: 0
         val contentType = res[1] as? String ?: "application/octet-stream"
         val data = (res[2] as? InputStream)?.use { it.readBytes() } ?: ByteArray(0)
+        // 四元组 headers 透传（2.2.62）：Response 归一化带回的响应头
+        // （如解析结果的防盗链头）经 Dart 网关 _writeProxyResult 回写。
+        val headers = (res.getOrNull(3) as? Map<*, *>)
+            ?.entries?.associate { it.key.toString() to it.value.toString() }
+            ?: emptyMap()
         return mapOf(
             "code" to code,
             "contentType" to contentType,
             "data" to Base64.encodeToString(data, Base64.NO_WRAP),
+            "headers" to headers,
         )
     }
 

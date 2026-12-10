@@ -1019,11 +1019,58 @@ public class JarLoader extends SpiderLoader {
 
     private Object[] proxyInvoke(Method method, Map<String, String> params) {
         try {
-            return method == null ? null : (Object[]) method.invoke(null, params);
+            if (method == null) return null;
+            Object raw = method.invoke(null, params);
+            return normalizeProxyResult(raw);
         } catch (Throwable e) {
             RuntimeModule.MissingException missing = RuntimeModule.MissingException.find(e);
             if (missing != null) throw missing;
             e.printStackTrace();
+            return null;
+        }
+    }
+
+    // Proxy 返回归一化（2.2.62，trace_159 定罪）：部分 jar 的 Proxy
+    // 不回 Object[] 三元组、直接回 NanoHTTPD Response 对象——旧代码
+    // 强转 Object[] 抛 ClassCastException 被吞成 null，网关回 404，
+    // VOX「测试解析」(do=voxjx) 因此永远不可能命中。反射读
+    // Response 的 status/mimeType/data/headers 归一成四元组
+    // [code, mime, InputStream, headersMap]（FongMi 同款分支）。
+    private Object[] normalizeProxyResult(Object raw) {
+        if (raw == null) return null;
+        if (raw instanceof Object[]) return (Object[]) raw;
+        Class<?> clz = raw.getClass();
+        if (!clz.getName().endsWith("NanoHTTPD$Response")) {
+            trace("proxy return unhandled type=" + clz.getName());
+            return null;
+        }
+        try {
+            Object status = clz.getMethod("getStatus").invoke(raw);
+            int code = 200;
+            if (status instanceof Number) {
+                code = ((Number) status).intValue();
+            } else if (status != null) {
+                Object req = status.getClass().getMethod("getRequestStatus").invoke(status);
+                if (req instanceof Number) code = ((Number) req).intValue();
+            }
+            Object mime = clz.getMethod("getMimeType").invoke(raw);
+            Object data = clz.getMethod("getData").invoke(raw);
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            try {
+                Object h = clz.getMethod("getHeaders").invoke(raw);
+                if (h instanceof Map) {
+                    for (Map.Entry<?, ?> e : ((Map<?, ?>) h).entrySet()) {
+                        if (e.getKey() != null && e.getValue() != null) {
+                            headers.put(e.getKey().toString(), e.getValue().toString());
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            trace("proxy return Response normalized code=" + code + " mime=" + mime);
+            return new Object[]{code, mime == null ? "application/octet-stream" : mime.toString(), data, headers};
+        } catch (Throwable e) {
+            trace("proxy Response normalize failed " + e);
             return null;
         }
     }

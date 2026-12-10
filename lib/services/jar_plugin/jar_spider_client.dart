@@ -749,6 +749,11 @@ class JarSpiderClient {
         'proxy-returned',
         'ms=${sw.elapsedMilliseconds} code=$code bytes=${bytes.length}',
       );
+      // 桥透传的响应头（2.2.62）作四元组第 4 位，网关回写时带上。
+      final headers = res['headers'];
+      if (headers is Map && headers.isNotEmpty) {
+        return [code, contentType, bytes, headers.cast<String, dynamic>()];
+      }
       return [code, contentType, bytes];
     } on PlatformException catch (e) {
       DetailTrace.line(

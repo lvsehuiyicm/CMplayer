@@ -6,6 +6,7 @@ import 'dart:io' show HttpClient, HttpHeaders;
 import 'package:collection/collection.dart';
 import 'package:ds_player/http/app_http_client.dart';
 import 'package:ds_player/http/browser_ua.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
     show LocalGatewayPort;
@@ -308,14 +309,15 @@ class ParserPollSingleFailed extends ParserPollResult {
 class ParserPoller {
   const ParserPoller._();
 
-  /// 并行竞速上限（2.1.20）：同时在跑的解析器数。池子通常 5 个以内，
-  /// 超了排队补位——5 个真 WebView 并发已是低端机的吃力线，再多只会
-  /// 更卡，不提速。
-  static const _raceMaxConcurrent = 5;
+  /// 并行上限（2.2.62）：池子全开一轮跑完——原上限 5 使 6 个解析器
+  /// 分两波、最坏约 30 秒（trace_159 奇奇 27 秒未出结果实锤）；池子
+  /// 通常 ≤6，全开代价可控，且画质窗需要几路同时在跑才收得齐。
+  static const _raceMaxConcurrent = 99;
 
-  /// 优雅窗（2.1.23）：首中后多等 2 秒再挑最清晰的——竞速只认快不认画质，
-  /// 先到的常是低档分清单；等齐几路后按清单画质打分取最优，起播慢约 2 秒。
-  static const _graceWindow = Duration(seconds: 2);
+  /// 画质窗（2.2.62，xu 裁决「竞速了又没有高清画质了」）：首中后最多
+  /// 再等 8 秒收齐其余命中再按画质打分取最优——原 2 秒优雅窗太短，
+  /// 高清那路常还没回来就定案；全部跑完则不等窗直接决断。
+  static const _graceWindow = Duration(seconds: 8);
 
   /// 清单拉取单次上限（2.1.23）：命中即开拉，与优雅窗并行；须小于优雅窗，
   /// 窗关时拉取多半已出结果；超时/失败落到 URL 标记分。
@@ -378,6 +380,13 @@ class ParserPoller {
     // sniff_runner.dart。过期守卫：开试前查一次，收尾时再查一次（与
     // 顺序模式在下一轮边界查 isStale 的语义一致）。
     if (isStale?.call() ?? false) return const ParserPollStale();
+    // 解析取证一次记全（2.2.62，xu 裁决）：开赛记池子构成、每路记
+    // 命中/失败与耗时、决断记胜出者与分数——trace 里不再整段空白。
+    DetailTrace.line(
+      'parse-race',
+      'pool=${candidates.map((p) => '${p.name}${p.isJson ? '(json)' : '(web)'}').join(',')} flag=${platformFlag ?? '-'}',
+    );
+    final raceSw = Stopwatch()..start();
     var started = 0;
     var finished = 0;
     final hits = <ParserPollHit>[];
@@ -401,6 +410,10 @@ class ParserPoller {
         unawaited(_tryOne(p, parseUrl, sniff, perParserTimeout).then(
           (direct) {
             finished++;
+            DetailTrace.line(
+              direct != null ? 'parse-hit' : 'parse-fail',
+              '${p.name} ms=${raceSw.elapsedMilliseconds}${direct != null ? ' url=${direct.url}' : ''}',
+            );
             if (race.isCompleted) return;
             if (direct != null) {
               final hit = ParserPollHit(p, direct);
@@ -445,8 +458,18 @@ class ParserPoller {
     await race.future;
     if (hits.isNotEmpty) {
       if (isStale?.call() ?? false) return const ParserPollStale();
-      return _pickBest(hits, await _awaitScores(hits, scoreFutures));
+      final scores = await _awaitScores(hits, scoreFutures);
+      final best = _pickBest(hits, scores);
+      DetailTrace.line(
+        'parse-winner',
+        '${best.parser.name} score=${scores[hits.indexOf(best)]} hits=${hits.length} waitedMs=${raceSw.elapsedMilliseconds}',
+      );
+      return best;
     }
+    DetailTrace.line(
+      'parse-none',
+      'tried=${candidates.length} waitedMs=${raceSw.elapsedMilliseconds}',
+    );
     if (isStale?.call() ?? false) return const ParserPollStale();
     if (manualId != null) return const ParserPollSingleFailed();
     return platformFlag != null
