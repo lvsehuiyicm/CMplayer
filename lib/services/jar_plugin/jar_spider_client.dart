@@ -123,7 +123,7 @@ class JarSpiderClient {
   static const _bigResp = 256 * 1024;
 
   /// 网关实际端口同步给桥侧 catvod Proxy（LocalGateway 绑定成功/停止
-  /// 时调用）：蜘蛛 proxyUrl() 据此拼 http://127.0.0.1:<port>/proxy。
+  /// 时调用）：蜘蛛 proxyUrl() 据此拼 `http://127.0.0.1:<port>/proxy`。
   /// 未同步时 Proxy.port 恒 -1，哔哩类 jar 源播放地址必坏
   /// （2026-12-10 代码实锤：Proxy.set 全仓零调用）。桥未注册
   /// （桌面/测试环境）静默忽略——网关启动不依赖 jar 桥。
@@ -476,8 +476,8 @@ class JarSpiderClient {
 
   /// 播放：返回与 T4 playRaw 同构的原始 JSON（进既有 PlayResolver 管线，
   /// parse/jx/header 字段原样透传）。代理形态播放地址统一改写为本地
-  /// 网关 /api/<key>/ 代理地址（见 [rewriteJarProxyUrl]：proxy:// 与
-  /// 蜘蛛 proxyUrl() 拼的 127.0.0.1:<port>/proxy 两种形态都接；
+  /// 网关 `/api/<key>/` 代理地址（见 [rewriteJarProxyUrl]：proxy:// 与
+  /// 蜘蛛 proxyUrl() 拼的 `127.0.0.1:<port>/proxy` 两种形态都接；
   /// 网关未启动时原样透传，播放器侧失败）。format 字段声明的容器
   /// （dash/hls）落进改写路径后缀，内核选核与格式提示才认得出
   /// （哔哩 jar 源经 proxy 出 DASH 清单、无后缀必误判）。

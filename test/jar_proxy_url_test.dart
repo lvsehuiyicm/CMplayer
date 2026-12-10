@@ -15,7 +15,7 @@ void main() {
     test('proxy:// 占位形态改写到网关基址，query 原样保留', () {
       expect(
         rewriteJarProxyUrl('proxy://do=bili&cid=123', base),
-        '${base}?do=bili&cid=123',
+        '$base?do=bili&cid=123',
       );
     });
 
@@ -23,7 +23,7 @@ void main() {
       expect(
         rewriteJarProxyUrl(
             'http://127.0.0.1:-1/proxy?do=jar&siteKey=bili_jar&cid=9', base),
-        '${base}?do=jar&siteKey=bili_jar&cid=9',
+        '$base?do=jar&siteKey=bili_jar&cid=9',
       );
     });
 
@@ -31,7 +31,7 @@ void main() {
       expect(
         rewriteJarProxyUrl(
             'http://127.0.0.1:9978/proxy?do=jar&siteKey=k&ep=1', base),
-        '${base}?do=jar&siteKey=k&ep=1',
+        '$base?do=jar&siteKey=k&ep=1',
       );
     });
 
