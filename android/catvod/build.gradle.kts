@@ -2,9 +2,14 @@
 // 来源：FongMi fork 的 :catvod 模块原样搬入（GPL-3.0，与本仓同许可证），
 // 54 个 .java 未改一字；只有本文件按本仓 Gradle（Kotlin DSL、AGP 9.1.0）
 // 重写——fork 的 Groovy build.gradle 用的 libs.* 版本目录本仓没有。
-// 依赖版本与 fork 的 gradle/libs.versions.toml 一致；其中 brotli /
-// sardine / smbj / zxing / startup / juniversalchardet 在 fork 里声明了
-// 但没有任何源码 import，本模块不声明。
+// 依赖版本与 fork 的 gradle/libs.versions.toml 一致。brotli / sardine /
+// smbj / juniversalchardet 本模块源码不 import，但 jar 蜘蛛载荷经宿主
+// classloader 按原名解析这些库（VOX 的 vox.jar dex 引用 sardine 3 类、
+// smbj 15 类而自身不定义；2.2.48 真机 trace 实锤嗷呜载荷找 orhanobut
+// logger 未找到）——宿主不装，蜘蛛走到 WebDAV/SMB/解压路径就
+// Failed resolution（与 zxing 被 R8 改名同类，2.2.49 补齐并整包 keep，
+// 见 consumer-rules.pro）。zxing 在 app 模块声明（SpiderDialog 直接用）。
+// startup 本模块仍不声明（蜘蛛不找它）。
 // 唯一例外 okhttp：fork 用 5.5.0（其 compileSdk 是 37），本仓 compileSdk
 // 钉 36 + AGP 9.1.0（最高推荐 36），5.5.0 的 okhttp-android AAR 元数据
 // 要求 minCompileSdk=37（构建 #67 的 :app:checkReleaseAarMetadata 失败）。
@@ -53,6 +58,14 @@ dependencies {
     api("com.google.code.gson:gson:2.14.0")
     api("com.google.guava:guava:33.7.2-android")
     api("com.orhanobut:logger:2.2.0")
+    // 2.2.49 蜘蛛宿主库补齐（版本与 fork 一致，整包 keep 见
+    // consumer-rules.pro）：sardine=WebDAV、smbj=SMB、brotli=解压、
+    // juniversalchardet=编码检测。sardine-android 在 jitpack 发布，
+    // 仓库声明见 android/build.gradle.kts。
+    api("org.brotli:dec:0.1.2")
+    api("com.github.thegrizzlylabs:sardine-android:0.9")
+    api("com.hierynomus:smbj:0.15.0")
+    api("com.googlecode.juniversalchardet:juniversalchardet:1.0.3")
     api("com.squareup.okhttp3:okhttp:5.4.0")
     api("com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0")
     api("com.squareup.okhttp3:logging-interceptor:5.4.0")

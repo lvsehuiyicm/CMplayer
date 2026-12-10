@@ -12,13 +12,19 @@
          running.
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
-    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+    <style name="NormalTheme" parent="@style/Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">?android:colorBackground</item>
         <!-- 沉浸式状态栏：透明 + 深色图标（亮色主题） -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- 2.2.49：NormalTheme 父主题由原生 Theme.Light 换成 Material3
+         DayNight——jar 蜘蛛用宿主 Activity 界面画自己的弹框（网盘
+         开关/线路开关等，2.2.48 真机 trace 全程零 dialog 记录），
+         MaterialSwitch / MaterialAlertDialog 需要 Material3 主题
+         才能画出来，原生主题下开关缺失只剩纯行。Flutter 界面自绘、
+         不受原生主题影响；LaunchTheme（启动闪屏）保持原生不动。 -->
     <!-- 导入中转门（ImportGateActivity，docs/ui/IMPORT-BACK-NAV-DESIGN.md）：
          全屏透明窗口，scrim 与确认卡片由布局自绘——不引 appcompat/material
          依赖，framework Activity + shape drawable 实现 -->

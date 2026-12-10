@@ -38,6 +38,18 @@ dependencies {
     // 2.2.42 蜘蛛原生弹窗接回：qrcode 字段是待编码文本，本机用 ZXing
     // 生成二维码位图（只用 core 的 MultiFormatWriter；2.2.38 删过）。
     implementation("com.google.zxing:core:3.5.3")
+    // 2.2.49 蜘蛛宿主库补齐（版本与 FongMi fork 一致）：配置中心的
+    // 网盘开关/线路开关等框是蜘蛛自己用宿主界面画的（2.2.48 真机
+    // trace 全程零 dialog 记录），画开关要 MaterialSwitch、弹框要
+    // Material/AppCompat 主题——此前没装 material/appcompat、主题是
+    // 原生 Theme.Light，开关画不出来只剩纯行。jsoup/snakeyaml 是
+    // 蜘蛛载荷按原名解析的宿主库（snakeyaml LoaderOptions 在 2.2.48
+    // 真机 trace 实锤 NOT-FOUND）。整包 keep 见 proguard-rules.pro；
+    // 主题见 styles.xml NormalTheme（Material3 DayNight）。
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("org.jsoup:jsoup:1.23.2")
+    implementation("org.yaml:snakeyaml:2.2")
     // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
     //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")

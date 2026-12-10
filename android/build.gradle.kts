@@ -8,6 +8,8 @@ allprojects {
         maven { url = uri("$rootDir/../third_party/media3-fongmi-repo") }
         google()
         mavenCentral()
+        // 2.2.49：sardine-android（WebDAV，jar 蜘蛛宿主库）在 jitpack 发布。
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

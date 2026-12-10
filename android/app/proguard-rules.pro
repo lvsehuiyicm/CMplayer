@@ -53,3 +53,14 @@
 # "Failed resolution of: Lcom/google/zxing/EncodeHintType;"
 # （2.2.47 真机实锤：点扫码登录即报错、二维码出不来）。整包 keep。
 -keep class com.google.zxing.** { *; }
+
+# 2.2.49 蜘蛛宿主库整包 keep：jar 蜘蛛载荷按原名解析 material /
+# appcompat 控件画自己的弹框（网盘开关的 MaterialSwitch 等），也按
+# 原名解析 jsoup / snakeyaml。R8 改名后载荷找不到类、开关画不出来
+# （2.2.48 真机实锤：网盘开关/线路开关只剩纯行；trace 实锤
+# snakeyaml LoaderOptions NOT-FOUND）。catvod 侧的宿主库 keep 在
+# android/catvod/consumer-rules.pro。
+-keep class com.google.android.material.** { *; }
+-keep class androidx.appcompat.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class org.yaml.snakeyaml.** { *; }

@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v2.2.49](v2.2.49.md) | 2026-12-10 | **开关控件 + 蜘蛛宿主库补齐**：网盘开关/线路开关是蜘蛛自绘框（trace 全程零 dialog 记录），此前没装 material/appcompat 且主题为原生 Theme.Light，开关画不出来只剩纯行；本版装 material/appcompat 并换 Material3 DayNight 主题，补齐 sardine/smbj/brotli/juniversalchardet/jsoup/snakeyaml，guava/logger 等整包 keep（版本与 FongMi fork 一致） | tag 待发版时填；产物 `cmplayer-2.2.49-arm64.apk` |
 | [v2.2.48](v2.2.48.md) | 2026-12-10 | **扫码登录 + 网盘弹框修复**：zxing 整包 keep（R8 改名致蜘蛛载荷 EncodeHintType 解析失败，2.2.47 真机实锤）；原生弹框修输入永久变灰与校验错误被吞（更新包 errors/inputs/buttons 补齐） | tag 待发版时填；产物 `cmplayer-2.2.48-arm64.apk` |
 | [v2.2.47](v2.2.47.md) | 2026-12-10 | **配置中心点卡闪退修复**：2.2.46 证据定罪——卡片带 `action` 键（无 vod_tag），CMplayer 只认 vod_tag 误走 detailContent，蜘蛛回空并 finish 页面；本版 T4Vod 解析 action 键、isAction 对齐 FongMi 口径、点卡走 action() 弹框，源检测探针跳过动作卡 | tag 待发版时填；产物 `cmplayer-2.2.47-arm64.apk` |
 | [v2.2.46](v2.2.46.md) | 2026-12-10 | **定向取证**：2.2.44 证据定罪——蜘蛛 detailContent 0ms 回空、零宿主触碰，进程没死是 Activity 被 finish（回空后约 10ms、早于 Dart 处理），蜘蛛认宿主；本版记 finish 调用栈、Init.init 前后快照 app 目录抓载荷落盘 dex、蜘蛛 classloader 链、category/home 原始 JSON 入追踪；仍取证不修闪退 | tag 待发版时填；产物 `cmplayer-2.2.46-arm64.apk` |
