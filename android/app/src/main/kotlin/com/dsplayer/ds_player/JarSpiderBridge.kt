@@ -507,7 +507,11 @@ object JarSpiderBridge {
         }
         val code = (res[0] as? Number)?.toInt() ?: 0
         val contentType = res[1] as? String ?: "application/octet-stream"
-        val data = (res[2] as? InputStream)?.use { it.readBytes() } ?: ByteArray(0)
+        val data = when (val d = res[2]) {
+            is ByteArray -> d
+            is InputStream -> d.use { it.readBytes() }
+            else -> ByteArray(0)
+        }
         // 四元组 headers 透传（2.2.62）：Response 归一化带回的响应头
         // （如解析结果的防盗链头）经 Dart 网关 _writeProxyResult 回写。
         val headers = (res.getOrNull(3) as? Map<*, *>)

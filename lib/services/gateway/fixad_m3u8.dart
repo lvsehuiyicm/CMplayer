@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart' show SmartDialog;
 
+import 'package:ds_player/services/diag/detail_trace.dart'
+    show DetailTrace;
 import 'package:ds_player/services/drpy3/drpy3_service.dart'
     show Drpy3Service;
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart'
@@ -148,6 +150,16 @@ class FixAdService {
     debugPrint('[fixad] ok $url'
         '\n${log.length > 2000 ? '${log.substring(0, 2000)}…' : log}');
     final rawStat = decoded['stat'];
+    // 清洗取证落 DetailTrace（2026-12-10 旺旺过删定罪：原清单与
+    // 清洗后时长/段数、守卫是否触发，一版记全）
+    if (rawStat is Map) {
+      DetailTrace.line('fixad-stat',
+          'host=${Uri.tryParse(url)?.host ?? ''} '
+          'origTs=${rawStat['origTs']} origDur=${rawStat['origDur']} '
+          'newTs=${rawStat['newTs']} newDur=${rawStat['newDur']} '
+          'removedTs=${rawStat['ts']} removedSec=${rawStat['sec']} '
+          'guard=${rawStat['guard']}');
+    }
     if (rawStat is! Map) return (out, null);
     final n = rawStat['ts'];
     final s = rawStat['sec'];

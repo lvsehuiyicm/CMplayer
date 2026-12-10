@@ -487,7 +487,10 @@ class ParserPoller {
       if (p.isJson) {
         final direct = await ParserService.tryParseWith(p, targetUrl)
             .timeout(timeout);
-        if (direct != null) return direct;
+        if (direct != null && !_isSegmentUrl(direct.url)) return direct;
+        if (direct != null) {
+          DetailTrace.line('parse-hit-rejected', '${p.name} segment');
+        }
         // JSON 型回了非 JSON（多为网页型解析被配成 JSON 型，
         // trace_169 真帅/嗷呜实锤）：同轮回落嗅探，不让类型配错
         // 把活解析器误杀。嗅探自带一份超时预算。
@@ -501,12 +504,26 @@ class ParserPoller {
         headers: p.header,
       ).timeout(timeout);
       if (hit == null || hit.isEmpty) return null;
+      // 分片命中不算命中（2026-12-10 拔刺实锤 trace_174）：嗅探抓到
+      // 播放器的单个 .ts 分片当流返回，播出来只有几十秒。分片不是
+      // 完整流，拒绝后竞速继续等别的解析器出真流。
+      if (_isSegmentUrl(hit)) {
+        DetailTrace.line('parse-hit-rejected', '${p.name} segment');
+        return null;
+      }
       return ParserDirect(url: hit);
     } on TimeoutException {
       return null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// 分片 URL 判定：路径以 .ts/.m4s 结尾的是 HLS/DASH 分片，
+  /// 不是完整流（完整流是 m3u8/mpd 清单或 mp4 等整文件）。
+  static bool _isSegmentUrl(String url) {
+    final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+    return path.endsWith('.ts') || path.endsWith('.m4s');
   }
 
   /// 命中打分（2.1.23）：m3u8 命中拉清单头看 master 与否；拉不到/超时/

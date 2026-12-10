@@ -1068,6 +1068,21 @@ public class JarLoader extends SpiderLoader {
             }
             Object mime = clz.getMethod("getMimeType").invoke(raw);
             Object data = clz.getMethod("getData").invoke(raw);
+            // 正文在此读尽成 byte[]（trace_176：桥侧读流得 0 字节，
+            // code/mime 都对唯独正文空）：读流后记字节数+预览取证；
+            // 流为空时再走 Response.send() 捕获兜底（NanoHTTPD 的
+            // send 写出完整响应，剥头取体），两路都空才是真空。
+            byte[] body = new byte[0];
+            if (data instanceof java.io.InputStream) {
+                body = readAll((java.io.InputStream) data);
+            } else if (data instanceof byte[]) {
+                body = (byte[]) data;
+            }
+            if (body.length == 0) {
+                body = captureSendBody(clz, raw);
+            }
+            trace("proxy Response body bytes=" + body.length
+                    + " preview=" + preview(body));
             Map<String, String> headers = new java.util.LinkedHashMap<>();
             try {
                 Object h = clz.getMethod("getHeaders").invoke(raw);
@@ -1081,7 +1096,7 @@ public class JarLoader extends SpiderLoader {
             } catch (Throwable ignored) {
             }
             trace("proxy return Response normalized code=" + code + " mime=" + mime);
-            return new Object[]{code, mime == null ? "application/octet-stream" : mime.toString(), data, headers};
+            return new Object[]{code, mime == null ? "application/octet-stream" : mime.toString(), body, headers};
         } catch (Throwable e) {
             trace("proxy Response normalize failed " + e);
             return null;
@@ -1090,6 +1105,82 @@ public class JarLoader extends SpiderLoader {
 
     // ---- 桥用包装：先保证 jar 已加载、recent 指向该 jar，再调对应方法。
     // FongMi 里 recent 由调用层 setRecent；这里收进 loader 内部，桥不用记状态。
+
+    private static byte[] readAll(java.io.InputStream in) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        } catch (Throwable e) {
+            return new byte[0];
+        }
+    }
+
+    private static String preview(byte[] body) {
+        if (body == null || body.length == 0) return "";
+        int n = Math.min(body.length, 160);
+        return new String(body, 0, n, java.nio.charset.StandardCharsets.UTF_8)
+                .replaceAll("\\s+", " ");
+    }
+
+    /** Response.send() 捕获兜底：写出完整 HTTP 响应后剥头取体；
+     *  chunked 编码做最小去块（十六进制块长行剥除）。 */
+    private static byte[] captureSendBody(Class<?> clz, Object raw) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            clz.getMethod("send", java.io.OutputStream.class).invoke(raw, out);
+            byte[] all = out.toByteArray();
+            int sep = indexOfHeaderEnd(all);
+            if (sep < 0) return new byte[0];
+            byte[] body = java.util.Arrays.copyOfRange(all, sep, all.length);
+            String head = new String(all, 0, sep, java.nio.charset.StandardCharsets.UTF_8)
+                    .toLowerCase();
+            if (head.contains("transfer-encoding: chunked")) {
+                body = dechunk(body);
+            }
+            return body;
+        } catch (Throwable e) {
+            return new byte[0];
+        }
+    }
+
+    private static int indexOfHeaderEnd(byte[] all) {
+        for (int i = 0; i + 3 < all.length; i++) {
+            if (all[i] == '\r' && all[i + 1] == '\n'
+                    && all[i + 2] == '\r' && all[i + 3] == '\n') {
+                return i + 4;
+            }
+        }
+        return -1;
+    }
+
+    private static byte[] dechunk(byte[] body) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int pos = 0;
+        while (pos < body.length) {
+            int lineEnd = -1;
+            for (int i = pos; i + 1 < body.length; i++) {
+                if (body[i] == '\r' && body[i + 1] == '\n') { lineEnd = i; break; }
+            }
+            if (lineEnd < 0) break;
+            String sizeLine = new String(body, pos, lineEnd - pos,
+                    java.nio.charset.StandardCharsets.UTF_8).trim();
+            int size;
+            try {
+                size = Integer.parseInt(sizeLine.split(";")[0].trim(), 16);
+            } catch (Throwable e) {
+                break;
+            }
+            if (size <= 0) break;
+            int start = lineEnd + 2;
+            int end = Math.min(start + size, body.length);
+            out.write(body, start, end - start);
+            pos = end + 2;
+        }
+        return out.toByteArray();
+    }
 
     public Object[] proxyFor(String jar, String mainJar, Map<String, String> params) throws Exception {
         trace("proxyFor params=" + (params == null ? "null" : params.keySet().toString()));

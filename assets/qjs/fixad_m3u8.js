@@ -93,6 +93,8 @@ function fixAdM3u8Ai(m3u8_url, headers) {
         return m3u8;
     }
     let ss = s.split("\n");
+    // 绝对化后的原清单存底（过删守卫回落用，见文末）
+    const _origAbs = m3u8;
 
     // 记录原长度，作为是否触发终极去广后备逻辑的凭证
     let ss_original_len = ss.length;
@@ -535,9 +537,26 @@ function fixAdM3u8Ai(m3u8_url, headers) {
 
     m3u8 = ss.join("\n");
     const _statNew = _fixStat(ss);
+    // 过删守卫（2026-12-10 旺旺 XBPQ 实锤：清洗后只剩 9 秒广告段、
+    // 正片 46 分钟被整段删掉）：广告不可能占正片一半以上，删掉
+    // 超过一半时长必是误判——回落到绝对化后的原清单（宁可带广告，
+    // 不可只剩广告）。
+    if (_statOrig.dur > 120 && _statNew.dur < _statOrig.dur * 0.5) {
+        console.log('fixad: 过删守卫触发 orig=' + _statOrig.dur +
+            ' new=' + _statNew.dur + '，回落原清单');
+        globalThis.__fixadStat = {
+            ts: 0, sec: 0, guard: 1,
+            origTs: _statOrig.ts, origDur: Math.round(_statOrig.dur),
+            newTs: _statNew.ts, newDur: Math.round(_statNew.dur)
+        };
+        return _origAbs;
+    }
     globalThis.__fixadStat = {
         ts: Math.max(0, _statOrig.ts - _statNew.ts),
-        sec: Math.round(Math.max(0, _statOrig.dur - _statNew.dur) * 10) / 10
+        sec: Math.round(Math.max(0, _statOrig.dur - _statNew.dur) * 10) / 10,
+        guard: 0,
+        origTs: _statOrig.ts, origDur: Math.round(_statOrig.dur),
+        newTs: _statNew.ts, newDur: Math.round(_statNew.dur)
     };
     console.log("处理耗时：" + ((new Date).getTime() - ts).toString());
     return m3u8;
