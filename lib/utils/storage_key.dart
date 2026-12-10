@@ -363,6 +363,9 @@ abstract final class SettingBoxKey {
   static const String parsers = 'parsers';
   /// 上次手选解析器 id（被删/禁用视为无记忆）
   static const String parserLastSelected = 'parserLastSelected';
+  /// 内置解析已播种标记（2.2.63）：true 后不再自动加内置解析，
+  /// 用户删掉内置解析也不会复活
+  static const String builtinParsersSeeded = 'builtinParsersSeeded';
   // 手动电视源地址（非空覆盖 config lives；空 = 接口默认）
   static const String customLiveUrl = 'customLiveUrl';
   /// 首页内容源模式（2026-10-20）：'browser' 内置浏览器（默认；未授权时

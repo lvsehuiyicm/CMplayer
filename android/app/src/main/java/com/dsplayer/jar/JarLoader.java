@@ -1040,10 +1040,14 @@ public class JarLoader extends SpiderLoader {
         if (raw == null) return null;
         if (raw instanceof Object[]) {
             Object[] arr = (Object[]) raw;
-            // 单元素数组包 Response（VOX Proxy 实测形态，trace_169）：
-            // 拆开再归一，旧代码原样放行被桥按 size<3 丢成 404。
-            if (arr.length == 1 && arr[0] != null
+            // 数组包 Response（VOX Proxy 实测形态，trace_169）：
+            // proxyFor 追踪只看得到 res[0] 是 Response、看不到数组
+            // 长度，故首元素是 Response 一律拆开再归一（不限单元素），
+            // 并记长度取证；旧代码原样放行被桥按 size<3 或 code 非
+            // 数字丢成 404。
+            if (arr.length >= 1 && arr[0] != null
                     && arr[0].getClass().getName().endsWith("NanoHTTPD$Response")) {
+                trace("proxy return array-wrapped Response len=" + arr.length);
                 return normalizeProxyResult(arr[0]);
             }
             return arr;

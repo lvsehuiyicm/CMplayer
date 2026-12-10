@@ -650,6 +650,15 @@ class ParseManager extends GetxService {
   /// active profile 的源配置解析器（只读，applyProfileParses 注入）
   final profileParses = <T4Parser>[].obs;
 
+  /// 内置解析（2.2.63）：jx.77flv.cc 网页型，带全部官源平台 flag
+  /// 才能进官源专用池；播种与契约测试共用此工厂，防两处口径漂移。
+  static T4Parser builtin77flvParser() => T4Parser.newId(
+        name: '内置解析·77flv',
+        url: 'https://jx.77flv.cc/?url=',
+        flags: OfficialPlatforms.presetFlags,
+        header: const {'user-agent': kDesktopChromeUa},
+      );
+
   @override
   void onInit() {
     super.onInit();
@@ -664,17 +673,16 @@ class ParseManager extends GetxService {
     // 网页型解析 jx.77flv.cc 作内置第二路，与源配置的 JSON 型互补；
     // 只在用户列表里没有同址解析器时播一次，播后即普通用户解析器
     // （可停用/删除，删了不再复活——以播种标记键为准）。
-    if (GStorage.setting.get('builtinParsersSeeded') != true) {
+    // 必须带全平台 flag：官源场景 poll 只让 flag 声明匹配的解析器
+    // 参与（flagged 非空即收窄），空 flag 的内置解析永远进不了池，
+    // 等于没播（trace_169 的真帅/嗷呜都声明了 flag，正是此场景）。
+    if (GStorage.setting.get(SettingBoxKey.builtinParsersSeeded) != true) {
       final has77 = parsers.any((p) => p.url.contains('77flv.cc'));
       if (!has77) {
-        parsers.add(T4Parser.newId(
-          name: '内置解析·77flv',
-          url: 'https://jx.77flv.cc/?url=',
-          header: const {'user-agent': kDesktopChromeUa},
-        ));
+        parsers.add(builtin77flvParser());
         _persist();
       }
-      GStorage.setting.put('builtinParsersSeeded', true);
+      GStorage.setting.put(SettingBoxKey.builtinParsersSeeded, true);
     }
     // 启动播种 active profile 的源配置解析器（_rebuildSites 注入时机晚于
     // 本服务注册，SiteController 侧有 isRegistered 守卫不回灌）

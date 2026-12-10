@@ -17,6 +17,9 @@ Future<void> parserTestReset() async {
   // 用例间隔离（同进程共享 Hive box）
   await GStorage.setting.delete(SettingBoxKey.parsers);
   await GStorage.setting.delete(SettingBoxKey.parserLastSelected);
+  // 内置解析播种默认视为已播，避免 2.2.63 播种污染既有用例的
+  // 列表长度断言；播种本身由专用用例删标记后单独验。
+  await GStorage.setting.put(SettingBoxKey.builtinParsersSeeded, true);
   await GStorage.site.clear();
 }
 

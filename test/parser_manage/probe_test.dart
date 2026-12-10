@@ -7,6 +7,7 @@ import 'dart:io' show HttpServer, HttpRequest, HttpStatus;
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/parser_service.dart';
 import 'package:ds_player/utils/storage.dart';
+import 'package:ds_player/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'common.dart';
@@ -55,6 +56,46 @@ void main() {
       expect(called, hasLength(1));
       expect(called.first.startsWith('https://b/'), isTrue,
           reason: 'flag 声明匹配的专用解析器优先');
+    });
+
+    test('内置解析带全平台 flag：官源专用池非空时仍参与竞速', () async {
+      // 2.2.63 回归：内置解析若空 flag，poll 在 flagged 非空时
+      // 收窄候选会把它排除，播种等于没播（trace_169 场景）。
+      final builtin = ParseManager.builtin77flvParser();
+      expect(builtin.flags, OfficialPlatforms.presetFlags);
+      final called = <String>[];
+      final r = await ParserPoller.poll(
+        parseUrl: 'https://www.iqiyi.com/v_abc.html',
+        pool: [
+          T4Parser.newId(
+              name: '专用失败', url: 'https://a/', type: 0, flags: ['iqiyi']),
+          builtin,
+        ],
+        platformFlag: 'iqiyi',
+        sniff: (url, {timeout, headers = const {}}) async {
+          called.add(url);
+          return url.startsWith('https://jx.77flv.cc/')
+              ? 'https://hit.m3u8'
+              : null;
+        },
+      );
+      expect(r, isA<ParserPollHit>());
+      expect((r as ParserPollHit).parser.name, '内置解析·77flv');
+      expect(called.any((u) => u.startsWith('https://jx.77flv.cc/')), isTrue,
+          reason: '内置解析必须真的被试到');
+    });
+
+    test('内置解析播种：无标记时播一次，删后不复活', () async {
+      await GStorage.setting.delete(SettingBoxKey.builtinParsersSeeded);
+      final m = newManager();
+      final seeded =
+          m.parsers.where((p) => p.url.contains('77flv.cc')).toList();
+      expect(seeded, hasLength(1), reason: '首次启动应播入内置解析');
+      expect(seeded.first.flags, OfficialPlatforms.presetFlags);
+      m.remove(seeded.first.id);
+      final m2 = newManager();
+      expect(m2.parsers.where((p) => p.url.contains('77flv.cc')), isEmpty,
+          reason: '播种标记已落库，删除后不得复活');
     });
 
     test('全池为空 + 官源 → NeedConfig（禁兜底）', () async {
