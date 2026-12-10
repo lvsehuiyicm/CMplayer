@@ -368,6 +368,22 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 const SizedBox(width: 4),
+                // 历史入口（2.2.70）：搜索右边，与搜索同大小
+                DsFocusBox(
+                  onActivate: _openHistory,
+                  borderRadius: 6,
+                  child: IconButton(
+                    tooltip: '历史',
+                    iconSize: 18,
+                    constraints:
+                        const BoxConstraints(minWidth: 30, minHeight: 30),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.history),
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: _openHistory,
+                  ),
+                ),
+                const SizedBox(width: 4),
                 // 卡片布局切换（与点播页同款面板）
                 DsFocusBox(
                   onActivate: _pickCardLayout,
@@ -954,6 +970,8 @@ class _HomePageState extends State<HomePage> {
 
   /// 搜索入口：进搜索页（与点播页「搜索」按钮同款目的地）。
   void _openSearch() => _navDebored(() => Get.toNamed(Routes.search));
+
+  void _openHistory() => _navDebored(() => Get.toNamed(Routes.history));
 
   /// 卡片布局切换（与点播页共享面板，7 种布局）
   Future<void> _pickCardLayout() async {

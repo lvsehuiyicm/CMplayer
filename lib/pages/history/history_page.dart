@@ -157,14 +157,24 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
             // 进度呈现（Q2 裁决）：列表类 = 卡下细进度条；网格类 = 封面左上
             // 角进度胶囊。删除交互（Q3 裁决）：统一长按删除（OK 长按/触摸
             // 长按同源，2026-10-07 焦点审计——外层裸 GD 的长按遥控不可达）
+            // 网格卡封面角标只留 EP 进度：remarks 角标在右上、无宽度
+            // 上限，长 remarks 会横贯顶部与 EP 徽标重叠（xu 2026-12-10
+            // 截图）。卡片用无 remarks 副本，remarks 并进副标题行；
+            // 进详情仍用原 vod，不丢信息。
+            final cardVod = T4Vod(
+              vodId: vod.vodId,
+              vodName: vod.vodName,
+              vodPic: vod.vodPic,
+            );
             final card = isGrid
                 ? Stack(
                     children: [
                       vodGridCardOf(
                         layout,
-                        vod,
+                        cardVod,
                         onTap: (_) => open(),
-                        subtitle: '$sourceName · 第${eps + 1}集',
+                        subtitle: '$sourceName · 第${eps + 1}集'
+                            '${vod.vodRemarks.isNotEmpty ? ' · ${vod.vodRemarks}' : ''}',
                         onLongPress: () => service.remove(entryKey),
                       ),
                       Positioned(

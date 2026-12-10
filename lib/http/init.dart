@@ -243,7 +243,7 @@ abstract final class T4Request {
         if (hop < 3 &&
             html.redirect != null &&
             html.redirect != auth.url) {
-          return _getConfigHop(html.redirect!, hop + 1);
+          return await _getConfigHop(html.redirect!, hop + 1);
         }
       }
       return res.data;
