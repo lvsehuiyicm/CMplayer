@@ -284,32 +284,58 @@ class MainActivity : FlutterActivity() {
                             // （超时/断网），-2=被取消，else=HTTP 状态码
                             var errCode = 0
                             try {
-                                val conn = URL(url).openConnection() as HttpURLConnection
-                                headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-                                conn.connectTimeout = 15000
-                                conn.readTimeout = 15000
-                                val code = conn.responseCode
-                                if (id.isNotEmpty() && cancelledIds.remove(id)) {
-                                    conn.disconnect()
-                                    errCode = -2
-                                } else if (code in 200..299) {
-                                    if (id.isNotEmpty()) activeConns[id] = conn
-                                    val out = java.io.ByteArrayOutputStream()
-                                    conn.inputStream.use { ins ->
-                                        val buf = ByteArray(64 * 1024)
-                                        while (true) {
-                                            if (id.isNotEmpty() && cancelledIds.remove(id)) {
-                                                errCode = -2
-                                                break
-                                            }
-                                            val n = ins.read(buf)
-                                            if (n < 0) break
-                                            out.write(buf, 0, n)
-                                        }
+                                // 手动跟随重定向（2.2.58 VOX 设置卡图片实锤）：
+                                // HttpURLConnection 默认只跟同协议重定向，
+                                // http→https 跨协议跳转停在 302 当失败返回；
+                                // 设置卡图床 159.75.152.41:99 两跳 302 落到
+                                // https 签名地址，图片全灭。逐跳重发请求
+                                // （相对 Location 按当前 URL 解析），最多 5 跳。
+                                var currentUrl = url
+                                var code = -1
+                                var hops = 0
+                                while (true) {
+                                    val conn = URL(currentUrl).openConnection() as HttpURLConnection
+                                    headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                                    conn.connectTimeout = 15000
+                                    conn.readTimeout = 15000
+                                    conn.instanceFollowRedirects = false
+                                    code = conn.responseCode
+                                    if (id.isNotEmpty() && cancelledIds.remove(id)) {
+                                        conn.disconnect()
+                                        errCode = -2
+                                        break
                                     }
-                                    if (errCode == 0) bytes = out.toByteArray()
-                                } else {
-                                    errCode = code
+                                    if (code in 301..308 && code != 304 && code != 305) {
+                                        val location = conn.getHeaderField("Location")
+                                        conn.disconnect()
+                                        if (location.isNullOrEmpty() || hops >= 5) {
+                                            errCode = code
+                                            break
+                                        }
+                                        currentUrl = URL(URL(currentUrl), location).toString()
+                                        hops++
+                                        continue
+                                    }
+                                    if (code in 200..299) {
+                                        if (id.isNotEmpty()) activeConns[id] = conn
+                                        val out = java.io.ByteArrayOutputStream()
+                                        conn.inputStream.use { ins ->
+                                            val buf = ByteArray(64 * 1024)
+                                            while (true) {
+                                                if (id.isNotEmpty() && cancelledIds.remove(id)) {
+                                                    errCode = -2
+                                                    break
+                                                }
+                                                val n = ins.read(buf)
+                                                if (n < 0) break
+                                                out.write(buf, 0, n)
+                                            }
+                                        }
+                                        if (errCode == 0) bytes = out.toByteArray()
+                                    } else {
+                                        errCode = code
+                                    }
+                                    break
                                 }
                             } catch (_: Exception) {
                                 if (errCode == 0) errCode = -1

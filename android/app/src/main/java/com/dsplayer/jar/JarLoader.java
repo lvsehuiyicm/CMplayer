@@ -1,6 +1,7 @@
 package com.dsplayer.jar;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
@@ -25,6 +26,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -91,21 +93,143 @@ public class JarLoader extends SpiderLoader {
         private static final ConcurrentHashMap<String, Boolean> SEEN =
                 new ConcurrentHashMap<>();
         private static final int MAX_SEEN = 4000;
+        private static final String INIT_CLASS = "com.github.catvod.spider.Init";
+
+        // Init 解析来源（2.2.58）：OWN=本 jar 自带 Init 字段齐全；
+        // MAIN=配置主 jar 的 Init 字段齐全（共享主 jar 状态）；
+        // HOST=两者都缺 d/e 字段，回落宿主兼容垫片
+        // com.github.catvod.spider.Init（VOX 包 xbpq.jar 实锤：
+        // 自带 Init 只有 Handler/Application，主 jar Init 的 d 是
+        // int，XBPQ 引用的 d:SharedPreferences/e:String 谁都给不了）。
+        private enum InitProvider { OWN, MAIN, HOST }
+
+        /** 配置主 jar 的加载器（本站 jar ≠ 主 jar 时非空）：Init 委托与缺类兜底用。 */
+        private final TraceDexClassLoader mainLoader;
+
+        private volatile InitProvider initProvider;
 
         TraceDexClassLoader(String dexPath, String optimizedDirectory,
                             String librarySearchPath, ClassLoader parent) {
+            this(dexPath, optimizedDirectory, librarySearchPath, parent, null);
+        }
+
+        TraceDexClassLoader(String dexPath, String optimizedDirectory,
+                            String librarySearchPath, ClassLoader parent,
+                            TraceDexClassLoader mainLoader) {
             super(dexPath, optimizedDirectory, librarySearchPath, parent);
+            this.mainLoader = mainLoader;
+        }
+
+        private static boolean isInitClass(String name) {
+            return name.equals(INIT_CLASS) || name.startsWith(INIT_CLASS + "$");
+        }
+
+        /** Init 类是否带蜘蛛代码要的静态字段 d:SharedPreferences + e:String。 */
+        private static boolean hasInitFields(Class<?> init) {
+            return hasStaticField(init, "d", SharedPreferences.class)
+                    && hasStaticField(init, "e", String.class);
+        }
+
+        private static boolean hasStaticField(Class<?> type, String name,
+                                              Class<?> fieldType) {
+            for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                try {
+                    Field field = c.getDeclaredField(name);
+                    return field.getType() == fieldType
+                            && Modifier.isStatic(field.getModifiers());
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+            return false;
+        }
+
+        private Class<?> tryOwnInit() {
+            try {
+                return findClass(INIT_CLASS);
+            } catch (ClassNotFoundException e) {
+                return null;
+            }
+        }
+
+        private InitProvider resolveInitProvider() {
+            InitProvider provider = initProvider;
+            if (provider != null) return provider;
+            synchronized (this) {
+                if (initProvider != null) return initProvider;
+                Class<?> own = tryOwnInit();
+                if (own != null && hasInitFields(own)) {
+                    provider = InitProvider.OWN;
+                } else if (mainLoader != null) {
+                    Class<?> main = mainLoader.tryOwnInit();
+                    if (main != null && hasInitFields(main)) {
+                        provider = InitProvider.MAIN;
+                    } else if (own == null) {
+                        // 本 jar 没带 Init：用主 jar 的（与主 jar 蜘蛛共享状态），
+                        // 主 jar 也没有才回落宿主垫片。
+                        provider = main != null ? InitProvider.MAIN : InitProvider.HOST;
+                    } else if (hasStaticField(own, "e", String.class)
+                            && main != null
+                            && hasStaticField(main, "e", String.class)) {
+                        // vox 家族：两边 Init 都有 e、d 是 int 口径——共享主 jar
+                        // Init 状态（checkConfigRemote 等主 jar 方法也在那边）。
+                        provider = InitProvider.MAIN;
+                    } else {
+                        provider = InitProvider.HOST;
+                    }
+                } else {
+                    provider = own != null ? InitProvider.OWN : InitProvider.HOST;
+                }
+                trace("init provider=" + provider);
+                initProvider = provider;
+                return provider;
+            }
+        }
+
+        private Class<?> loadInitClass(String name)
+                throws ClassNotFoundException {
+            switch (resolveInitProvider()) {
+                case MAIN:
+                    return mainLoader.loadClass(name);
+                case HOST:
+                    return getParent().loadClass(name);
+                default:
+                    return findClass(name);
+            }
         }
 
         @Override
         protected Class<?> loadClass(String name, boolean resolve)
                 throws ClassNotFoundException {
             try {
-                Class<?> c = super.loadClass(name, resolve);
+                Class<?> c;
+                // 与 ClassLoader.loadClass 同口径按加载器串行化查找，
+                // 防并发双定义（桥池多线程建蜘蛛时同类并发加载）。
+                synchronized (this) {
+                    c = findLoadedClass(name);
+                    if (c == null) {
+                        if (isInitClass(name)) {
+                            c = loadInitClass(name);
+                        } else {
+                            try {
+                                c = getParent().loadClass(name);
+                            } catch (ClassNotFoundException parentMiss) {
+                                try {
+                                    c = findClass(name);
+                                } catch (ClassNotFoundException ownMiss) {
+                                    if (mainLoader == null) throw ownMiss;
+                                    c = mainLoader.loadClass(name);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (resolve) resolveClass(c);
                 if (SEEN.size() < MAX_SEEN && SEEN.putIfAbsent(name, Boolean.TRUE) == null) {
                     ClassLoader def = c.getClassLoader();
                     trace("loadClass " + name + " -> "
-                            + (def == this ? "jar" : def == null ? "boot" : "host"));
+                            + (def == this ? "jar"
+                                    : def == mainLoader ? "mainjar"
+                                    : def == null ? "boot" : "host"));
                 }
                 return c;
             } catch (ClassNotFoundException e) {
@@ -154,7 +278,7 @@ public class JarLoader extends SpiderLoader {
         this.recent = recent;
     }
 
-    private void load(String key, File file) {
+    private void load(String key, File file, TraceDexClassLoader mainLoader) {
         if (Thread.interrupted()) return;
         if (!Path.exists(file)) {
             Log.e(TAG, "JAR missing or empty, cannot load: " + file);
@@ -168,8 +292,9 @@ public class JarLoader extends SpiderLoader {
         } catch (Exception ignored) {
         }
         String cachePath = Path.jar().getAbsolutePath();
-        trace("dex load key=" + key + " file=" + file.getName() + " len=" + file.length());
-        DexClassLoader loader = new TraceDexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
+        trace("dex load key=" + key + " file=" + file.getName() + " len=" + file.length()
+                + " mainLoader=" + (mainLoader != null));
+        DexClassLoader loader = new TraceDexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader(), mainLoader);
         try {
             initDex(loader);
         } catch (Exception e) {
@@ -305,7 +430,18 @@ public class JarLoader extends SpiderLoader {
         }
     }
 
-    public void parseJar(String key, String jar) {
+    /** 站点 jar 是否挂在配置主 jar 之下（2.2.58 Init 委托）：主 jar 非空且与本站 jar 不同。 */
+    private static boolean parented(String jar, String mainJar) {
+        return mainJar != null && !mainJar.isEmpty() && !mainJar.equals(jar);
+    }
+
+    /** 加载器缓存键：挂主 jar 的站点 jar 与独立加载是两个加载器，键必须分开。 */
+    private static String loaderKey(String jar, String mainJar) {
+        return parented(jar, mainJar) ? Crypto.md5(mainJar + "|" + jar) : Crypto.md5(jar);
+    }
+
+    public void parseJar(String jar, String mainJar) {
+        String key = loaderKey(jar, mainJar);
         Object lock;
         synchronized (this) {
             checkOpen();
@@ -323,7 +459,7 @@ public class JarLoader extends SpiderLoader {
         synchronized (lock) {
             checkOpen();
             if (!loaders.containsKey(key)) {
-                loadJar(key, jar);
+                loadJar(key, jar, mainJar);
                 recordLocalJarStamp(key, jar);
             }
         }
@@ -507,30 +643,39 @@ public class JarLoader extends SpiderLoader {
         }
     }
 
-    private void loadJar(String key, String jar) {
-        load(key, resolveJarFile(jar));
+    private void loadJar(String key, String jar, String mainJar) {
+        TraceDexClassLoader main = null;
+        if (parented(jar, mainJar)) {
+            // 先把配置主 jar 装好，站点 jar 的 Init 委托与缺类兜底都指它。
+            parseJar(mainJar, "");
+            DexClassLoader mainDex = loaders.get(loaderKey(mainJar, ""));
+            if (mainDex instanceof TraceDexClassLoader) {
+                main = (TraceDexClassLoader) mainDex;
+            }
+        }
+        load(key, resolveJarFile(jar), main);
     }
 
     private static boolean isLocalFile(String jar) {
         return !TextUtils.isEmpty(jar) && new File(jar).isFile();
     }
 
-    public DexClassLoader dex(String jar) {
+    public DexClassLoader dex(String jar, String mainJar) {
         if (TextUtils.isEmpty(jar)) return null;
-        String jaKey = Crypto.md5(jar);
-        parseJar(jaKey, jar);
+        String jaKey = loaderKey(jar, mainJar);
+        parseJar(jar, mainJar);
         DexClassLoader loader = loaders.get(jaKey);
         if (loader == null) throw new SpiderLoadException(new IllegalStateException("Cannot load spider JAR: " + jar));
         return loader;
     }
 
-    public Spider getSpider(String key, String api, String ext, String jar) {
+    public Spider getSpider(String key, String api, String ext, String jar, String mainJar) {
         trace("getSpider key=" + key + " api=" + api + " extLen=" + (ext == null ? -1 : ext.length()));
         // 2.2.46 取证：载荷可能在第一次建蜘蛛时才落盘，每 key 补一次 diff。
-        boolean first = payloadDiffedKeys.add(Crypto.md5(jar) + key);
+        boolean first = payloadDiffedKeys.add(loaderKey(jar, mainJar) + key);
         Map<String, long[]> before = first ? snapshotAppFiles() : null;
         try {
-            return load(Crypto.md5(jar) + key, appContext, ext, () -> newSpider(key, api, jar));
+            return load(loaderKey(jar, mainJar) + key, appContext, ext, () -> newSpider(key, api, jar, mainJar));
         } finally {
             if (before != null) diffAndCapturePayload(before, "getSpider");
         }
@@ -538,9 +683,9 @@ public class JarLoader extends SpiderLoader {
 
     private final java.util.Set<String> payloadDiffedKeys = ConcurrentHashMap.newKeySet();
 
-    Spider newSpider(String key, String api, String jar) throws Exception {
-        String jaKey = Crypto.md5(jar);
-        parseJar(jaKey, jar);
+    Spider newSpider(String key, String api, String jar, String mainJar) throws Exception {
+        String jaKey = loaderKey(jar, mainJar);
+        parseJar(jar, mainJar);
         DexClassLoader loader = loaders.get(jaKey);
         if (loader == null) throw new IllegalStateException("Cannot load spider JAR: " + jar);
         return newSpider(key, api, loader);
@@ -675,10 +820,10 @@ public class JarLoader extends SpiderLoader {
     // ---- 桥用包装：先保证 jar 已加载、recent 指向该 jar，再调对应方法。
     // FongMi 里 recent 由调用层 setRecent；这里收进 loader 内部，桥不用记状态。
 
-    public Object[] proxyFor(String jar, Map<String, String> params) throws Exception {
+    public Object[] proxyFor(String jar, String mainJar, Map<String, String> params) throws Exception {
         trace("proxyFor params=" + (params == null ? "null" : params.keySet().toString()));
-        dex(jar);
-        setRecent(Crypto.md5(jar));
+        dex(jar, mainJar);
+        setRecent(loaderKey(jar, mainJar));
         Object[] res = proxy(params);
         trace("proxyFor return " + (res == null ? "null" : "code=" + res[0]));
         return res;
@@ -686,14 +831,14 @@ public class JarLoader extends SpiderLoader {
 
     public JSONObject jsonExtFor(String jar, String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
         trace("jsonExtFor key=" + key);
-        dex(jar);
+        dex(jar, "");
         setRecent(Crypto.md5(jar));
         return jsonExt(key, jxs, url);
     }
 
     public JSONObject jsonExtMixFor(String jar, String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
         trace("jsonExtMixFor key=" + key + " flag=" + flag);
-        dex(jar);
+        dex(jar, "");
         setRecent(Crypto.md5(jar));
         return jsonExtMix(flag, key, name, jxs, url);
     }

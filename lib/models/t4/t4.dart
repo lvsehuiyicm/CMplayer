@@ -63,6 +63,12 @@ class T4Site {
   /// 无 jar 的站继承配置顶层 spider（J3），解析层负责回填。
   String jar;
 
+  /// 所属配置的顶层 spider jar 位置串（归一后，与 [jar] 同口径）：
+  /// 站点 jar ≠ 主 jar 时桥侧把本站加载器挂到主 jar 加载器之下
+  /// （Init 委托与缺类兜底，2.2.58 VOX 包 xbpq.jar 实锤）；空串 =
+  /// 配置无顶层 spider 或非 jar 源。解析层填写。
+  String mainJar;
+
   /// 站点来源协议（docs/plugin/PY-PLUGIN-DESIGN.md §6.3）：
   /// 't4'=drpyS JS 源（HTTP 直连，默认）；'py-online'=在线 py 源（接口 type=3
   /// 条目，api 存原始脚本 URL，本体下载缓存后由插件执行）；'py-local'=sdcard
@@ -85,6 +91,7 @@ class T4Site {
     required this.api,
     this.ext = '',
     this.jar = '',
+    this.mainJar = '',
     this.searchable = 1,
     this.quickSearch = 0,
     this.filterable = 1,
@@ -157,6 +164,7 @@ class T4Site {
       api: json['api']?.toString() ?? '',
       ext: ext is Map ? jsonEncode(ext) : ext?.toString() ?? '',
       jar: json['jar']?.toString() ?? '',
+      mainJar: json['mainJar']?.toString() ?? '',
       searchable: _toInt(json['searchable'], 1),
       quickSearch: _toInt(json['quickSearch'], 0),
       filterable: _toInt(json['filterable'], 1),
@@ -193,6 +201,7 @@ class T4Site {
     'api': api,
     'ext': ext,
     'jar': jar,
+    'mainJar': mainJar,
     'searchable': searchable,
     'quickSearch': quickSearch,
     'filterable': filterable,

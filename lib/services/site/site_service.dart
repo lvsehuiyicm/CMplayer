@@ -1991,6 +1991,11 @@ class SiteController extends GetxController {
         if (site.jar.isNotEmpty) {
           site.jar = _normalizeJarLocation(site.jar, configUrl);
         }
+        // 主 jar 同口径归一后记下：站点 jar ≠ 主 jar 时桥侧挂载委托
+        // （Init 解析与缺类兜底，2.2.58 VOX 包 xbpq.jar 实锤）。
+        final topJar = _topSpiderJar(json);
+        site.mainJar =
+            topJar.isEmpty ? '' : _normalizeJarLocation(topJar, configUrl);
         if (site.category.isEmpty) site.category = '影视';
       }
       list.add(site);

@@ -332,7 +332,7 @@ class JarSpiderClient {
     }
     try {
       await LocalSourceLimits.run(
-        _channel.invokeMethod('loadJar', {'jar': site.jar}),
+        _channel.invokeMethod('loadJar', {'jar': site.jar, 'mainJar': site.mainJar}),
         'init',
         limitOverride: LocalSourceLimits.coldStartLimit,
         onTimeout: () => throw const JarSpiderException('jar 加载超时'),
@@ -407,6 +407,7 @@ class JarSpiderClient {
       result = await LocalSourceLimits.run(
         _channel.invokeMethod<String>('call', {
           'jar': site.jar,
+          'mainJar': site.mainJar,
           'key': site.key,
           'api': site.api,
           'ext': ext,
@@ -716,6 +717,7 @@ class JarSpiderClient {
       final res = await LocalSourceLimits.run(
         _channel.invokeMapMethod<String, dynamic>('proxy', {
           'jar': site.jar,
+          'mainJar': site.mainJar,
           'params': params,
         }),
         'proxy',

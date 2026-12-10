@@ -131,9 +131,10 @@ object JarSpiderBridge {
                 }
                 "loadJar" -> {
                     val jar = call.argument<String>("jar") ?: ""
+                    val mainJar = call.argument<String>("mainJar") ?: ""
                     DialogTrace.log("bridge", "loadJar jar=${jar.take(120)}")
                     asyncCall(result) {
-                        loader.dex(jar)
+                        loader.dex(jar, mainJar)
                         mapOf("ok" to true)
                     }
                 }
@@ -146,6 +147,7 @@ object JarSpiderBridge {
                 }
                 "call" -> {
                     val jar = call.argument<String>("jar") ?: ""
+                    val mainJar = call.argument<String>("mainJar") ?: ""
                     val key = call.argument<String>("key") ?: ""
                     val api = call.argument<String>("api") ?: ""
                     val ext = call.argument<String>("ext") ?: ""
@@ -153,17 +155,18 @@ object JarSpiderBridge {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.argument<Map<String, Any?>>("args") ?: emptyMap()
                     asyncCall(result) {
-                        val spider = loader.getSpider(key, api, ext, jar)
+                        val spider = loader.getSpider(key, api, ext, jar, mainJar)
                         invokeSpider(spider, method, args)
                     }
                 }
                 "proxy" -> {
                     val jar = call.argument<String>("jar") ?: ""
+                    val mainJar = call.argument<String>("mainJar") ?: ""
                     @Suppress("UNCHECKED_CAST")
                     val params = call.argument<Map<String, String>>("params") ?: emptyMap()
                     DialogTrace.log("bridge", "proxy params=${params.keys}")
                     asyncCall(result) {
-                        proxyResult(loader.proxyFor(jar, params))
+                        proxyResult(loader.proxyFor(jar, mainJar, params))
                     }
                 }
                 "jsonExt" -> {
