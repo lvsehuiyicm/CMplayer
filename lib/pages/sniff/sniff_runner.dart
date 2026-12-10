@@ -666,22 +666,28 @@ class CandidateCollector {
     }
   }
 
-  /// 取最优候选；m3u8 交给调用方做可选校验
+  /// 取最优候选；m3u8 交给调用方做可选校验。
+  /// 排序键：优先级高者胜，同级取最后出现（正片通常后到）——
+  /// 显式带下标比较，不靠 sort 稳定性（Dart sort 不稳定，
+  /// 同级次序无保证，2026-12-10 拔刺定罪顺手修）。
+  List<String> _ranked() {
+    final indexed = candidates.indexed.toList()
+      ..sort((a, b) {
+        final pa = SnifferService.priorityOf(a.$2);
+        final pb = SnifferService.priorityOf(b.$2);
+        if (pa != pb) return pb.compareTo(pa);
+        return b.$1.compareTo(a.$1);
+      });
+    return [for (final e in indexed) e.$2];
+  }
+
   String? best() {
     if (candidates.isEmpty) return null;
-    final sorted = List<String>.from(candidates)
-      ..sort((a, b) =>
-          SnifferService.priorityOf(a).compareTo(SnifferService.priorityOf(b)));
-    return sorted.last;
+    return _ranked().first;
   }
 
   /// 最优候选序列（校验失败时逐个回退）
-  List<String> bestFirst() {
-    final sorted = List<String>.from(candidates)
-      ..sort((a, b) =>
-          SnifferService.priorityOf(a).compareTo(SnifferService.priorityOf(b)));
-    return sorted.reversed.toList();
-  }
+  List<String> bestFirst() => _ranked();
 
   void dispose() {
     _window?.cancel();

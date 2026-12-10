@@ -540,8 +540,9 @@ function fixAdM3u8Ai(m3u8_url, headers) {
     // 过删守卫（2026-12-10 旺旺 XBPQ 实锤：清洗后只剩 9 秒广告段、
     // 正片 46 分钟被整段删掉）：广告不可能占正片一半以上，删掉
     // 超过一半时长必是误判——回落到绝对化后的原清单（宁可带广告，
-    // 不可只剩广告）。
-    if (_statOrig.dur > 120 && _statNew.dur < _statOrig.dur * 0.5) {
+    // 不可只剩广告）。时长下限只设 30 秒：短剧一集常只有一两分钟，
+    // 门槛设高了短片被过删时守卫不触发（2026-12-10 审计补）。
+    if (_statOrig.dur > 30 && _statNew.dur < _statOrig.dur * 0.5) {
         console.log('fixad: 过删守卫触发 orig=' + _statOrig.dur +
             ' new=' + _statNew.dur + '，回落原清单');
         globalThis.__fixadStat = {

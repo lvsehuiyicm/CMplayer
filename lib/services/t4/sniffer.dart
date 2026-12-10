@@ -29,6 +29,11 @@ abstract final class SnifferService {
   /// 候选优先级：3=m3u8/抖音系 tos 流 > 2=直链格式 > 1=模糊特征；0=非媒体
   static int priorityOf(String url) {
     final lower = url.toLowerCase().split('#').first;
+    // 分片永不作候选（2026-12-10 拔刺实锤 trace_174/177）：播放器
+    // 的 .ts/.m4s 分片请求被当弱命中收进候选，同级「取最后」把
+    // 先到的清单挤掉，播出来只有几十秒。分片不是流，清单才是。
+    final path = lower.split('?').first;
+    if (path.endsWith('.ts') || path.endsWith('.m4s')) return 0;
     if (_m3u8Strong.hasMatch(lower) ||
         // 抖音系 CDN 无后缀流路径特征（pup-sniffer 同款）
         lower.contains('video/tos') ||
@@ -38,7 +43,6 @@ abstract final class SnifferService {
     if (_extRe.hasMatch(lower) || lower.startsWith('rtmp://')) return 2;
     if (lower.contains('type=m3u8') ||
         lower.contains('url=m3u8') ||
-        lower.contains('.ts?') ||
         lower.contains('.mp3') ||
         lower.contains('.aac')) {
       return 1;
