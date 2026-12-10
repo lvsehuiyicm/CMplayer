@@ -43,10 +43,11 @@
 # media_kit / video_player 事件通过 Platform Channel 直连，无需额外规则；
 # flutter_inappwebview 自带 consumer rules（AGP 自动合并）。
 
-# FongMi fork 的 media3-datasource 带 Smb* 数据源类（SMB 播放栈，依赖已被
-# configurations.all exclude 断掉）：R8 解析 datasource 类图时对其 smbj 引用
-# 缺类，-dontwarn 豁免——运行期不走 smb:// scheme 永不触达，DsPlayer 无 SMB 源。
--dontwarn com.hierynomus.**
+# FongMi fork 的 media3-datasource 带 Smb* 数据源类（SMB 播放栈）：
+# 2.2.49 起 smbj 是 :catvod 显式声明的蜘蛛宿主库并整包 keep（见下方
+# 宿主库 keep 段），Smb* 类的 smbj 引用能正常链接，不再需要 dontwarn
+# 兜底（此前 hierynomus 被 app 工程 configurations.all exclude 断掉，
+# 2.2.49 核对修复已删该排除）。
 
 # zxing（扫码登录二维码）：蜘蛛载荷经宿主 classloader 按原名解析
 # com.google.zxing.* 生成二维码，R8 改名后载荷报

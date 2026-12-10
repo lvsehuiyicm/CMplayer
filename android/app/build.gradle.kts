@@ -12,16 +12,14 @@ plugins {
     id("com.chaquo.python") version "17.0.0"
 }
 
-// FongMi fork 的 media3-datasource pom 挂了 SMB 播放栈（com.hierynomus:smbj →
-// bcprov-jdk18on）：DsPlayer 无 SMB 源入口，整棵传递依赖是死重——PQC 参数资源
-// 1.21MB（lowmcL1/L3/L5.bin.properties）+ dex 里 BouncyCastle 类合计 ~1.2MB
-// （v0.7.0 体积 +1MB 的实锤根因，APK 分桶对比定案）。必须挂在 app 工程：Flutter
-// 插件子工程（video_player_android）的 configurations.all 排除不传播到宿主解析树
-// （实测出包资源仍在）。fork datasource 内 Smb* 类的缺类引用由 proguard
-// -dontwarn 兜底，运行期不走 smb:// scheme 永不加载。
-configurations.all {
-    exclude(group = "com.hierynomus")
-}
+// 2.2.49 起 hierynomus（smbj + asn-one）是 jar 蜘蛛的宿主库（蜘蛛
+// 走 SMB 时按原名解析），由 :catvod 显式声明。此前这里有一条
+// configurations.all exclude(group = "com.hierynomus")，是当年为
+// 砍 media3-datasource 传递挂的 SMB 栈死重加的——它把 :catvod 的
+// smbj/asn-one 一并排除了，2.2.49 前两包 dex 里 hierynomus 定义类
+// 为 0（check-build-171 定义类实查 FAIL 实锤）。本版删掉排除：
+// smbj 进包后 media3 的 Smb* 数据源类也能正常链接（smb:// 播放
+// 顺带可用），bcprov 体积代价接受（蜘蛛宿主库完整性优先）。
 
 // Stage 5c 起 IJK 内置：桥实现类 IjkKernelBridge 已搬进主程序
 // （android/app/src/main/kotlin/com/dsplayer/plugin/ijk/），native 库
