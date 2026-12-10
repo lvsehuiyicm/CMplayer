@@ -9,8 +9,12 @@ abstract final class ConfigAuthStore {
   static String? _host;
   static String? _header;
 
-  /// 记账变化回调（py 插件管理器注册，重推给 Python 侧）。
-  static void Function()? onChanged;
+  /// 记账变化监听（py/jar 插件管理器注册，重推给 Python 与 catvod）。
+  static final List<void Function()> _listeners = [];
+
+  static void addListener(void Function() fn) {
+    if (!_listeners.contains(fn)) _listeners.add(fn);
+  }
 
   static String get host => _host ?? '';
   static String get header => _header ?? '';
@@ -23,7 +27,9 @@ abstract final class ConfigAuthStore {
     if (_host == auth.host && _header == auth.header) return;
     _host = auth.host;
     _header = auth.header;
-    onChanged?.call();
+    for (final fn in _listeners) {
+      fn();
+    }
   }
 
   static String? headerFor(String url) {

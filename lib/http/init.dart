@@ -205,7 +205,9 @@ abstract final class T4Request {
   @visibleForTesting
   static const configHostForTrace = _configHostForTrace;
 
-  static Future<dynamic> getConfig(String url) async {
+  static Future<dynamic> getConfig(String url) => _getConfigHop(url, 0);
+
+  static Future<dynamic> _getConfigHop(String url, int hop) async {
     if (kDebugMode) debugPrint('T4REQ-CFG: $url');
     final dynamic local = await _readLocalIfFileUrl(url);
     if (!identical(local, _noLocal)) return local;
@@ -231,6 +233,19 @@ abstract final class T4Request {
         'len=${res.data?.toString().length} '
         'ctype=${res.headers.value('content-type')}',
       );
+      // 网盘分享页（坚果云外链等）：回的不是 JSON 而是分享页 HTML，
+      // JSON 藏 <pre> 里或要跟跳转链接再拉一次（微光 ConfigFetcher
+      // 同机制）。只在响应确是 HTML 时介入，正常 JSON 原样返回。
+      final html = _htmlConfigPayload(
+          res.data, res.headers.value('content-type'), auth.url);
+      if (html != null) {
+        if (html.json != null) return html.json;
+        if (hop < 3 &&
+            html.redirect != null &&
+            html.redirect != auth.url) {
+          return _getConfigHop(html.redirect!, hop + 1);
+        }
+      }
       return res.data;
     } on DioException catch (e) {
       DetailTrace.line(
@@ -242,6 +257,58 @@ abstract final class T4Request {
       }
       return null;
     }
+  }
+
+  /// 分享页 HTML 挖配置：响应是 HTML 时，从 <pre> 抽 JSON，或找
+  /// 跳转/直链（meta refresh、JS location、.json 链接）继续拉。
+  /// 非 HTML 返回 null（正常 JSON 不介入）。返回 (json, redirect)
+  /// 二选一或双 null 表示挖不出。
+  static ({String? json, String? redirect})? _htmlConfigPayload(
+    dynamic data,
+    String? contentType,
+    String baseUrl,
+  ) {
+    if (data is! String) return null;
+    final head = data.trimLeft().replaceFirst('\uFEFF', '');
+    if (head.startsWith('{') || head.startsWith('[')) return null;
+    final isHtml = (contentType?.toLowerCase().contains('html') ?? false) ||
+        head.startsWith('<');
+    if (!isHtml) return null;
+    String unescape(String s) => s
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#34;', '"')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&');
+    bool isJson(String s) {
+      final t = s.trimLeft();
+      return t.startsWith('{') || t.startsWith('[');
+    }
+
+    final pre = RegExp(r'<pre[^>]*>([\s\S]*?)</pre>', caseSensitive: false)
+        .firstMatch(data);
+    if (pre != null) {
+      final text = unescape(pre.group(1)!).trim();
+      if (isJson(text)) return (json: text, redirect: null);
+    }
+    String? link;
+    final meta = RegExp(
+            r'''<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>]+)''',
+            caseSensitive: false)
+        .firstMatch(data);
+    link = meta?.group(1);
+    final jsLoc = RegExp(
+            r'''(?:window\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']|location\.replace\(\s*["']([^"']+)["']''',
+            caseSensitive: false)
+        .firstMatch(data);
+    link ??= jsLoc?.group(1) ?? jsLoc?.group(2);
+    link ??= RegExp(r'''["'](https?://[^"'\s]+\.json[^"'\s]*)["']''',
+            caseSensitive: false)
+        .firstMatch(data)
+        ?.group(1);
+    if (link == null || link.isEmpty) return (json: null, redirect: null);
+    final resolved = Uri.tryParse(baseUrl)?.resolve(link.trim());
+    return (json: null, redirect: resolved?.toString() ?? link.trim());
   }
 
   /// POST JSON（P2 动作接口预留）

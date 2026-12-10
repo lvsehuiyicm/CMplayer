@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show Navigator;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
+import 'package:ds_player/http/basic_auth_url.dart' show ConfigAuthStore;
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
@@ -261,6 +262,17 @@ class JarSpiderClient {
   static Future<void> setProxyPort(int port) async {
     try {
       await _channel.invokeMethod('setProxyPort', {'port': port});
+    } catch (_) {}
+  }
+
+  /// 配置认证记账推给桥侧 catvod OkHttp（2.2.69）：蜘蛛/jar 下载
+  /// 请求配置域名下的干净地址时自动补 Basic 头（坚果云 WebDAV
+  /// 直链接口的网盘蜘蛛取下载链接靠它）。桥未注册静默忽略。
+  static Future<void> setConfigAuth() async {
+    ConfigAuthStore.addListener(setConfigAuth);
+    try {
+      await _channel.invokeMethod('setConfigAuth',
+          {'host': ConfigAuthStore.host, 'header': ConfigAuthStore.header});
     } catch (_) {}
   }
 

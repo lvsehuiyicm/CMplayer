@@ -221,7 +221,7 @@ abstract final class PyPluginManager {
   /// requests 请求同 host 的干净地址时自动补头。未绑定/旧插件静默
   /// 失败——每次绑定成功重推兜底，记账变化时也重推。
   static Future<void> applyConfigAuth() async {
-    ConfigAuthStore.onChanged ??= () => applyConfigAuth();
+    ConfigAuthStore.addListener(applyConfigAuth);
     try {
       await _callRaw('setConfigAuth',
           {'host': ConfigAuthStore.host, 'header': ConfigAuthStore.header});

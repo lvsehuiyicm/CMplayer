@@ -1,4 +1,6 @@
 import 'dart:convert' show JsonEncoder, base64Decode, jsonEncode, utf8;
+import 'dart:typed_data' show Uint8List;
+import 'package:ds_player/utils/aes_cbc.dart';
 import 'dart:io' show Directory, File, FileSystemEntity, FileSystemEntityType;
 import 'dart:async' show unawaited;
 
@@ -1745,8 +1747,58 @@ class SiteController extends GetxController {
       // 配置，直接解析失败时按这个记号解包再解析
       final embedded = unwrapEmbeddedConfig(data);
       if (embedded != null) return embedded;
+      // 2423 加密配置（OK/微光同格式）：去空白以 2423 开头才试解，
+      // 解不出仍回 null 走原失败路径，不影响正常配置。
+      final decrypted = unwrap2423Config(data);
+      if (decrypted != null) return decrypted;
     }
     return null;
+  }
+
+  /// 2423 加密配置解包（纯函数）：hex 解码后 `$#` 与 `#$` 之间是
+  /// 密钥、末尾 13 字符是 IV（各补 '0' 到 16 字节），密文是 `#$`
+  /// 之后、末尾 26 个 hex 字符之前那段，AES-128-CBC 解密后按末
+  /// 字节去填充。任一步失败返回 null。
+  @visibleForTesting
+  static Map<String, dynamic>? unwrap2423Config(String text) {
+    try {
+      final compact = text.replaceAll(RegExp(r'\s'), '');
+      if (!compact.startsWith('2423') || compact.length % 2 != 0) {
+        return null;
+      }
+      final raw = utf8.decode(_hexToBytes(compact)).toLowerCase();
+      final keyStart = raw.indexOf('\$#');
+      final keyEnd = raw.indexOf('#\$');
+      if (keyStart < 0 || keyEnd <= keyStart) return null;
+      Uint8List pad16(String s) {
+        final padded =
+            s.length >= 16 ? s.substring(0, 16) : s.padRight(16, '0');
+        return Uint8List.fromList(utf8.encode(padded));
+      }
+
+      final key = pad16(raw.substring(keyStart + 2, keyEnd));
+      final iv = pad16(raw.substring(raw.length - 13));
+      final ctStart = compact.indexOf('2324') + 4;
+      final ctEnd = compact.length - 26;
+      if (ctStart < 4 || ctEnd <= ctStart) return null;
+      final plain = AesCbc.decrypt(
+          key, iv, _hexToBytes(compact.substring(ctStart, ctEnd)));
+      final padLen = plain.last;
+      final body = (padLen >= 1 && padLen <= 16 && padLen <= plain.length)
+          ? plain.sublist(0, plain.length - padLen)
+          : plain;
+      final json = JsonUtils.parse(utf8.decode(body));
+      if (json is Map) return Map<String, dynamic>.from(json);
+    } catch (_) {}
+    return null;
+  }
+
+  static Uint8List _hexToBytes(String hex) {
+    final out = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < out.length; i++) {
+      out[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+    }
+    return out;
   }
 
   /// 图里藏配置解包（纯函数）：在文本里找 `8 位字符 + **` 记号，取其后

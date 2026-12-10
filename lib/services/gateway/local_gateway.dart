@@ -128,6 +128,7 @@ class LocalGateway {
         // catvod Proxy 端口同步（jar 蜘蛛 proxyUrl() 拼地址用；不设
         // 恒 -1，哔哩类 jar 源播放必失败，2026-12-10 实锤）
         unawaited(JarSpiderClient.setProxyPort(p));
+        unawaited(JarSpiderClient.setConfigAuth());
         _server = server;
         gwLog('[gateway] listening on 0.0.0.0:$p');
         server.listen(_handle, onError: (Object e) {

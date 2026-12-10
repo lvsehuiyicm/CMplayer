@@ -129,6 +129,14 @@ object JarSpiderBridge {
                     DialogTrace.log("bridge", "setProxyPort $port")
                     result.success(mapOf("ok" to true))
                 }
+                "setConfigAuth" -> {
+                    // 配置认证记账（2.2.69）：host→Basic 头进 catvod
+                    // OkHttp 拦截器，蜘蛛/jar 下载同 host 请求自动补头
+                    val host = call.argument<String>("host") ?: ""
+                    val header = call.argument<String>("header") ?: ""
+                    com.github.catvod.net.interceptor.ConfigAuthInterceptor.set(host, header)
+                    result.success(mapOf("ok" to true))
+                }
                 "loadJar" -> {
                     val jar = call.argument<String>("jar") ?: ""
                     val mainJar = call.argument<String>("mainJar") ?: ""
