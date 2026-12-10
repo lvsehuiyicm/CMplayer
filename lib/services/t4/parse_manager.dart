@@ -485,8 +485,14 @@ class ParserPoller {
   ) async {
     try {
       if (p.isJson) {
-        return await ParserService.tryParseWith(p, targetUrl)
+        final direct = await ParserService.tryParseWith(p, targetUrl)
             .timeout(timeout);
+        if (direct != null) return direct;
+        // JSON 型回了非 JSON（多为网页型解析被配成 JSON 型，
+        // trace_169 真帅/嗷呜实锤）：同轮回落嗅探，不让类型配错
+        // 把活解析器误杀。嗅探自带一份超时预算。
+        if (sniff == null) return null;
+        DetailTrace.line('parse-sniff-fallback', p.name);
       }
       if (sniff == null) return null;
       final hit = await sniff(
@@ -653,6 +659,22 @@ class ParseManager extends GetxService {
           .whereType<Map>()
           .map((e) => T4Parser.fromTvboxMap(Map<String, dynamic>.from(e)))
           .toList();
+    }
+    // 内置解析播种（2.2.63，xu 裁决「解析可以内置」）：实测活着的
+    // 网页型解析 jx.77flv.cc 作内置第二路，与源配置的 JSON 型互补；
+    // 只在用户列表里没有同址解析器时播一次，播后即普通用户解析器
+    // （可停用/删除，删了不再复活——以播种标记键为准）。
+    if (GStorage.setting.get('builtinParsersSeeded') != true) {
+      final has77 = parsers.any((p) => p.url.contains('77flv.cc'));
+      if (!has77) {
+        parsers.add(T4Parser.newId(
+          name: '内置解析·77flv',
+          url: 'https://jx.77flv.cc/?url=',
+          header: const {'user-agent': kDesktopChromeUa},
+        ));
+        _persist();
+      }
+      GStorage.setting.put('builtinParsersSeeded', true);
     }
     // 启动播种 active profile 的源配置解析器（_rebuildSites 注入时机晚于
     // 本服务注册，SiteController 侧有 isRegistered 守卫不回灌）

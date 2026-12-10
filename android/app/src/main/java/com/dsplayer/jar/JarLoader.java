@@ -1038,7 +1038,16 @@ public class JarLoader extends SpiderLoader {
     // [code, mime, InputStream, headersMap]（FongMi 同款分支）。
     private Object[] normalizeProxyResult(Object raw) {
         if (raw == null) return null;
-        if (raw instanceof Object[]) return (Object[]) raw;
+        if (raw instanceof Object[]) {
+            Object[] arr = (Object[]) raw;
+            // 单元素数组包 Response（VOX Proxy 实测形态，trace_169）：
+            // 拆开再归一，旧代码原样放行被桥按 size<3 丢成 404。
+            if (arr.length == 1 && arr[0] != null
+                    && arr[0].getClass().getName().endsWith("NanoHTTPD$Response")) {
+                return normalizeProxyResult(arr[0]);
+            }
+            return arr;
+        }
         Class<?> clz = raw.getClass();
         if (!clz.getName().endsWith("NanoHTTPD$Response")) {
             trace("proxy return unhandled type=" + clz.getName());

@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v2.2.63](v2.2.63.md) | 2026-12-10 | **内置解析 77flv**：xu 裁决解析可内置；实测唯一活着的网页型 jx.77flv.cc 播种进用户解析列表作第二路（可停用/删除、删后不复活） | tag 待发版时填；产物 `cmplayer-2.2.63-arm64.apk` |
 | [v2.2.62](v2.2.62.md) | 2026-12-10 | **解析桥接修+画质窗**：VOX「测试解析」回 NanoHTTPD Response 被桥丢成 404（trace_159 定罪），桥归一化 Response+headers 透传；竞速全池一轮、首中后等 8 秒收齐再挑最高清（xu「竞速了又没有高清」）；解析取证记全（parse-race/hit/fail/winner）；5 网页解析站实测全死 | tag 待发版时填；产物 `cmplayer-2.2.62-arm64.apk` |
 | [v2.2.61](v2.2.61.md) | 2026-12-10 | **嗷呜打不开修（Init 来源改引用口径）**：trace_157 实锤嗷呜蜘蛛构造抛 NoSuchMethodError Init.getSpider——2.2.59 只查 d/e 字段把自带完整 Init（无 d/e、有 getSpider 全套方法）的嗷呜误判 HOST 垫片；改按 jar 引用的 Init 成员核对谁定义齐全（VM 三 jar 验证：嗷呜→OWN、XBPQ→HOST 不变） | tag 待发版时填；产物 `cmplayer-2.2.61-arm64.apk` |
 | [v2.2.60](v2.2.60.md) | 2026-12-10 | **解析源首页真修 + 播放取证补全**：trace_152 实锤腾腾/奇奇 homeContent 抛规则拉取失败——zip 源包在 app 私有目录被网关 /file 前缀闸门 403，file:// ext 改直读磁盘、闸门窄放行 packs 子树；XBPQ 播放失败补 play-diag/play-json 追踪（播放器错误原因与播放 JSON 形态落记录） | tag 待发版时填；产物 `cmplayer-2.2.60-arm64.apk` |
