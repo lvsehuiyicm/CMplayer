@@ -346,6 +346,16 @@ object JarSpiderBridge {
         }
         probe("materialSwitch-app") { MaterialSwitch(appContext) }
         probe("materialSwitch-act") { MaterialSwitch(act) }
+        // 2.2.51：显式套 NormalTheme 再试造，区分「样式链本身坏」
+        // 与「Context 主题没应用上」——2.2.50 探针两 Context 都抛
+        // AppCompat 检查，真因是 values-v27 等限定目录的 NormalTheme
+        // 父主题仍是平台 Theme.Light/Black（API 27+ 设备命中 v27
+        // 变体），本版已把三个限定变体的父主题一并换 Material3。
+        probe("materialSwitch-wrap") {
+            MaterialSwitch(
+                android.view.ContextThemeWrapper(appContext, R.style.NormalTheme),
+            )
+        }
         probe("switchCompat-app") { SwitchCompat(appContext) }
         probe("switchCompat-act") { SwitchCompat(act) }
     }
