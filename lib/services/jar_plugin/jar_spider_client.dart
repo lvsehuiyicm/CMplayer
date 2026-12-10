@@ -3,6 +3,7 @@ import 'dart:convert' show base64, jsonEncode;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
 import 'package:ds_player/http/init.dart' show T4Request;
@@ -210,6 +211,16 @@ class JarSpiderClient {
       );
       if (shouldPopDetailOnSpiderFinish(Get.currentRoute)) {
         Get.back();
+        // 2.2.56：蜘蛛关页后还要等约 1.5 秒才弹自己的框（其
+        // doDetailContent 内置 sleep），这段时间页面毫无反应、
+        // 像卡死（xu 2026-12-10 真机反馈「停顿时间太长」）。
+        // 退页后立刻给个「正在打开」加载提示，蜘蛛的原生框
+        // 弹出后盖在它上面；2.5 秒后自动收（框没来也不留死
+        // 提示）。只在真退页时提示，不误报其他 finish。
+        SmartDialog.showLoading(msg: '正在打开…');
+        Future.delayed(const Duration(milliseconds: 2500), () {
+          SmartDialog.dismiss(status: SmartStatus.loading);
+        });
       }
     });
   }
