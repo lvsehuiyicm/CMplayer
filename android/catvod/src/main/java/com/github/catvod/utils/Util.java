@@ -69,15 +69,30 @@ public class Util {
     }
 
     public static String getIp() {
+        // 2.2.56：每步单独兜底——原写法四步共用一个 try，
+        // getWifiAddress 在缺 ACCESS_WIFI_STATE 时抛
+        // SecurityException 会把整条链打断、直接回空串，
+        // 蜘蛛 Proxy.getUrl(false) 拼出 http://:9978/... 的
+        // 空主机地址（VOX 包设置卡图片全灭实锤，2026-12-10）。
+        String ip = "";
         try {
-            String ip = getHostAddress("wlan");
-            if (!ip.isEmpty()) return ip;
+            ip = getHostAddress("wlan");
+        } catch (Exception ignored) {
+        }
+        if (!ip.isEmpty()) return ip;
+        try {
             ip = getHostAddress("eth");
-            if (!ip.isEmpty()) return ip;
+        } catch (Exception ignored) {
+        }
+        if (!ip.isEmpty()) return ip;
+        try {
             ip = getWifiAddress();
-            if (!ip.isEmpty()) return ip;
+        } catch (Exception ignored) {
+        }
+        if (!ip.isEmpty()) return ip;
+        try {
             return getHostAddress("");
-        } catch (Exception e) {
+        } catch (Exception ignored) {
             return "";
         }
     }

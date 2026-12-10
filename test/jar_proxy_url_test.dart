@@ -63,6 +63,36 @@ void main() {
     test('无 query 的 proxy:// 不带问号', () {
       expect(rewriteJarProxyUrl('proxy://', base), base);
     });
+
+    test('空主机 http://:9978/proxy 改写（getIp 取不到 IP 时蜘蛛拼的图址）',
+        () {
+      expect(
+        rewriteJarProxyUrl('http://:9978/proxy?do=pic&id=3', base),
+        '$base?do=pic&id=3',
+      );
+      expect(
+        rewriteJarProxyUrl('http://:9983/proxy?do=input', base),
+        '$base?do=input',
+      );
+    });
+
+    test('局域网 IP + 网关端口的 /proxy 改写，端口不符的外部代理不动', () {
+      expect(
+        rewriteJarProxyUrl('http://192.168.1.8:9979/proxy?do=pic', base,
+            gatewayPort: 9979),
+        '$base?do=pic',
+      );
+      expect(
+        rewriteJarProxyUrl('http://192.168.1.8:8080/proxy?do=pic', base,
+            gatewayPort: 9979),
+        'http://192.168.1.8:8080/proxy?do=pic',
+      );
+      expect(
+        rewriteJarProxyUrl('http://192.168.1.8:9979/proxy?do=pic', base),
+        'http://192.168.1.8:9979/proxy?do=pic',
+        reason: '没给网关端口时不猜',
+      );
+    });
   });
 
   group('playUrlShape', () {

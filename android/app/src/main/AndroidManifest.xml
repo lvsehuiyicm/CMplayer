@@ -32,6 +32,7 @@
     <!-- 网络权限：T4 源均为 HTTP 端点 -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- 智能安装转发（2026-10-14）：主任务存活时 moveTaskToFront 拉回
          （normal 级免审批；防 NEW_TASK 因空 taskAffinity 新建栈致最近
          任务出现双 DsPlayer） -->

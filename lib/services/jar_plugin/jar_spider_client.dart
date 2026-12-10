@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert' show base64;
+import 'dart:convert' show base64, jsonEncode;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:get/get.dart';
 
+import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/jar_plugin/jar_action_crash_marker.dart';
@@ -19,6 +20,24 @@ import 'package:ds_player/utils/json_utils.dart';
 
 /// 大响应 isolate 解析（与 PySpiderClient 同口径：>256KB 走 compute）
 Map<String, dynamic>? _decodeMap(String raw) => JsonUtils.parseMap(raw);
+
+/// jar 蜘蛛 ext 是否需要先取内容再传（纯函数，契约测试覆盖）。
+///
+/// FongMi 语义（Site.fetchExt + UrlUtil.convert）：ext 是 http(s)
+/// 地址时先把内容取回来、把文本传给 spider.init；本地包 ext 是
+/// file:// 地址时经本地服务器转 http 同样取文本。XBPQ 这类蜘蛛
+/// 的 init 只认两种 ext：http 开头自己取、或直接是规则 JSON
+/// 文本——把 file:// 路径原样传过去会被当文本解析、必然失败
+/// （VOX 包 XBPQ 首页空白实锤，2026-12-10）。
+/// 返回 'fetch' = 先取内容（http/file 都走 T4Request.get，
+/// file:// 在其内读盘短路）；'raw' = 原样传（JSON 文本、空、
+/// 业务串不动）。
+String jarExtFetchKind(String ext) {
+  final e = ext.trim();
+  if (e.startsWith('http://') || e.startsWith('https://')) return 'fetch';
+  if (e.startsWith('file://')) return 'fetch';
+  return 'raw';
+}
 
 /// 蜘蛛 finish 时是否退回列表页（纯函数，契约测试覆盖）：
 /// 只在详情页（Routes.detail = '/detail'）时退——蜘蛛 finish
@@ -40,7 +59,21 @@ bool shouldPopDetailOnSpiderFinish(String? currentRoute) =>
 /// [format] 声明 dash/hls 时路径补容器后缀段（x.mpd/x.m3u8）：
 /// 内核选核（DASH→Exo）与格式提示都认路径后缀，proxy 清单地址
 /// 本身无后缀必误判。非代理形态（直链等）原样返回。
-String rewriteJarProxyUrl(String url, String base, {String format = ''}) {
+///
+/// 2.2.56 补两种形态（VOX 包设置卡图片全灭实锤，2026-12-10）：
+/// 3. 空主机 `http://:9978/proxy?do=...`——蜘蛛用
+///    Proxy.getUrl(false) 拼地址，宿主 Util.getIp() 取不到局域网
+///    IP 时主机段为空，图片/播放全连不上；
+/// 4. 局域网 IP 主机但端口 = 网关实际端口（[gatewayPort]）——
+///    蜘蛛拿到的就是网关地址，改写回 loopback 基址更稳（网关
+///    绑 anyIPv4 本可达，但 IP 可能是蜘蛛缓存的旧值）。
+///    端口不符的外部 /proxy 地址不动（可能是真远程代理）。
+String rewriteJarProxyUrl(
+  String url,
+  String base, {
+  String format = '',
+  int? gatewayPort,
+}) {
   String? query;
   if (url.startsWith('proxy://')) {
     query = url.substring('proxy://'.length);
@@ -50,13 +83,21 @@ String rewriteJarProxyUrl(String url, String base, {String format = ''}) {
     final manual = RegExp(
             r'^https?://(?:127\.0\.0\.1|localhost)(?::[^/?#]*)?/proxy(?:\?([^#]*))?(?:#.*)?$')
         .firstMatch(url);
+    // 空主机形态：http://:9978/proxy?do=...（getUrl(false) 取不到 IP）
+    final emptyHost = manual == null
+        ? RegExp(r'^https?://(?::\d+)?/proxy(?:\?([^#]*))?(?:#.*)?$')
+            .firstMatch(url)
+        : null;
     if (manual != null) {
       query = manual.group(1) ?? '';
+    } else if (emptyHost != null) {
+      query = emptyHost.group(1) ?? '';
     } else {
       final uri = Uri.tryParse(url);
       if (uri == null) return url;
       final loopback = uri.host == '127.0.0.1' || uri.host == 'localhost';
-      if (!loopback || uri.path != '/proxy') return url;
+      final gatewayHost = gatewayPort != null && uri.port == gatewayPort;
+      if ((!loopback && !gatewayHost) || uri.path != '/proxy') return url;
       query = uri.query;
     }
   }
@@ -215,6 +256,37 @@ class JarSpiderClient {
     return fut;
   }
 
+  /// ext 取内容缓存（2.2.56）：key = 源 key + ext 原串；只缓存
+  /// 成功取到的文本，取失败不缓存、下次调用重试（用户补齐文件
+  /// 后刷新即恢复，与 jar 装载失败同口径）。
+  static final Map<String, String> _extTextCache = {};
+
+  /// 传给桥的 ext：地址形态（http/file）先取内容传文本，其余
+  /// 原样（见 [jarExtFetchKind]）。取失败回落原串——蜘蛛侧
+  /// 报错可见，不静默吞。
+  Future<String> _resolvedExt() async {
+    final raw = site.ext;
+    if (jarExtFetchKind(raw) != 'fetch') return raw;
+    final ck = '${site.key}\n$raw';
+    final hit = _extTextCache[ck];
+    if (hit != null) return hit;
+    try {
+      final data = await T4Request.get(raw.trim());
+      final text = data == null
+          ? ''
+          : data is String
+              ? data
+              : jsonEncode(data);
+      if (text.isEmpty) return raw;
+      _extTextCache[ck] = text;
+      DetailTrace.line(
+          'ext-fetch', 'site=${site.name} len=${text.length}');
+      return text;
+    } catch (_) {
+      return raw;
+    }
+  }
+
   Future<void> _loadJar() async {
     if (site.jar.isEmpty) {
       throw const JarSpiderException('该源未配置 jar');
@@ -292,12 +364,13 @@ class JarSpiderClient {
     DetailTrace.line('call-start', '$method $label site=${site.name}');
     String? result;
     try {
+      final ext = await _resolvedExt();
       result = await LocalSourceLimits.run(
         _channel.invokeMethod<String>('call', {
           'jar': site.jar,
           'key': site.key,
           'api': site.api,
-          'ext': site.ext,
+          'ext': ext,
           'method': method,
           'args': args,
         }),
@@ -542,8 +615,10 @@ class JarSpiderClient {
     final url = json['url']?.toString() ?? '';
     final format = json['format']?.toString() ?? '';
     final base = LocalGatewayPort.proxyBase(site.key);
-    final rewritten =
-        base == null ? url : rewriteJarProxyUrl(url, base, format: format);
+    final rewritten = base == null
+        ? url
+        : rewriteJarProxyUrl(url, base,
+            format: format, gatewayPort: LocalGatewayPort.value);
     if (rewritten != url) json['url'] = rewritten;
     // 取证一次记全：播放地址形态（host/port/path/query 键 + format +
     // 是否改写）落追踪——此前追踪只记 playerContent 长度，哔哩播放
@@ -716,10 +791,19 @@ class JarSpiderClient {
 
   List<T4Vod> _parseVodList(dynamic raw) {
     if (raw is! List) return [];
+    final base = LocalGatewayPort.proxyBase(site.key);
     return raw
         .map((e) => T4Vod.fromJson(Map<String, dynamic>.from(e as Map)))
         .where((v) => v.isValid)
-        .toList();
+        .map((v) {
+      // 2.2.56：卡片图同样过代理改写——VOX 包设置卡的图是蜘蛛
+      // Proxy.getUrl(false) 拼的空主机 /proxy 地址，不改写图片
+      // 全灭（2026-12-10 实锤）；网关未启动时原样透传。
+      if (base == null || v.vodPic.isEmpty) return v;
+      final pic = rewriteJarProxyUrl(v.vodPic, base,
+          gatewayPort: LocalGatewayPort.value);
+      return pic == v.vodPic ? v : v.copyWith(vodPic: pic);
+    }).toList();
   }
 
   bool _resolveHasNext(Map<String, dynamic>? json, List<T4Vod> list, int pg) {
