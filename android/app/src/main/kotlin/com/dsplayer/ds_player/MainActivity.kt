@@ -43,6 +43,28 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // 2.2.46 定向取证：2.2.44 证据显示配置中心点卡后蜘蛛回空约 10ms
+    // 内宿主 Activity 被 finish（进程不死），动作来自载荷侧。记下
+    // finish 的调用栈——谁调的、载荷类名都会在栈里。
+    override fun finish() {
+        try {
+            val frames = Throwable().stackTrace
+                .take(24)
+                .joinToString(" | ") { "${it.className}.${it.methodName}" }
+            DialogTrace.log("finish", "called finishing=$isFinishing stack=$frames")
+        } catch (_: Throwable) {
+        }
+        super.finish()
+    }
+
+    override fun onPause() {
+        try {
+            DialogTrace.log("finish", "onPause finishing=$isFinishing destroyed=$isDestroyed")
+        } catch (_: Throwable) {
+        }
+        super.onPause()
+    }
+
     // QJS 引擎进程隔离桥（docs/plugin/QJS-PROCESS-ISOLATION-DESIGN.md §3.1）
     private val qjsEngineBridge by lazy { QjsEngineBridge(applicationContext) }
 

@@ -62,6 +62,12 @@ object JarSpiderBridge {
     // isFinishing/isDestroyed，见 catvod Runtime）。
     private var activityRef: WeakReference<Activity>? = null
 
+    // 2.2.46 取证：蜘蛛 classloader 链只记一次/类；生命周期回调只注册
+    // 一次（2.2.44 证据里重开后 lifecycle 行成双，就是重复注册）。
+    private val seenSpiderLoaders = mutableSetOf<String>()
+    @Volatile
+    private var lifecycleTraceRegistered = false
+
     fun register(act: Activity, messenger: BinaryMessenger) {
         // catvod 运行时上下文：Path/Local/Prefers 全靠 Runtime.context()，
         // 必须在任何 jar 调用前置位（register 在 configureFlutterEngine 调，
@@ -194,6 +200,7 @@ object JarSpiderBridge {
     // 快照里多出的线程名与出现时刻就是证据。
     private fun invokeSpider(spider: Spider, method: String, args: Map<String, Any?>): String {
         val t0 = System.nanoTime()
+        logSpiderLoaderChain(spider)
         DialogTrace.log(
             "invoke",
             "start method=$method spider=${spider.javaClass.name} " +
@@ -206,6 +213,13 @@ object JarSpiderBridge {
                 "invoke",
                 "return method=$method ms=$ms len=${result.length} empty=${result.isEmpty()}",
             )
+            // 2.2.46 取证：分类/首页原始 JSON 入追踪——看蜘蛛给咱们的
+            // 卡片原始形态（vod_tag 等），与它在 OK 里的行为对照。
+            if (method == "homeContent" || method == "homeVideoContent" ||
+                method == "categoryContent"
+            ) {
+                logRawResult(method, result)
+            }
             if (method == "detailContent" || method == "action") {
                 scheduleThreadSnapshots(method)
             }
@@ -217,6 +231,43 @@ object JarSpiderBridge {
                 "throw method=$method ms=$ms ${e.javaClass.name}: ${e.message}",
             )
             throw e
+        }
+    }
+
+    /** 2.2.46 取证：蜘蛛实例的 classloader 链（载荷 loader 结构）。 */
+    private fun logSpiderLoaderChain(spider: Spider) {
+        try {
+            val cls = spider.javaClass
+            if (!seenSpiderLoaders.add(cls.name)) return
+            val chain = StringBuilder()
+            var loader: ClassLoader? = cls.classLoader
+            var depth = 0
+            while (loader != null && depth < 8) {
+                if (chain.isNotEmpty()) chain.append(" <- ")
+                chain.append(loader.javaClass.name)
+                loader = loader.parent
+                depth++
+            }
+            DialogTrace.log("loader", "spider=${cls.name} chain=$chain")
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 2.2.46 取证：原始结果分片入追踪（DialogTrace 单行截 2000）。 */
+    private fun logRawResult(method: String, result: String) {
+        try {
+            val chunks = result.chunked(1800)
+            for ((i, chunk) in chunks.withIndex()) {
+                if (i >= 4) {
+                    DialogTrace.log("raw", "$method truncated totalLen=${result.length}")
+                    break
+                }
+                DialogTrace.log("raw", "$method[$i] $chunk")
+            }
+            if (chunks.isEmpty()) {
+                DialogTrace.log("raw", "$method empty")
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -281,6 +332,8 @@ object JarSpiderBridge {
 
     /** Activity 生命周期取证：蜘蛛若自己起 Activity 或 finish 宿主，这里留痕。 */
     private fun registerLifecycleTrace(act: Activity) {
+        if (lifecycleTraceRegistered) return
+        lifecycleTraceRegistered = true
         try {
             act.application.registerActivityLifecycleCallbacks(
                 object : android.app.Application.ActivityLifecycleCallbacks {

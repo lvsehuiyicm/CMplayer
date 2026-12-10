@@ -185,6 +185,10 @@ public class JarLoader extends SpiderLoader {
     }
 
     private void initDex(DexClassLoader loader) throws Exception {
+        // 2.2.46 定向取证：Init.init 前后快照 app 目录，抓载荷解密
+        // 落盘的 dex（载荷在自己的 classloader 里跑，类查找看不见；
+        // 它把解密代码写到哪、写了什么，文件清单是实锤机会）。
+        Map<String, long[]> before = snapshotAppFiles();
         try {
             Class<?> clz = loader.loadClass("com.github.catvod.spider.Init");
             clz.getMethod("init", Context.class).invoke(null, appContext);
@@ -196,6 +200,96 @@ public class JarLoader extends SpiderLoader {
             if (e.getCause() instanceof Exception error) throw error;
             if (e.getCause() instanceof Error error) throw error;
             throw e;
+        } finally {
+            diffAndCapturePayload(before, "initDex");
+        }
+    }
+
+    /** 取证：递归清单 app 三个目录（路径 → [大小, mtime]），永不抛。 */
+    private Map<String, long[]> snapshotAppFiles() {
+        Map<String, long[]> out = new HashMap<>();
+        try {
+            File[] roots = {appContext.getFilesDir(), appContext.getCacheDir(), appContext.getCodeCacheDir()};
+            for (File root : roots) {
+                if (root != null) collectFiles(root, out, 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private void collectFiles(File dir, Map<String, long[]> out, int depth) {
+        if (depth > 6 || out.size() > 4000) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File f : kids) {
+            try {
+                if (f.isDirectory()) {
+                    collectFiles(f, out, depth + 1);
+                } else {
+                    out.put(f.getAbsolutePath(), new long[]{f.length(), f.lastModified()});
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
+     * 取证：与基线 diff，新出现/变化的文件记行；dex/zip 魔数的文件
+     * 拷一份到外部 cmplayer/payload-capture-*.bin 供 xu 发回分析。
+     * 永不抛（取证不能弄死加载）。
+     */
+    private void diffAndCapturePayload(Map<String, long[]> before, String tag) {
+        try {
+            Map<String, long[]> after = snapshotAppFiles();
+            int fresh = 0;
+            for (Map.Entry<String, long[]> e : after.entrySet()) {
+                long[] old = before.get(e.getKey());
+                long[] now = e.getValue();
+                if (old != null && old[0] == now[0] && old[1] == now[1]) continue;
+                fresh++;
+                File f = new File(e.getKey());
+                String magic = fileMagic(f);
+                trace("payload-file " + tag + " " + (old == null ? "new" : "changed")
+                        + " path=" + e.getKey() + " len=" + now[0] + " magic=" + magic);
+                if (("dex".equals(magic) || "zip".equals(magic)) && now[0] > 0 && now[0] <= 30_000_000L) {
+                    capturePayloadFile(f);
+                }
+            }
+            trace("payload-file " + tag + " diff done fresh=" + fresh + " total=" + after.size());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String fileMagic(File f) {
+        try (FileInputStream in = new FileInputStream(f)) {
+            byte[] head = new byte[4];
+            int n = in.read(head);
+            if (n < 4) return "short";
+            if (head[0] == 0x64 && head[1] == 0x65 && head[2] == 0x78 && head[3] == 0x0A) return "dex";
+            if (head[0] == 0x50 && head[1] == 0x4B) return "zip";
+            if (head[0] == 0x7F && head[1] == 0x45 && head[2] == 0x4C && head[3] == 0x46) return "elf";
+            return "other";
+        } catch (Throwable ignored) {
+            return "unreadable";
+        }
+    }
+
+    private void capturePayloadFile(File f) {
+        try {
+            File root = android.os.Environment.getExternalStorageDirectory();
+            if (root == null) return;
+            File dir = new File(root, "cmplayer");
+            dir.mkdirs();
+            String safe = f.getName().replaceAll("[^A-Za-z0-9._-]", "_");
+            File dst = new File(dir, "payload-capture-" + safe + ".bin");
+            try (FileInputStream in = new FileInputStream(f); FileOutputStream out = new FileOutputStream(dst)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            trace("payload-file captured " + dst.getName() + " len=" + dst.length());
+        } catch (Throwable ignored) {
         }
     }
 
@@ -432,8 +526,17 @@ public class JarLoader extends SpiderLoader {
 
     public Spider getSpider(String key, String api, String ext, String jar) {
         trace("getSpider key=" + key + " api=" + api + " extLen=" + (ext == null ? -1 : ext.length()));
-        return load(Crypto.md5(jar) + key, appContext, ext, () -> newSpider(key, api, jar));
+        // 2.2.46 取证：载荷可能在第一次建蜘蛛时才落盘，每 key 补一次 diff。
+        boolean first = payloadDiffedKeys.add(Crypto.md5(jar) + key);
+        Map<String, long[]> before = first ? snapshotAppFiles() : null;
+        try {
+            return load(Crypto.md5(jar) + key, appContext, ext, () -> newSpider(key, api, jar));
+        } finally {
+            if (before != null) diffAndCapturePayload(before, "getSpider");
+        }
     }
+
+    private final java.util.Set<String> payloadDiffedKeys = ConcurrentHashMap.newKeySet();
 
     Spider newSpider(String key, String api, String jar) throws Exception {
         String jaKey = Crypto.md5(jar);
