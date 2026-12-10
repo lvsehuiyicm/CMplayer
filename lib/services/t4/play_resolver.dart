@@ -701,12 +701,14 @@ class PlayResolver {
   static String? _stringOf(dynamic v) => v?.toString();
 }
 
-/// 直链探测结果：可用性 + HLS 格式判定（判不出为 null，内核回落既有推断）
-typedef StreamProbe = ({bool playable, bool? isHls});
+/// 直链探测结果：可用性 + HLS/DASH 格式判定（判不出为 null，内核
+/// 回落既有推断）。isDash 供 Exo 选 DASH 媒体源（jar 蜘蛛经 proxy
+/// 出的 DASH 清单无后缀，首字节 <MPD 终裁，2026-12-10 哔哩实锤链）
+typedef StreamProbe = ({bool playable, bool? isHls, bool? isDash});
 
-/// URL/Location 路径后缀判 HLS：.m3u8 → true；.flv/.ts/.mp4/.mpd/.ss → false；
-/// 其余 null。302/301 的 Location 优先于原 URL（跳转后才是真实形态，douyu
-/// 302→.flv 实锤）
+/// URL/Location 路径后缀判 HLS：.m3u8 → true；.flv/.ts/.mp4/.mpd/.ss →
+/// false；其余 null。302/301 的 Location 优先于原 URL（跳转后才是真实
+/// 形态，douyu 302→.flv 实锤）
 bool? hlsBySuffix(String candidate) {
   final path = Uri.tryParse(candidate)?.path.toLowerCase() ?? '';
   if (path.endsWith('.m3u8')) return true;
@@ -715,6 +717,27 @@ bool? hlsBySuffix(String candidate) {
     if (path.endsWith(s)) return false;
   }
   return null;
+}
+
+/// URL/Location 路径后缀判 DASH：.mpd → true；其余已知容器后缀 →
+/// false；无特征 null（交 Content-Type/首字节终裁）
+bool? dashBySuffix(String candidate) {
+  final path = Uri.tryParse(candidate)?.path.toLowerCase() ?? '';
+  if (path.endsWith('.mpd')) return true;
+  const nonDash = ['.m3u8', '.flv', '.ts', '.mp4', '.ss'];
+  for (final s in nonDash) {
+    if (path.endsWith(s)) return false;
+  }
+  return null;
+}
+
+/// 响应首段文本的容器签名（纯函数，契约测试覆盖）：#EXTM3U → HLS；
+/// XML 声明/注释后出现 <MPD → DASH。两者皆无返回双 null（判不出）。
+({bool? isHls, bool? isDash}) sniffHeadKind(String head) {
+  final t = head.trim();
+  if (t.startsWith('#EXTM3U')) return (isHls: true, isDash: false);
+  if (t.contains('<MPD')) return (isHls: false, isDash: true);
+  return (isHls: null, isDash: null);
 }
 
 /// 直链探测（电视选址/内核格式自查共用）：HEAD 先行（快、零流量）；中转
@@ -737,20 +760,22 @@ Future<StreamProbe> probeStream(String url) async {
       req.followRedirects = false;
       final resp = await req.close();
       final playable = resp.statusCode < 400;
-      var isHls =
-          hlsBySuffix(resp.headers.value('location') ?? url);
-      if (isHls == null) {
-        final ct = (resp.headers.value('content-type') ?? '').toLowerCase();
-        if (ct.contains('mpegurl')) isHls = true;
-      }
+      final loc = resp.headers.value('location') ?? url;
+      var isHls = hlsBySuffix(loc);
+      var isDash = dashBySuffix(loc);
+      final ct = (resp.headers.value('content-type') ?? '').toLowerCase();
+      if (isHls == null && ct.contains('mpegurl')) isHls = true;
+      if (isDash == null && ct.contains('dash+xml')) isDash = true;
       // 首字节签名终裁（Content-Type/后缀都判不出时）：读首个 chunk 即断
       // （HLS 文本与 FLV 头均在首 chunk，电视无界流安全）
-      if (playable && isHls == null) {
-        isHls = await _firstChunkIsHls(resp);
+      if (playable && isHls == null && isDash == null) {
+        final sniff = await _firstChunkSniff(resp);
+        isHls = sniff.isHls;
+        isDash = sniff.isDash;
       }
-      return (playable: playable, isHls: isHls);
+      return (playable: playable, isHls: isHls, isDash: isDash);
     } catch (_) {
-      return (playable: false, isHls: null);
+      return (playable: false, isHls: null, isDash: null);
     } finally {
       client?.close(force: true);
     }
@@ -764,16 +789,16 @@ Future<StreamProbe> probeStream(String url) async {
     // HEAD 响应不 drain（无 body 可收，等它反而挂）；force close 断连
     client.close(force: true);
     if (resp.statusCode < 400) {
-      var isHls =
-          hlsBySuffix(resp.headers.value('location') ?? url);
-      if (isHls == null) {
-        final ct = (resp.headers.value('content-type') ?? '').toLowerCase();
-        if (ct.contains('mpegurl')) isHls = true;
-      }
+      final loc = resp.headers.value('location') ?? url;
+      var isHls = hlsBySuffix(loc);
+      var isDash = dashBySuffix(loc);
+      final ct = (resp.headers.value('content-type') ?? '').toLowerCase();
+      if (isHls == null && ct.contains('mpegurl')) isHls = true;
+      if (isDash == null && ct.contains('dash+xml')) isDash = true;
       // HEAD 无 body 读不到首字节——头/后缀能判的当场返回；判不出（乱标
       // 无后缀，恰是最需要内容判定的形态）落 GET 复核做首字节终裁
-      if (isHls != null) {
-        return (playable: true, isHls: isHls);
+      if (isHls != null || isDash != null) {
+        return (playable: true, isHls: isHls, isDash: isDash);
       }
     }
   } catch (_) {
@@ -782,15 +807,17 @@ Future<StreamProbe> probeStream(String url) async {
   return getProbe();
 }
 
-/// 响应首 chunk 的 #EXTM3U 签名：2s 无数据/读失败 = 判不出（不影响可用性）
-Future<bool?> _firstChunkIsHls(HttpClientResponse resp) async {
+/// 响应首 chunk 的容器签名（#EXTM3U / <MPD）：2s 无数据/读失败 =
+/// 判不出（不影响可用性）
+Future<({bool? isHls, bool? isDash})> _firstChunkSniff(
+    HttpClientResponse resp) async {
   try {
     final head = await resp.first
         .then<List<int>?>((chunk) => chunk)
         .timeout(const Duration(seconds: 2), onTimeout: () => null);
-    if (head == null) return null;
-    return String.fromCharCodes(head).trim().startsWith('#EXTM3U');
+    if (head == null) return (isHls: null, isDash: null);
+    return sniffHeadKind(String.fromCharCodes(head));
   } catch (_) {
-    return null;
+    return (isHls: null, isDash: null);
   }
 }

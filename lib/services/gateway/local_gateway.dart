@@ -125,6 +125,9 @@ class LocalGateway {
         LocalGatewayPort.rotateGatewayToken();
         LocalGatewayPort.value = p;
         LocalGatewayPort.onPortChanged?.call(p);
+        // catvod Proxy 端口同步（jar 蜘蛛 proxyUrl() 拼地址用；不设
+        // 恒 -1，哔哩类 jar 源播放必失败，2026-12-10 实锤）
+        unawaited(JarSpiderClient.setProxyPort(p));
         _server = server;
         gwLog('[gateway] listening on 0.0.0.0:$p');
         server.listen(_handle, onError: (Object e) {
@@ -205,6 +208,7 @@ class LocalGateway {
     LocalGatewayPort.gatewayToken = null;
     LocalGatewayPort.value = null;
     LocalGatewayPort.onPortChanged?.call(null);
+    unawaited(JarSpiderClient.setProxyPort(-1));
     // binary 插件随网关退出统一 stop（设计 §4.2）；服务仅停非 keepAlive
     //（常驻服务按 SERVICES-DESIGN §四 存活，下次打开 PID 复验）
     await BinaryPluginManager.stopAll();
@@ -288,7 +292,13 @@ class LocalGateway {
         } else {
           _text(req, 400, 'bad t4 path');
         }
-      } else if (path == '/api' || path.startsWith('/api/')) {
+      } else if (path == '/proxy' ||
+          path == '/api' ||
+          path.startsWith('/api/')) {
+        // /proxy 是 catvod Spider.proxyUrl() 的原生路径（do=jar&
+        // siteKey= 走 query 路由，_handleProxy 已有 query 兜底）；
+        // 此前分发只认 /api，jar 蜘蛛拼的 /proxy 地址恒 404
+        // （哔哩 jar 源播放失败实锤链之一，2026-12-10）
         await _handleProxy(req);
       } else if (path == '/file' || path.startsWith('/file/')) {
         await serveFile(req);

@@ -504,7 +504,7 @@ class LiveController extends GetxController {
       }
       final probe = await probeStream(url).timeout(
         const Duration(seconds: 5),
-        onTimeout: () => (playable: false, isHls: null),
+        onTimeout: () => (playable: false, isHls: null, isDash: null),
       );
       return probe.playable
           ? (
@@ -667,7 +667,7 @@ class LiveController extends GetxController {
     } else if (url.startsWith('http')) {
       final probe = await probeStream(url).timeout(
         const Duration(seconds: 5),
-        onTimeout: () => (playable: false, isHls: null),
+        onTimeout: () => (playable: false, isHls: null, isDash: null),
       );
       if (seq != _playSeq) return;
       hlsHint = probe.isHls;

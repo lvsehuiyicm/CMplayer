@@ -456,16 +456,24 @@ class ExoKernel extends PlayerKernel with WidgetsBindingObserver {
         urlPath.endsWith('.mp4');
     var probedHls =
         dataSource is NetworkSource ? dataSource.hlsHint : null;
+    bool? probedDash;
     if (probedHls == null &&
         !hasExplicitSuffix &&
         dataSource.videoSource.startsWith('http')) {
       final probe = await probeStream(dataSource.videoSource);
       probedHls = probe.isHls;
-      PlayDiag.event('container.probe', 'isHls=$probedHls');
+      probedDash = probe.isDash;
+      PlayDiag.event(
+          'container.probe', 'isHls=$probedHls isDash=$probedDash');
     }
-    final hint = probedHls == null
-        ? _formatHintOf(dataSource.videoSource, isLive)
-        : (probedHls ? VideoFormat.hls : null);
+    // DASH 终裁优先：jar 蜘蛛经 proxy 出的 DASH 清单无后缀，probe
+    // 首字节 <MPD 判出后必须按 DASH 建源（渐进/HLS 兜底对 XML 清单
+    // 必失败，2026-12-10 哔哩 jar 源实锤链）
+    final hint = probedDash == true
+        ? VideoFormat.dash
+        : probedHls == null
+            ? _formatHintOf(dataSource.videoSource, isLive)
+            : (probedHls ? VideoFormat.hls : null);
     PlayDiag.event('container.hint',
         'hint=$hint 显式后缀=$hasExplicitSuffix');
     // 可重试 = HLS 提示或渐进推断（无显式容器后缀，真实容器存疑）；

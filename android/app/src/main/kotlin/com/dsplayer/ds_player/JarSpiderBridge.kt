@@ -7,6 +7,7 @@ import android.util.Base64
 import android.util.Log
 import android.widget.Toast
 import com.dsplayer.jar.JarLoader
+import com.github.catvod.Proxy
 import com.github.catvod.Runtime
 import com.github.catvod.crawler.Spider
 import io.flutter.plugin.common.BinaryMessenger
@@ -115,6 +116,16 @@ object JarSpiderBridge {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "ping" -> result.success(mapOf("ok" to true))
+                // 网关实际端口同步给 catvod Proxy（FongMi Server 启动时
+                // Proxy.set(port) 同款）：不设时 Proxy.port 恒 -1，蜘蛛
+                // proxyUrl() 拼出 http://127.0.0.1:-1/proxy 播放必失败
+                // （哔哩 jar 源详情正常、播放失败实锤链，2026-12-10）。
+                "setProxyPort" -> {
+                    val port = call.argument<Int>("port") ?: -1
+                    Proxy.set(port)
+                    DialogTrace.log("bridge", "setProxyPort $port")
+                    result.success(mapOf("ok" to true))
+                }
                 "loadJar" -> {
                     val jar = call.argument<String>("jar") ?: ""
                     DialogTrace.log("bridge", "loadJar jar=${jar.take(120)}")

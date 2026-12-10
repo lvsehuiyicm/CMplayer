@@ -19,6 +19,82 @@ import 'package:ds_player/utils/json_utils.dart';
 /// 大响应 isolate 解析（与 PySpiderClient 同口径：>256KB 走 compute）
 Map<String, dynamic>? _decodeMap(String raw) => JsonUtils.parseMap(raw);
 
+/// jar 蜘蛛代理播放地址改写（纯函数，契约测试覆盖）。
+///
+/// 蜘蛛经本地代理供流有两种地址形态，播放器都直连不了：
+/// 1. `proxy://do=...&...`（FongMi SiteApi 语义的占位 scheme）；
+/// 2. catvod `Spider.proxyUrl()` 拼的 `http://127.0.0.1:<port>/proxy?`
+///    `do=jar&siteKey=...`——port 取宿主 Proxy.getPort()，宿主没
+///    Proxy.set 时恒 -1（哔哩 jar 源播放失败实锤，2026-12-10），
+///    写死 9978 的蜘蛛在网关顺延端口时同样连不上。
+/// 两者统一改写为网关代理基址 [base]（`http://127.0.0.1:<实际端口>`
+/// `/api/<key>/`），query 原样保留（do/siteKey 与蜘蛛参数全透传，
+/// 网关路径段 siteKey 优先、query siteKey 不覆盖）。
+/// [format] 声明 dash/hls 时路径补容器后缀段（x.mpd/x.m3u8）：
+/// 内核选核（DASH→Exo）与格式提示都认路径后缀，proxy 清单地址
+/// 本身无后缀必误判。非代理形态（直链等）原样返回。
+String rewriteJarProxyUrl(String url, String base, {String format = ''}) {
+  String? query;
+  if (url.startsWith('proxy://')) {
+    query = url.substring('proxy://'.length);
+  } else {
+    // 端口 -1 的 URL 过不了 Uri 解析（Invalid port），先按字符串形态
+    // 认 loopback /proxy，再走 Uri 正规路（写死 9978/顺延端口形态）。
+    final manual = RegExp(
+            r'^https?://(?:127\.0\.0\.1|localhost)(?::[^/?#]*)?/proxy(?:\?([^#]*))?(?:#.*)?$')
+        .firstMatch(url);
+    if (manual != null) {
+      query = manual.group(1) ?? '';
+    } else {
+      final uri = Uri.tryParse(url);
+      if (uri == null) return url;
+      final loopback = uri.host == '127.0.0.1' || uri.host == 'localhost';
+      if (!loopback || uri.path != '/proxy') return url;
+      query = uri.query;
+    }
+  }
+  final f = format.toLowerCase();
+  final seg = f.contains('dash') || f.contains('mpd')
+      ? 'x.mpd'
+      : (f.contains('hls') || f.contains('m3u8') || f.contains('mpegurl'))
+          ? 'x.m3u8'
+          : '';
+  return '$base$seg${query.isEmpty ? '' : '?$query'}';
+}
+
+/// 播放地址形态摘要（追踪用）：只记 scheme/host/port/path 与 query
+/// 键名，参数值不落盘（可能带签名/token）；[rewritten] 标是否改写。
+String playUrlShape(String url, String format, bool rewritten) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) {
+    // 端口 -1 等畸形 URL 过不了 Uri 解析：按字符串摘 query 键名，
+    // 形态仍可辨（host/port 原样摘出，正是取证要看的）。
+    final qIdx = url.indexOf('?');
+    final head = qIdx < 0 ? url : url.substring(0, qIdx);
+    final keys = qIdx < 0
+        ? const <String>[]
+        : url
+            .substring(qIdx + 1)
+            .split('#')
+            .first
+            .split('&')
+            .map((kv) => kv.split('=').first)
+            .where((k) => k.isNotEmpty)
+            .toList();
+    return 'unparsable head=$head qkeys=${keys.join(',')} '
+        'format=$format rewritten=$rewritten';
+  }
+  List<String> keys;
+  try {
+    keys = uri.queryParameters.keys.toList();
+  } on FormatException {
+    keys = const ['<bad-query>'];
+  }
+  return 'scheme=${uri.scheme} host=${uri.host} port=${uri.port} '
+      'path=${uri.path} qkeys=${keys.join(',')} format=$format '
+      'rewritten=$rewritten';
+}
+
 /// jar 源调用失败（桥侧 JAR_FAILED 透传的类名+消息原样保留，诊断用；
 /// 调用方按「异常 = 失败、null = 空数据」区分，不吞成空列表）
 class JarSpiderException implements Exception {
@@ -45,6 +121,17 @@ class JarSpiderClient {
 
   static const _channel = MethodChannel('com.dsplayer/jar_spider');
   static const _bigResp = 256 * 1024;
+
+  /// 网关实际端口同步给桥侧 catvod Proxy（LocalGateway 绑定成功/停止
+  /// 时调用）：蜘蛛 proxyUrl() 据此拼 http://127.0.0.1:<port>/proxy。
+  /// 未同步时 Proxy.port 恒 -1，哔哩类 jar 源播放地址必坏
+  /// （2026-12-10 代码实锤：Proxy.set 全仓零调用）。桥未注册
+  /// （桌面/测试环境）静默忽略——网关启动不依赖 jar 桥。
+  static Future<void> setProxyPort(int port) async {
+    try {
+      await _channel.invokeMethod('setProxyPort', {'port': port});
+    } catch (_) {}
+  }
 
   /// 已预热（loadJar 成功）的源 key；jar 内容变化时桥侧 parseJar 按
   /// md5/长度/修改时间逐出重载，Dart 侧无需跟版本号。失败不记入，
@@ -388,9 +475,12 @@ class JarSpiderClient {
   }
 
   /// 播放：返回与 T4 playRaw 同构的原始 JSON（进既有 PlayResolver 管线，
-  /// parse/jx/header 字段原样透传）。proxy:// 播放地址按 FongMi 语义
-  /// 改写为本地网关 /api 代理地址（网关未启动时原样透传，播放器侧失败；
-  /// 网关 _handleProxy 的 jar 分支接管后由 spider Proxy 类供流）。
+  /// parse/jx/header 字段原样透传）。代理形态播放地址统一改写为本地
+  /// 网关 /api/<key>/ 代理地址（见 [rewriteJarProxyUrl]：proxy:// 与
+  /// 蜘蛛 proxyUrl() 拼的 127.0.0.1:<port>/proxy 两种形态都接；
+  /// 网关未启动时原样透传，播放器侧失败）。format 字段声明的容器
+  /// （dash/hls）落进改写路径后缀，内核选核与格式提示才认得出
+  /// （哔哩 jar 源经 proxy 出 DASH 清单、无后缀必误判）。
   Future<Map<String, dynamic>?> playRaw({
     required String playUrl,
     String flag = '',
@@ -399,12 +489,15 @@ class JarSpiderClient {
         {'flag': flag, 'id': playUrl, 'vipFlags': const <String>[]}, 'play');
     if (json == null) return null;
     final url = json['url']?.toString() ?? '';
-    if (url.startsWith('proxy://')) {
-      final base = LocalGatewayPort.proxyBase(site.key);
-      if (base != null) {
-        json['url'] = '$base?${url.substring('proxy://'.length)}';
-      }
-    }
+    final format = json['format']?.toString() ?? '';
+    final base = LocalGatewayPort.proxyBase(site.key);
+    final rewritten =
+        base == null ? url : rewriteJarProxyUrl(url, base, format: format);
+    if (rewritten != url) json['url'] = rewritten;
+    // 取证一次记全：播放地址形态（host/port/path/query 键 + format +
+    // 是否改写）落追踪——此前追踪只记 playerContent 长度，哔哩播放
+    // 失败时看不到蜘蛛到底回了什么地址（2026-12-10 实锤缺口）。
+    DetailTrace.line('play-url', playUrlShape(url, format, rewritten != url));
     return json;
   }
 

@@ -47,6 +47,8 @@ import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/infra/sleep_timer.dart';
 import 'package:ds_player/services/t4/parse_manager.dart';
 import 'package:ds_player/services/t4/play_resolver.dart';
+import 'package:ds_player/plugin/player_kernel/media_container.dart'
+    show containerExtOf;
 import 'package:ds_player/services/web/web_resolvers.dart' show isDashPlayUrl;
 import 'package:ds_player/services/media/idm_downloader.dart';
 import 'package:ds_player/services/t4/danmaku_match_service.dart';
@@ -278,8 +280,12 @@ class DetailController extends GetxController {
   /// MPV 时本次播放一次性切 Exo（persistPref 不写，RTMP 电视同款纪律；
   /// 降级链不受影响，Exo 起播失败仍走既有 watchdog）。仅内核未建时生效。
   Future<PlayerKernel> _createKernelFor(T4PlayResult result) async {
-    if (isDashPlayUrl(qualityUrlOf(result)) &&
-        Pref.playerKernel == KernelId.mpv) {
+    // DASH 判定扩到容器线索全集（路径后缀/代理 query 类型声明）：
+    // jar 蜘蛛经 proxy 出的 DASH 清单地址无 .mpd 路径后缀，只认
+    // isDashPlayUrl 会漏判、MPV 默认核接不住（2026-12-10 哔哩实锤链）
+    final playUrl = qualityUrlOf(result);
+    final isDash = isDashPlayUrl(playUrl) || containerExtOf(playUrl) == '.mpd';
+    if (isDash && Pref.playerKernel == KernelId.mpv) {
       try {
         final exo = await KernelFactory.createByKernel(KernelId.exo);
         PlayDiag.preset('web.dash.kernel', 'exo');
