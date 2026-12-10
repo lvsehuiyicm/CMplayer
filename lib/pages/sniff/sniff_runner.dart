@@ -5,6 +5,7 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:ds_player/http/app_http_client.dart';
 import 'package:ds_player/http/browser_ua.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/log/log_bus.dart';
 import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/t4/sniffer.dart';
@@ -246,10 +247,45 @@ abstract final class SniffRunner {
   /// raw 池无后缀 URL 的 Content-Type 探测兜底（pup-sniffer HEAD 校验的
   /// GET 移动版——大量 CDN 拒 HEAD，memory：电视 HEAD 误杀案）：候选为空
   /// 时对上报过的无特征 URL 逐个探测，命中返回该 URL。
-  static Future<String?> probeRawPool(List<String> rawPool, {int max = 3}) async {
-    for (final url in rawPool.take(max)) {
-      if (await _probeKind(url) == _TargetKind.media) return url;
+  static Future<String?> probeRawPool(
+    List<String> rawPool, {
+    int max = 12,
+    Map<String, String> headers = const {},
+  }) async {
+    // 探测面放宽（2026-12-10 trace_180 定罪：奇奇/优酷嗅探全空——
+    // 清单 URL 无 m3u8 字样落 rawPool，原只探前 3 条且只认
+    // Content-Type，清单被漏掉）：跳过资源类 URL、探到 12 条，
+    // Content-Type 认媒体或正文首行 #EXTM3U 任一命中即算清单。
+    var probed = 0;
+    for (final url in rawPool) {
+      if (probed >= max) break;
+      if (SnifferService.looksLikeAsset(url)) continue;
+      // 分片永不作命中（与 priorityOf 同策）：分片 Content-Type 是
+      // video/mp2t，_probeKind 会判 media——探到分片就返回等于把
+      // 「30 秒错播」从候选路搬到探测路，必须先跳过
+      final path = url.toLowerCase().split('#').first.split('?').first;
+      if (path.endsWith('.ts') || path.endsWith('.m4s')) continue;
+      probed++;
+      final kind = await _probeKind(url);
+      if (kind == _TargetKind.media) {
+        DetailTrace.line('sniff-probe', 'hit kind=media $url');
+        return url;
+      }
+      if (await validateM3u8(url) == true) {
+        DetailTrace.line('sniff-probe', 'hit kind=m3u8 $url');
+        return url;
+      }
+      // 裸验败再带页面 referer 复验（真防盗链清单裸验 403，
+      // 与 settleBest 同策；反 referer 流裸验已过不会走到这）
+      if (headers.isNotEmpty &&
+          await validateM3u8(url, headers: headers) == true) {
+        DetailTrace.line('sniff-probe', 'hit kind=m3u8-ref $url');
+        return url;
+      }
+      DetailTrace.line('sniff-probe', 'miss kind=$kind $url');
     }
+    DetailTrace.line(
+        'sniff-probe', 'none probed=$probed raw=${rawPool.length}');
     return null;
   }
 
@@ -1074,6 +1110,26 @@ class _SniffRunnerViewState extends State<_SniffRunnerView> {
     LogBus.instance.log(LogLevel.info, 'sniff',
         'timeout(retried=$_retried) candidates=${_collector.candidates.length}'
         ' custom=${_collector.customHit != null} window=${_collector.windowElapsed}');
+    // 嗅探取证落 DetailTrace（2026-12-10 trace_180：嗅探全空但记录
+    // 里看不到抓到了什么，定罪无据）：候选与 raw 池样本记 host+path
+    // （截断防爆行），下一版凭它定罪清单形态。
+    String brief(String u) {
+      final s = u.length > 140 ? '${u.substring(0, 140)}…' : u;
+      return s;
+    }
+
+    DetailTrace.line('sniff-timeout',
+        'cand=${_collector.candidates.length}'
+        ' raw=${_collector.rawPool.length}'
+        ' custom=${_collector.customHit != null}'
+        ' frames=${_frameTargets.length}');
+    for (final c in _collector.bestFirst().take(5)) {
+      DetailTrace.line(
+          'sniff-cand', 'p=${SnifferService.priorityOf(c)} ${brief(c)}');
+    }
+    for (final r in _collector.rawPool.take(12)) {
+      DetailTrace.line('sniff-raw', brief(r));
+    }
     // 预算耗尽：有候选在手就直接结算——收集窗的意义是「等更多候选」，
     // 没预算了就用现有的。此前超时直接作废重试，超时值 ≤ 收集窗
     // （1.5s，如荣耀真机用户配过 1500ms）时窗口竞争必然双轮全灭，
@@ -1087,7 +1143,10 @@ class _SniffRunnerViewState extends State<_SniffRunnerView> {
     if (_qi >= widget.targets.length - 1 &&
         _collector.candidates.isEmpty &&
         _collector.rawPool.isNotEmpty) {
-      final probed = await SniffRunner.probeRawPool(_collector.rawPool);
+      final probed = await SniffRunner.probeRawPool(
+        _collector.rawPool,
+        headers: await _pageReferer(),
+      );
       if (probed != null) {
         LogBus.instance.log(LogLevel.info, 'sniff', 'rawPool probed hit');
         // rawPool 探测为裸验（可播）——不注 referer（反 referer CDN 实锤）
@@ -1098,6 +1157,7 @@ class _SniffRunnerViewState extends State<_SniffRunnerView> {
     // 主 frame 零候选：iframe 播放器页提升为主文档加载（iframe 内拉流
     // 对主 frame XHR hook 不可见，提升后注入生效）——不消耗重试名额
     if (_collector.candidates.isEmpty && _frameTargets.isNotEmpty) {
+      DetailTrace.line('sniff-frame', 'promote ${_frameTargets.first}');
       _loadFrameTarget(_frameTargets.removeAt(0));
       return;
     }
