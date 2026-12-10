@@ -364,6 +364,11 @@ class T4Vod {
   final String playUrl;
   final String vodTag;
 
+  /// 动作名（JSON `action` 键）：非空即动作条目，点卡走 action()
+  /// 而不是 detailContent（FongMi Vod.isAction 同口径）。嗷呜配置
+  /// 中心卡片即此形态（2.2.46 原始 JSON 实锤：`"action":"login"`）。
+  final String action;
+
   /// vod 自带的卡片样式（style 对象）；null = 没声明
   final T4CardStyle? style;
 
@@ -383,6 +388,7 @@ class T4Vod {
     this.playFrom = '',
     this.playUrl = '',
     this.vodTag = '',
+    this.action = '',
     this.style,
   });
 
@@ -409,6 +415,7 @@ class T4Vod {
       playFrom: s('vod_play_from'),
       playUrl: s('vod_play_url'),
       vodTag: s('vod_tag'),
+      action: s('action'),
       style: T4CardStyle.fromStyleJson(json['style']),
     );
   }
@@ -431,6 +438,7 @@ class T4Vod {
         'vod_play_from': playFrom,
         'vod_play_url': playUrl,
         'vod_tag': vodTag,
+        if (action.isNotEmpty) 'action': action,
         if (style != null) 'style': style!.toJson(),
       };
 
@@ -455,6 +463,7 @@ class T4Vod {
         playFrom: playFrom,
         playUrl: playUrl,
         vodTag: vodTag,
+        action: action,
         style: style,
       );
 
@@ -463,8 +472,14 @@ class T4Vod {
   T4Vod withPicFallback(String listPic) =>
       vodPic.isEmpty ? copyWith(vodPic: listPic) : this;
 
-  /// 特殊动作条目
-  bool get isAction => vodTag == 'action';
+  /// 特殊动作条目：`action` 键非空（嗷呜配置中心形态）或旧形态
+  /// vod_tag=='action'。误走 detailContent 会被蜘蛛回空并关页面
+  /// （2.2.46 finish 调用栈实锤），点卡必须走 action()。
+  bool get isAction => action.isNotEmpty || vodTag == 'action';
+
+  /// 点卡时发给蜘蛛的动作串：action 键优先，空则回落 vod_id
+  /// （旧形态 vod_tag=='action' 时 vod_id 即动作名/内联 JSON）。
+  String get actionName => action.isNotEmpty ? action : vodId;
 
   /// 目录型条目（文件管理器式源）：宽松匹配，兼容 'folder xxx' 附加词形态
   /// （对齐 DrPlayer vod_tag.includes('folder')，勿改全等；docs/t4/FOLDER-DESIGN.md §3.1）

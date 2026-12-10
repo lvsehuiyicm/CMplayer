@@ -631,8 +631,16 @@ Future<SiteCheckResult> checkOne(
     });
 
     // ── 步 3 详情（链式真实 vod_id；playable 附加不计分）──
+    // 动作卡（action 键/vod_tag）不探详情：蜘蛛对动作卡的
+    // detailContent 回空并关页面（2.2.46 实锤），检测不能踩。
     final firstVod = catPage?.list
-        .where((v) => v.isValid && !isPlaceholderVod(v) && v.vodId.isNotEmpty)
+        .where((v) =>
+            v.isValid &&
+            !isPlaceholderVod(v) &&
+            v.vodId.isNotEmpty &&
+            !v.isAction &&
+            !v.isFolder &&
+            !v.isMsearch)
         .firstOrNull;
     if (firstVod != null) {
       if (stopped()) return aborted();

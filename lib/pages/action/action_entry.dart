@@ -57,14 +57,15 @@ Future<ActionExitSignal> handleVodTap(
   return openActionEntry(context, site, vod);
 }
 
-/// 打开 action 流程：vod_id 内联 JSON（含单引号 JS 字面量容错）直接渲染；
-/// 纯动作名先拉配置。
+/// 打开 action 流程：动作串内联 JSON（含单引号 JS 字面量容错）直接
+/// 渲染；纯动作名先拉配置。动作串取 vod.actionName（action 键优先，
+/// 嗷呜配置中心形态；旧形态回落 vod_id）。
 Future<ActionExitSignal> openActionEntry(
   BuildContext context,
   T4Site site,
   T4Vod vod,
 ) async {
-  final rawId = vod.vodId;
+  final rawId = vod.actionName;
   // 内联 JSON：直接解析渲染。单引号 JS 字面量（源声明 more.actions 的
   // action 常见形态）由 tryParse 容错——解析失败才落回纯动作名回源，
   // 绝不能把整串 JSON 当动作名发给源（源不识别，返回体被当 config

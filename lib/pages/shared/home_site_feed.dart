@@ -211,6 +211,7 @@ class HomeSiteFeed {
         'vod_play_from': v.playFrom,
         'vod_play_url': v.playUrl,
         'vod_tag': v.vodTag,
+        if (v.action.isNotEmpty) 'action': v.action,
         if (v.style != null) 'style': v.style!.toJson(),
       };
 
