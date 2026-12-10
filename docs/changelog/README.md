@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v2.2.57](v2.2.57.md) | 2026-12-10 | **VOX 全源适配 + zip 整包导入 + 点卡去移动感**：jar 点卡先发 detail 竞速 finish 事件 120ms，finish 先到不跳页（xu 反馈详情页滑入滑出像卡片移动），退页改 removeRoute 瞬时；VOX 85 源审计补三缺口——本机 /proxy 解析改写网关端口入池（测试解析 do=voxjx）、网关无 siteKey 按 do 逐 jar 路由、QJS ext 的 json 规则 Map 编码回文本（直播转点播）；本地包支持直接导 zip（0x7075→UTF-8→GBK 表解名、找 demo.json 登记） | tag 待发版时填；产物 `cmplayer-2.2.57-arm64.apk` |
 | [v2.2.56](v2.2.56.md) | 2026-12-10 | **VOX 包可用修**：设置卡图片全灭实锤 Util.getIp 四步共用 try 被缺 ACCESS_WIFI_STATE 打断回空串、蜘蛛拼出空主机 /proxy 地址——getIp 每步单独兜底+补权限，rewriteJarProxyUrl 补空主机与网关端口形态并覆盖卡片图；XBPQ 首页空白实锤 init 只认 http 地址或规则文本、file:// ext 原样传必败——ext 是地址时先取内容传文本（FongMi fetchExt 同口径） | tag 待发版时填；产物 `cmplayer-2.2.56-arm64.apk` |
 | [v2.2.55](v2.2.55.md) | 2026-12-10 | **撒旦包配置点卡闪退修**：trace_133+蜘蛛 dex 实锤 csp_Config 的 detailContent 入口即 post finish 关当前 Activity（多 Activity 宿主只关详情页、单 FlutterActivity 即退应用）；MainActivity 拦截蜘蛛栈 finish 并通知 Dart 退详情页路由，蜘蛛配置框随后照常弹 | tag 待发版时填；产物 `cmplayer-2.2.55-arm64.apk` |
 | [v2.2.54](v2.2.54.md) | 2026-12-10 | **开关颜色修二**：2.2.52 真机录屏证实开状态仍紫灰——蜘蛛开关取色走 colorControlActivated 而非 colorPrimary，咱们主题链未定义该 attr（OK影视 Theme.Base 有定义）；NormalTheme 四变体补 colorControlActivated/colorAccent/colorSecondary 为森野晨绿 | tag 待发版时填；产物 `cmplayer-2.2.54-arm64.apk` |

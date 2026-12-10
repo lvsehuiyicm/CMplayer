@@ -15,6 +15,7 @@ import 'package:ds_player/services/log/audit_log.dart';
 import 'package:ds_player/pages/settings/manual_source_dialog.dart'
     show showManualSourceDialog;
 import 'package:ds_player/services/infra/path_picker.dart';
+import 'package:ds_player/services/site/zip_pack_import.dart';
 import 'package:ds_player/services/py_plugin/folder_import.dart';
 import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_source_store.dart';
@@ -1868,6 +1869,23 @@ class _SiteManageTabState extends State<SiteManageTab> {
   Future<void> _addLocalProfile() async {
     final phys = await PathPicker.pickFile();
     if (phys == null) return; // 用户取消静默；解析失败已由封装 toast 引导
+    // 2.2.57：选的是 zip 包就走整包导入（解包+找配置+登记），
+    // 不用再手动解压到手机里选 demo.json。
+    if (phys.toLowerCase().endsWith('.zip')) {
+      SmartDialog.showLoading(msg: '正在导入这个包…');
+      try {
+        final res = await importZipPack(phys);
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        await _addProfile((res.name, 'file://${res.configPath}'));
+      } on ZipPackException catch (e) {
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        SmartDialog.showToast(e.message);
+      } catch (_) {
+        SmartDialog.dismiss(status: SmartStatus.loading);
+        SmartDialog.showToast('这个包导入失败，换个包再试');
+      }
+      return;
+    }
     await _addProfile(
       (p.basenameWithoutExtension(phys), 'file://$phys'),
     );

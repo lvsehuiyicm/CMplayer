@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:isolate' show RawReceivePort;
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,17 @@ import 'package:ds_player/services/qjs_plugin/qjs_worker.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:tvbox_core/tvbox_core.dart';
 import 'package:tvbox_native/tvbox_native.dart' show QuickjsEngine;
+
+/// QJS ext 预取结果转文本（纯函数，契约测试覆盖；2.2.57）：
+/// T4Request.get 对 .json 规则返回已解码 Map/List，对 .js
+/// 规则返回 String。Map/List 编码回 JSON 文本（drpy2 init
+/// 对文本 eval/parse 语义等价）；其余（null/数字等）返回空串
+/// 表示拉取失败。
+String qjsExtTextOf(Object? src) {
+  if (src is String) return src;
+  if (src is Map || src is List) return jsonEncode(src);
+  return '';
+}
 
 /// QJS 源 isolate 常驻池（docs/plugin/QJS-PLUGIN-DESIGN.md §5.3）。
 ///
@@ -226,10 +238,15 @@ class QjsRunnerPool {
     var ext = LocalGatewayPort.gatewayUrlOf(site.ext);
     if (ext.startsWith('http://') || ext.startsWith('https://')) {
       final src = await T4Request.get(ext);
-      if (src is! String || src.isEmpty) {
+      // 2.2.57：ext 是 .json 规则文件时 T4Request.get 返回已
+      // 解码的 Map/List（dio 按 JSON 解码），此前 `src is! String`
+      // 直接抛错、整源死（VOX 包「直播转点播」ext=feimaolive.json
+      // 实锤）。Map/List 编码回 JSON 文本，drpy2 init 语义等价。
+      final text = qjsExtTextOf(src);
+      if (text.isEmpty) {
         throw QjsException('规则源拉取失败（源服务未就绪或地址失效）: $ext');
       }
-      ext = src;
+      ext = text;
     }
     final workerCfg = QjsWorkerConfig(
       libPath: cfg.libPath,

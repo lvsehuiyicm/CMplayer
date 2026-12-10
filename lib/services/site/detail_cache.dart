@@ -96,6 +96,17 @@ abstract final class DetailCache {
     } catch (_) {}
   }
 
+  /// 驱逐单条详情缓存（内存 + 磁盘；2.2.57 蜘蛛 finish 流程用：
+  /// Config 类蜘蛛的 detailContent 返回值不是真详情，若被缓存
+  /// 下次点卡会命中缓存、不再调蜘蛛、配置框永远不弹）。
+  static Future<void> evict(String siteKey, String vodId) async {
+    _memory.remove(_key(siteKey, vodId));
+    try {
+      final file = await _file(siteKey, vodId);
+      if (file.existsSync()) await file.delete();
+    } catch (_) {}
+  }
+
   static void _putMemory(String siteKey, String vodId, T4Vod vod) {
     final key = _key(siteKey, vodId);
     _memory.remove(key);

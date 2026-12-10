@@ -4,11 +4,17 @@
 /// （docs/t4/FOLDER-DESIGN.md §3.2）
 library;
 
+import 'dart:async' show Completer, StreamSubscription, unawaited;
+
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/action/action_entry.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/search/search_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/jar_plugin/jar_spider_client.dart'
+    show spiderFinishEvents;
+import 'package:ds_player/services/site/detail_cache.dart';
+import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -113,6 +119,23 @@ Future<void> openVod(
     Get.toNamed(Routes.search, arguments: kw, preventDuplicates: false);
     return;
   }
+  // jar 源点卡竞速（2.2.57）：Config 类蜘蛛 detailContent 入口
+  // 1~2ms 内 finish 关页再弹自己的框。先发 detail 并等 finish
+  // 事件一小会儿——事件先到就不跳详情页（省掉滑入滑出的
+  // 「卡片移动」感，xu 2026-12-10 真机反馈），列表页原地出
+  // 「正在打开」提示等蜘蛛的框；没等到就照常跳页（detail 已
+  // 在途、回来进缓存，详情页命中即显；冷 jar 首点 finish
+  // 迟到时由 finish 处理器瞬时退页兜底）。
+  if (site.isJar && vod.vodId.isNotEmpty) {
+    final finished = await _jarFinishGrace(site, vod);
+    if (finished) {
+      SmartDialog.showLoading(msg: '正在打开…');
+      Future.delayed(const Duration(milliseconds: 2500), () {
+        SmartDialog.dismiss(status: SmartStatus.loading);
+      });
+      return;
+    }
+  }
   Get.toNamed(
     Routes.detail,
     arguments: DetailArgs(
@@ -126,4 +149,45 @@ Future<void> openVod(
       tabId: tabId,
     ),
   );
+}
+
+/// jar 点卡竞速等待窗（毫秒）：Config 类蜘蛛 finish 在
+/// detailContent 调用后 1~2ms 到达（trace 实锤），120ms 足够
+/// 覆盖桥调用+通道往返；正常 jar 详情大多慢于此窗，超时即
+/// 照常跳页，点按延迟上限 120ms（卡片按压反馈照常）。
+const int jarFinishGraceMs = 120;
+
+/// 发一次 jar detail 并竞速 finish 事件。返回 true = 蜘蛛已
+/// finish（不要跳详情页）；false = 照常跳页。detail 在途结果
+/// 只在没 finish 时进 DetailCache（finish 的返回值不是真详情，
+/// 缓存了会让下次点卡命中缓存、不再调蜘蛛、框永不弹）。
+Future<bool> _jarFinishGrace(T4Site site, T4Vod vod) async {
+  var finished = false;
+  final done = Completer<bool>();
+  late final StreamSubscription<void> sub;
+  sub = spiderFinishEvents.listen((_) {
+    finished = true;
+    if (!done.isCompleted) done.complete(true);
+  });
+  unawaited(() async {
+    try {
+      final detail = await T4Client(site).detail(vod.vodId);
+      if (!finished && detail != null) {
+        await DetailCache.put(site.key, vod.vodId, detail);
+      }
+      if (finished) {
+        await DetailCache.evict(site.key, vod.vodId);
+      }
+    } catch (_) {
+      // 拉取失败静默：跳页后详情页自己再拉并报错，与改前一致
+    }
+    if (!done.isCompleted) done.complete(finished);
+  }());
+  final result = await Future.any<bool>([
+    done.future,
+    Future.delayed(
+        const Duration(milliseconds: jarFinishGraceMs), () => finished),
+  ]);
+  await sub.cancel();
+  return result;
 }

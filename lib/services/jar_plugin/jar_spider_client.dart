@@ -3,6 +3,7 @@ import 'dart:convert' show base64, jsonEncode;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:flutter/widgets.dart' show Navigator;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -45,6 +46,16 @@ String jarExtFetchKind(String ext) {
 /// 的意图是关详情页；在其他页面收到（不应发生）不误退。
 bool shouldPopDetailOnSpiderFinish(String? currentRoute) =>
     currentRoute == '/detail';
+
+/// 蜘蛛 finish 事件流（2.2.57）：点卡入口（openVod）在跳详情
+/// 前先发 detailContent 并短暂等这个事件——Config 类蜘蛛
+/// 1~2ms 内就 finish，事件先到就不跳页，省掉详情页滑入又
+/// 滑出的「卡片移动」感（xu 2026-12-10 真机反馈）。
+final StreamController<void> _spiderFinishEvents =
+    StreamController<void>.broadcast();
+
+/// 蜘蛛 finish 事件（广播，无监听时丢弃）。
+Stream<void> get spiderFinishEvents => _spiderFinishEvents.stream;
 
 /// jar 蜘蛛代理播放地址改写（纯函数，契约测试覆盖）。
 ///
@@ -209,8 +220,12 @@ class JarSpiderClient {
         'route=${Get.currentRoute} '
         'pop=${shouldPopDetailOnSpiderFinish(Get.currentRoute)}',
       );
+      // 2.2.57：先广播事件——点卡入口 openVod 跳页前短暂等它，
+      // 事件先到就不跳页（省掉滑入滑出）；已在详情页时走下面的
+      // 瞬时退页兜底（冷 jar 首点、预取触发等入口没等到的情形）。
+      _spiderFinishEvents.add(null);
       if (shouldPopDetailOnSpiderFinish(Get.currentRoute)) {
-        Get.back();
+        _popDetailInstantly();
         // 2.2.56：蜘蛛关页后还要等约 1.5 秒才弹自己的框（其
         // doDetailContent 内置 sleep），这段时间页面毫无反应、
         // 像卡死（xu 2026-12-10 真机反馈「停顿时间太长」）。
@@ -223,6 +238,19 @@ class JarSpiderClient {
         });
       }
     });
+  }
+
+  /// 瞬时退详情页（2.2.57）：removeRoute 直接摘掉路由、无滑出
+  /// 动画——Get.back 的反向滑动正是 xu 说的「卡片移动了一下」
+  /// 的一半来源。拿不到路由/上下文时回落 Get.back。
+  static void _popDetailInstantly() {
+    final route = Get.routing.route;
+    final ctx = Get.context;
+    if (route != null && ctx != null) {
+      Navigator.of(ctx).removeRoute(route);
+    } else {
+      Get.back();
+    }
   }
 
   /// 网关实际端口同步给桥侧 catvod Proxy（LocalGateway 绑定成功/停止

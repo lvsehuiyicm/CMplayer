@@ -7,6 +7,8 @@ import 'package:collection/collection.dart';
 import 'package:ds_player/http/app_http_client.dart';
 import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/services/log/audit_log.dart';
+import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart'
+    show LocalGatewayPort;
 import 'package:ds_player/services/t4/parser_service.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_key.dart';
@@ -659,24 +661,59 @@ class ParseManager extends GetxService {
   /// 本机解析入口不可用（2026-12-03 run18）：这个壳子没有本机解析服务，
   /// 配置里带的 127.0.0.1/localhost 解析器（如 demo.json 的「测试解析」）
   /// 在本机解析不到；只排除出可用池，不删配置数据。
+  /// 2.2.57 例外：本机 /proxy 解析入口是 jar 蜘蛛的 Proxy 解析
+  /// （VOX 包「测试解析」do=voxjx），网关 /proxy 能路由——
+  /// 改写到网关实际端口后可用，不再排除（见
+  /// [rewriteLocalProxyParserUrl]）。
   static bool _isLocalParser(T4Parser p) {
     final host = Uri.tryParse(p.url)?.host.toLowerCase();
     return host == '127.0.0.1' || host == 'localhost';
+  }
+
+  /// 本机 /proxy 解析地址改写（纯函数，契约测试覆盖）：loopback
+  /// 主机 + 路径 /proxy 的解析 URL 改写为网关实际端口
+  /// （query 原样保留）；网关未起（gatewayPort 为 null/≤0）或
+  /// 非本机 /proxy 形态返回 null（调用方据此排除或原样用）。
+  static String? rewriteLocalProxyParserUrl(String url, int? gatewayPort) {
+    if (gatewayPort == null || gatewayPort <= 0) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    if (host != '127.0.0.1' && host != 'localhost') return null;
+    if (uri.path != '/proxy') return null;
+    final query = uri.hasQuery ? '?${uri.query}' : '';
+    return 'http://127.0.0.1:$gatewayPort/proxy$query';
+  }
+
+  /// 解析入口可用形态：本机 /proxy 改写到网关端口（改写不出
+  /// 即不可用）；非本机原样。返回 null = 不进池。
+  T4Parser? _usableParser(T4Parser p) {
+    if (!_isLocalParser(p)) return p;
+    final rewritten =
+        rewriteLocalProxyParserUrl(p.url, LocalGatewayPort.value);
+    return rewritten == null ? null : p.copyWith(url: rewritten);
   }
 
   /// 拼接顺序：上次手选（enabled 且平台匹配）→ 用户本地 enabled → 源配置 enabled；
   /// platformFlag 非空时整体过滤 flags.contains（官源场景）
   List<T4Parser> resolvePool({String? platformFlag}) {
     final last = lastSelected;
-    bool ok(T4Parser p) =>
-        p.enabled &&
-        !_isLocalParser(p) &&
-        (platformFlag == null || p.flags.contains(platformFlag));
+    T4Parser? ok(T4Parser p) {
+      if (!p.enabled) return null;
+      if (platformFlag != null && !p.flags.contains(platformFlag)) {
+        return null;
+      }
+      return _usableParser(p);
+    }
+
+    final lastOk = last == null ? null : ok(last);
     return [
-      if (last != null && ok(last)) last,
-      ...parsers.where((p) => p.id != last?.id && ok(p)),
-      ...profileParses.where((p) => p.id != last?.id && ok(p)),
-    ];
+      if (lastOk != null) lastOk,
+      for (final p in parsers)
+        if (p.id != last?.id) ok(p),
+      for (final p in profileParses)
+        if (p.id != last?.id) ok(p),
+    ].whereType<T4Parser>().toList();
   }
 
   /// 停用中的解析器（用户列表 + 源配置，2026-09-12 防污染自愈）：

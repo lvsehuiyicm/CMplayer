@@ -470,6 +470,18 @@ class LocalGateway {
       if (q.isNotEmpty) siteKey = q;
     }
     if (siteKey.isEmpty) {
+      // 2.2.57：无 siteKey 但带 do= 的 /proxy 请求（VOX 包
+      // 「测试解析」do=voxjx、蜘蛛二维码 do=input/newinput
+      // 等 jar 级 Proxy 入口）：逐个已加载 jar 调其 Proxy.proxy，
+      // 第一个非 404 的胜出（FongMi /proxy?do= 同款语义）。
+      final params = _proxyParams(req);
+      if ((params['do'] ?? '').isNotEmpty) {
+        final routed = await _routeJarProxyByDo(params);
+        if (routed != null) {
+          await _writeProxyResult(req, routed);
+          return;
+        }
+      }
       return _text(req, 400, 'missing siteKey');
     }
 
@@ -612,6 +624,27 @@ class LocalGateway {
       debugPrint('[gateway] jar proxy failed: $e');
       return null;
     }
+  }
+
+  /// 无 siteKey 的 do= 代理路由（2.2.57）：当前源表里每个不同
+  /// jar 取一个代表源调 jar 级 Proxy.proxy；桥对无匹配返回
+  /// 404，跳过继续试下一个 jar；全 404/失败返回 null（上层
+  /// 回 400，与改前 missing siteKey 一致）。
+  Future<List?> _routeJarProxyByDo(Map<String, String> params) async {
+    final seenJars = <String>{};
+    for (final site in SiteController.to.sites) {
+      if (!site.isJar || site.jar.isEmpty) continue;
+      if (!seenJars.add(site.jar)) continue;
+      try {
+        final result = await JarSpiderClient(site).proxyRaw(params);
+        if (result != null && result.isNotEmpty && result[0] != 404) {
+          return result;
+        }
+      } catch (e) {
+        debugPrint('[gateway] jar do-proxy failed: ${site.key} $e');
+      }
+    }
+    return null;
   }
 
   /// 统一回写：五元组/四元组 → HTTP 响应（toBytes 语义对齐 drpy-node
