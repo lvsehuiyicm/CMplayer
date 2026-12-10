@@ -64,3 +64,8 @@
 -keep class androidx.appcompat.** { *; }
 -keep class org.jsoup.** { *; }
 -keep class org.yaml.snakeyaml.** { *; }
+# snakeyaml 的 Bean 内省引用桌面 Java 的 java.beans.*（Android 无此
+# 包），R8 缺类报错拦截构建（2.2.49 构建 #185 实锤
+# :app:minifyReleaseWithR8 FAILED）。蜘蛛用 snakeyaml 解析 YAML
+# 配置走的是解析器路径、不碰 Bean 内省，豁免警告即可。
+-dontwarn java.beans.**
