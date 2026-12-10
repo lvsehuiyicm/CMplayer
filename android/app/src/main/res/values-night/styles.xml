@@ -23,5 +23,9 @@
         <item name="colorOnPrimary">#FF00382F</item>
         <item name="colorPrimaryContainer">#FF0B4F47</item>
         <item name="colorOnPrimaryContainer">#FFA7E8DC</item>
+        <!-- 2.2.54：补 colorControlActivated 等取色路径（暗色档，见 values/styles.xml） -->
+        <item name="colorControlActivated">#FF2FBFA9</item>
+        <item name="colorAccent">#FF2FBFA9</item>
+        <item name="colorSecondary">#FF2FBFA9</item>
     </style>
 </resources>

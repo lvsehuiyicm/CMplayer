@@ -26,6 +26,15 @@
         <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorPrimaryContainer">#FFC9EFE7</item>
         <item name="colorOnPrimaryContainer">#FF00382F</item>
+        <!-- 2.2.54：蜘蛛开关走 SwitchCompat 路径时开状态颜色取
+             colorControlActivated（OK影视 Theme.Base 明确定义它
+             指向其主色），咱们主题链里没定义这个 attr，开关回落
+             默认紫灰（2.2.52 真机录屏实锤 colorPrimary 改了没
+             生效）。一并定义 colorControlActivated/colorAccent/
+             colorSecondary 为森野晨绿，覆盖各条取色路径。 -->
+        <item name="colorControlActivated">#FF11998E</item>
+        <item name="colorAccent">#FF11998E</item>
+        <item name="colorSecondary">#FF11998E</item>
     </style>
     <!-- 2.2.49：NormalTheme 父主题由原生 Theme.Light 换成 Material3
          DayNight——jar 蜘蛛用宿主 Activity 界面画自己的弹框（网盘
