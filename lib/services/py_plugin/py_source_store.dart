@@ -1,4 +1,4 @@
-import 'dart:convert' show utf8;
+import 'dart:convert' show base64Encode, utf8;
 import 'dart:isolate' show Isolate;
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:io';
