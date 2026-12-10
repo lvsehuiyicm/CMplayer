@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:ds_player/utils/utf16_sanitize.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-/// 详情调用后路追踪（2.2.41 取证 v3、2.2.42 加心跳与弹框记录）。
+/// 详情调用后路追踪（2.2.41 取证 v3、2.2.42 加心跳与弹框记录、
+/// 2.2.44 取证一次记全）。
 ///
 /// 背景：2.2.40 抓到的定罪句说，死在 detailContent("login") 回来后 5 秒内；
 /// 2.2.41 追踪进一步证明：蜘蛛对 login/switch 返回空，Dart 侧走完
@@ -12,7 +13,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 /// （原生侧 DialogTrace 把 dialog 请求记进同一追踪文件），本文件再加
 /// 心跳：[start] 后每 250ms 写一行 heartbeat、持续 60 秒——闪退后看
 /// 最后一行心跳的时间，就知道进程死在哪一刻（弹框前、弹框中还是
-/// 弹框后）。
+/// 弹框后）。2.2.42 证据：蜘蛛从不调 dialog、detailContent 回空、
+/// 约 1 秒后原生层杀进程（死亡落在并发 categoryContent 中）；
+/// 2.2.44 把取证一次做全：Dart 侧全部蜘蛛调用的开始/回来
+/// （[line]）、原生侧 invoke/runtime/jar/lifecycle/threads/host 行
+/// 全进同一追踪文件，一次看清蜘蛛死之前碰了什么、没碰什么。
 ///
 /// 两个文件（都在手机存储 `/storage/emulated/0/cmplayer/`，文件管理器
 /// 直接可见，xu 发回即是证据）：
@@ -44,8 +49,9 @@ abstract final class DetailTrace {
   static const int maxRawChars = 4000;
   static const int maxStepChars = 300;
 
-  /// 追踪文件超过这么大才重开（默认 200KB；测试可调小）。
-  static int maxTraceBytes = 200 * 1024;
+  /// 追踪文件超过这么大才重开（2.2.44 取证一次记全：类加载记录量大，
+  /// 提到 4MB 免得证据中途被重开冲掉；测试可调小）。
+  static int maxTraceBytes = 4 * 1024 * 1024;
 
   /// 心跳间隔与持续窗口（2.2.42；测试可调）。
   static Duration heartbeatInterval = const Duration(milliseconds: 250);
@@ -141,6 +147,16 @@ abstract final class DetailTrace {
   /// 后路上的一步。未 start 过时空操作。
   static void step(String name, String info) {
     if (!_active) return;
+    final clean = sanitizeUtf16(info);
+    final short =
+        clean.length > maxStepChars ? clean.substring(0, maxStepChars) : clean;
+    _append(_traceFile(), '${_now()} $name $short\n');
+  }
+
+  /// 独立取证行（2.2.44 一次记全）：不依赖 [start]，任何蜘蛛调用的
+  /// 开始/回来都记一行，与原生侧 invoke/runtime/jar 行按时间对齐，
+  /// 一次看清死亡窗口里全部蜘蛛活动。写失败静默（_append 已兜）。
+  static void line(String name, String info) {
     final clean = sanitizeUtf16(info);
     final short =
         clean.length > maxStepChars ? clean.substring(0, maxStepChars) : clean;

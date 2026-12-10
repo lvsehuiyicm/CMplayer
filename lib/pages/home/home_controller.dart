@@ -36,6 +36,13 @@ int homeChipIndexOf(
 int homeClassIndexFromChip(int chipIndex, bool recHidden) =>
     recHidden ? chipIndex : chipIndex - 1;
 
+/// vod 是否属于当前首页列表（同一对象，2.2.44 纯函数单测直测）：
+/// 焦点预取的跨源守卫——换源后新列表落地前，屏上残留的旧源卡片
+/// 焦点事件仍会到达；按对象身份判归属（T4Vod 无 == 重写），
+/// 不属于当前列表的卡不预取，避免拿新源蜘蛛调旧卡 id。
+bool homeVodBelongsToList(T4Vod vod, Iterable<T4Vod> list) =>
+    list.contains(vod);
+
 /// 首页控制器：home 接口（class/filters/推荐）+ 推荐翻页 + 站内分类浏览。
 /// 完全独立于点播：数据源用独立配置的首页源（未配置则跟随点播当前源），
 /// 条目跳详情显式携带首页源 key（裸 T4Vod 会被详情页按点播源解析，源不同进不去）。
@@ -67,6 +74,28 @@ class HomeController extends PagedController<T4Vod>
   /// 基座 _reloadSeq 只保 list 写入，保不住它们；旧源快照晚到会以旧源分类
   /// 污染新语境 → chips 错位/列表空白）
   int _homeSeq = 0;
+
+  /// 当前 list/classes 所属源 key（2.2.44 预取跨源配对修复）：换源后
+  /// 新列表落地前，屏上仍是旧源的卡——焦点预取/点卡详情若按当前
+  /// homeSite 配对，会拿新源的蜘蛛调旧卡的 id（2026-12-10 07:50
+  /// 实锤：配置中心 login 卡被豆瓣蜘蛛调了 detailContent）。fetchPage
+  /// 成功落地时记下产出这批数据的源 key，配对一律用它；换源瞬间
+  /// 不清（旧卡还归旧源），新列表落地才更新。
+  String? _listSiteKey;
+
+  /// 列表所属源（[_listSiteKey] 解析；解析不到回落 homeSite）。
+  T4Site? get listSite {
+    final key = _listSiteKey;
+    if (key != null) {
+      final s = SiteController.to.byKey(key);
+      if (s != null) return s;
+    }
+    return SiteController.to.homeSite;
+  }
+
+  /// vod 是否属于当前列表（同一对象）：焦点预取只预取列表内的卡，
+  /// 换源后残留的旧卡焦点不触发预取（见 [_listSiteKey]）。
+  bool ownsVod(T4Vod vod) => homeVodBelongsToList(vod, list);
 
   /// 无首页源时的空态文案（precheck 与冷启动自愈共用同一份，避免两处 literal 漂移）
   static const _noSourceHint = '请先在「我的 → 源管理」配置接口';
@@ -154,6 +183,9 @@ class HomeController extends PagedController<T4Vod>
       // null value」到错误页，按无数据收场（precheck 通过后 current 被清）
       return const PagedResult([]);
     }
+    // 2.2.44：记下本次拉取的源 key，成功落地时写入 _listSiteKey
+    // （中途换源则不写，见各返回点守卫）。
+    final fetchSiteKey = SiteController.to.homeSite?.key;
     final cat = selectedCat.value;
     if (cat != null) {
       // 分类浏览模式：按分类 tid + 筛选翻页（classes 保持不动）
@@ -166,6 +198,9 @@ class HomeController extends PagedController<T4Vod>
       // 先下进磁盘缓存，网格挂载时直接命中，不等卡片上屏才开下
       if (page == 1) {
         T4ImageCache.prefetchPosters(res.list.map((v) => v.vodPic));
+      }
+      if (SiteController.to.homeSite?.key == fetchSiteKey) {
+        _listSiteKey = fetchSiteKey;
       }
       return PagedResult(res.list, hasNext: res.hasNext);
     }
@@ -190,6 +225,7 @@ class HomeController extends PagedController<T4Vod>
           // 快照数据直接上屏：海报多半还是冷的，顺手预取首屏 12 张
           T4ImageCache.prefetchPosters(disk.list.map((v) => v.vodPic));
           list.value = List<T4Vod>.of(disk.list);
+          _listSiteKey = site.key;
           appliedDisk = true;
         }
       }
@@ -209,6 +245,7 @@ class HomeController extends PagedController<T4Vod>
           ..clear()
           ..addAll(res?.filters ?? {});
         final items = res?.list ?? <T4Vod>[];
+        _listSiteKey = site.key;
         T4ImageCache.prefetchPosters(items.map((v) => v.vodPic));
         // 首页推荐多数源支持 ac=category 同参数翻页；不可翻页时由空页终止
         return PagedResult(items, hasNext: items.isNotEmpty);
@@ -220,6 +257,9 @@ class HomeController extends PagedController<T4Vod>
       }
     }
     final res = await client.category(tid: '', pg: page);
+    if (SiteController.to.homeSite?.key == fetchSiteKey) {
+      _listSiteKey = fetchSiteKey;
+    }
     return PagedResult(res.list, hasNext: res.hasNext);
   }
 
@@ -289,8 +329,10 @@ class HomeController extends PagedController<T4Vod>
     await reload();
   }
 
-  /// 首页条目跳详情：显式携带首页源 key
-  void openDetail(T4Vod vod) {    final site = SiteController.to.homeSite;
+  /// 首页条目跳详情：显式携带列表所属源 key（2.2.44：不用当前
+  /// homeSite——换源后旧卡未刷掉时点卡，会拿新源解析旧卡 id）。
+  void openDetail(T4Vod vod) {
+    final site = listSite;
     if (site == null) return;
     // mergeList 源合并上下文（docs/t4/MERGE-LIST-DESIGN.md）：与点播页同款——
     // 分类态透传分类 tid，推荐流传 ''（推荐流合并），详情页把整流并表

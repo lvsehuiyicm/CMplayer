@@ -942,8 +942,12 @@ class _HomePageState extends State<HomePage> {
 
   /// 焦点海报详情预取（2.1.4）：焦点落在某海报上即通知预取器（停留 400ms
   /// 后后台拉详情进缓存）；浏览器式源（文件行）不走海报网格，不触发。
+  /// 2.2.44：按卡所属源配对——只预取当前列表内的卡、源用列表所属源，
+  /// 换源后残留旧卡的焦点不触发（跨源误调实锤见 HomeController
+  /// _listSiteKey 注释）。
   void _onFocusCard(T4Vod vod) {
-    final site = SiteController.to.homeSite;
+    if (!controller.ownsVod(vod)) return;
+    final site = controller.listSite;
     if (site == null) return;
     DetailPrefetcher.onFocusedPoster(site, vod);
   }

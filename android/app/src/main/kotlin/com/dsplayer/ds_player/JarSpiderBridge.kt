@@ -79,6 +79,21 @@ object JarSpiderBridge {
         // Dart 侧蜘蛛弹窗服务（lib/services/jar_plugin/spider_dialog*）自
         // 2.2.26 起休眠，本版不动（另行清理）。
         activityRef = WeakReference(act)
+        // 2.2.44 取证一次记全：Runtime 与 JarLoader 的取证钩子接到
+        // DialogTrace（同一追踪文件），再记宿主身份快照、Activity
+        // 生命周期与未捕获异常。背景：2.2.42 证明蜘蛛 detailContent
+        // 返回空、从不调 dialog、约 1 秒后原生层杀进程；这一版把
+        // 蜘蛛每次调用、每次碰宿主接口、每次类查找、线程变化、
+        // Activity 变化全记下来，一次看清它死之前做了什么。
+        Runtime.trace = java.util.function.Consumer { line ->
+            DialogTrace.log("runtime", line)
+        }
+        JarLoader.traceSink = java.util.function.Consumer { line ->
+            DialogTrace.log("jar", line)
+        }
+        logHostIdentity(act)
+        registerLifecycleTrace(act)
+        installUncaughtTrace()
         Runtime.setActivity { activityRef?.get() }
         Runtime.setToast { text ->
             DialogTrace.log("toast", text)
@@ -96,6 +111,7 @@ object JarSpiderBridge {
                 "ping" -> result.success(mapOf("ok" to true))
                 "loadJar" -> {
                     val jar = call.argument<String>("jar") ?: ""
+                    DialogTrace.log("bridge", "loadJar jar=${jar.take(120)}")
                     asyncCall(result) {
                         loader.dex(jar)
                         mapOf("ok" to true)
@@ -103,6 +119,7 @@ object JarSpiderBridge {
                 }
                 "listSpiders" -> {
                     val jar = call.argument<String>("jar") ?: ""
+                    DialogTrace.log("bridge", "listSpiders jar=${jar.take(120)}")
                     asyncCall(result) {
                         mapOf("spiders" to loader.listSpiders(jar))
                     }
@@ -124,6 +141,7 @@ object JarSpiderBridge {
                     val jar = call.argument<String>("jar") ?: ""
                     @Suppress("UNCHECKED_CAST")
                     val params = call.argument<Map<String, String>>("params") ?: emptyMap()
+                    DialogTrace.log("bridge", "proxy params=${params.keys}")
                     asyncCall(result) {
                         proxyResult(loader.proxyFor(jar, params))
                     }
@@ -131,6 +149,7 @@ object JarSpiderBridge {
                 "jsonExt" -> {
                     val jar = call.argument<String>("jar") ?: ""
                     val key = call.argument<String>("key") ?: ""
+                    DialogTrace.log("bridge", "jsonExt key=$key")
                     @Suppress("UNCHECKED_CAST")
                     val jxs = call.argument<Map<String, String>>("jxs") ?: emptyMap()
                     val url = call.argument<String>("url") ?: ""
@@ -169,7 +188,137 @@ object JarSpiderBridge {
 
     // spider 六方法 + 常用附加方法。返回一律 JSON 字符串（bool 方法返回
     // "true"/"false"）；J2 的 JarSpiderClient 按方法名传 args。
+    // 2.2.44 取证：每次调用的开始/回来/抛错全记（方法、蜘蛛类、线程、
+    // 耗时、结果长度）；detailContent/action 回来后再记三轮线程快照
+    // （+500ms/+1500ms/+3000ms）——蜘蛛若派了延迟杀进程的线程，
+    // 快照里多出的线程名与出现时刻就是证据。
     private fun invokeSpider(spider: Spider, method: String, args: Map<String, Any?>): String {
+        val t0 = System.nanoTime()
+        DialogTrace.log(
+            "invoke",
+            "start method=$method spider=${spider.javaClass.name} " +
+                "thread=${Thread.currentThread().name} args=${argsSummary(method, args)}",
+        )
+        try {
+            val result = invokeSpiderInner(spider, method, args)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            DialogTrace.log(
+                "invoke",
+                "return method=$method ms=$ms len=${result.length} empty=${result.isEmpty()}",
+            )
+            if (method == "detailContent" || method == "action") {
+                scheduleThreadSnapshots(method)
+            }
+            return result
+        } catch (e: Throwable) {
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            DialogTrace.log(
+                "invoke",
+                "throw method=$method ms=$ms ${e.javaClass.name}: ${e.message}",
+            )
+            throw e
+        }
+    }
+
+    /** 取证用参数摘要：只记定位关键字段，不记 ext（可能含 token）。 */
+    private fun argsSummary(method: String, args: Map<String, Any?>): String =
+        when (method) {
+            "detailContent" -> "ids=${(args["ids"] as? List<*>)?.map { it.toString() }}"
+            "action" -> "action=${args["action"]}"
+            "categoryContent" -> "tid=${args["tid"]} pg=${args["pg"]}"
+            "searchContent" -> "key=${args["key"]} pg=${args["pg"]}"
+            "playerContent" -> "flag=${args["flag"]} id=${args["id"]}"
+            else -> "keys=${args.keys}"
+        }
+
+    /** detail/action 回来后的线程快照（延迟杀进程线程的证据）。 */
+    private fun scheduleThreadSnapshots(method: String) {
+        for (delay in longArrayOf(500, 1500, 3000)) {
+            main.postDelayed({
+                try {
+                    val names = Thread.getAllStackTraces().keys
+                        .map { it.name }
+                        .sorted()
+                    DialogTrace.log(
+                        "threads",
+                        "after $method +${delay}ms count=${names.size} " +
+                            names.joinToString(",").take(1500),
+                    )
+                } catch (_: Throwable) {
+                }
+            }, delay)
+        }
+    }
+
+    /** 宿主身份快照：蜘蛛若查宿主身份，查的就是这些。 */
+    private fun logHostIdentity(act: Activity) {
+        try {
+            val app = act.application
+            val pm = act.packageManager
+            val pkg = act.packageName
+            var cert = "unavailable"
+            var version = "?"
+            try {
+                val info = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                version = info.versionName ?: "?"
+                val signers = info.signingInfo?.apkContentsSigners
+                if (!signers.isNullOrEmpty()) {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(signers[0].toByteArray())
+                    cert = digest.joinToString("") { "%02x".format(it) }.take(16)
+                }
+            } catch (_: Throwable) {
+            }
+            DialogTrace.log(
+                "host",
+                "pkg=$pkg app=${app.javaClass.name} activity=${act.javaClass.name} " +
+                    "version=$version certSha256=$cert sdk=${android.os.Build.VERSION.SDK_INT} " +
+                    "model=${android.os.Build.MODEL}",
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Activity 生命周期取证：蜘蛛若自己起 Activity 或 finish 宿主，这里留痕。 */
+    private fun registerLifecycleTrace(act: Activity) {
+        try {
+            act.application.registerActivityLifecycleCallbacks(
+                object : android.app.Application.ActivityLifecycleCallbacks {
+                    override fun onActivityCreated(a: Activity, b: android.os.Bundle?) =
+                        DialogTrace.log("lifecycle", "created ${a.javaClass.name}")
+                    override fun onActivityStarted(a: Activity) =
+                        DialogTrace.log("lifecycle", "started ${a.javaClass.name}")
+                    override fun onActivityResumed(a: Activity) =
+                        DialogTrace.log("lifecycle", "resumed ${a.javaClass.name}")
+                    override fun onActivityPaused(a: Activity) =
+                        DialogTrace.log("lifecycle", "paused ${a.javaClass.name}")
+                    override fun onActivityStopped(a: Activity) =
+                        DialogTrace.log("lifecycle", "stopped ${a.javaClass.name}")
+                    override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) = Unit
+                    override fun onActivityDestroyed(a: Activity) =
+                        DialogTrace.log("lifecycle", "destroyed ${a.javaClass.name}")
+                },
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 未捕获异常取证：记下后交回原处理器（不改变崩溃语义）。 */
+    private fun installUncaughtTrace() {
+        try {
+            val prev = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { t, e ->
+                DialogTrace.log(
+                    "uncaught",
+                    "thread=${t.name} ${e.javaClass.name}: ${e.message}",
+                )
+                prev?.uncaughtException(t, e)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun invokeSpiderInner(spider: Spider, method: String, args: Map<String, Any?>): String {
         return when (method) {
             "homeContent" -> spider.homeContent(args["filter"] as? Boolean ?: true)
             "homeVideoContent" -> spider.homeVideoContent()

@@ -16,7 +16,7 @@ void main() {
     tearDown(() {
       DetailTrace.testDir = null;
       DetailTrace.resetForTest();
-      DetailTrace.maxTraceBytes = 200 * 1024;
+      DetailTrace.maxTraceBytes = 4 * 1024 * 1024;
       DetailTrace.heartbeatInterval = const Duration(milliseconds: 250);
       DetailTrace.heartbeatWindow = const Duration(seconds: 60);
       if (tmp.existsSync()) tmp.deleteSync(recursive: true);
@@ -132,6 +132,40 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       final after = traceFile().readAsStringSync();
       expect('heartbeat'.allMatches(after).length, beats);
+    });
+
+    test('line 不依赖 start：没 start 也写带时间的独立行', () {
+      DetailTrace.line('call-start', 'categoryContent 分类 1 第1页');
+      final text = traceFile().readAsStringSync();
+      expect(text, contains('call-start categoryContent'));
+      expect(text, contains('第1页'));
+    });
+
+    test('line 洗孤立代理并截断超长信息', () {
+      DetailTrace.line('call-returned', 'a\uD800${'x' * 400}');
+      final text = traceFile().readAsStringSync();
+      expect(text, contains('a\uFFFD'));
+      // 截断到 maxStepChars（300）：整行（含时间戳与名字）远小于 400。
+      expect(text.length, lessThan(400));
+    });
+
+    test('line 与 start 段头同文件按时间交错', () {
+      DetailTrace.line('call-start', 'homeContent 首页');
+      DetailTrace.start(
+        siteName: '⚙️┃配置┃中心',
+        method: 'detailContent',
+        label: '详情 login',
+      );
+      DetailTrace.line('call-returned', 'detailContent ms=9 len=0 empty=true');
+      final text = traceFile().readAsStringSync();
+      expect(
+        text.indexOf('call-start'),
+        lessThan(text.indexOf('详情 login')),
+      );
+      expect(
+        text.indexOf('详情 login'),
+        lessThan(text.indexOf('call-returned')),
+      );
     });
   });
 }

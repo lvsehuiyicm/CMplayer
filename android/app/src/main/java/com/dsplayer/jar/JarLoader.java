@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -58,6 +59,64 @@ import dalvik.system.DexFile;
 public class JarLoader extends SpiderLoader {
 
     private static final String TAG = "JarLoader";
+
+    /**
+     * 取证钩子（2.2.44 一次记全）：桥 register 时注入，jar 装载与类
+     * 解析的每个关键点记一行。背景：2.2.42 证明蜘蛛 detailContent
+     * 返回空、从不调 dialog、约 1 秒后原生层杀进程——蜘蛛到底摸了
+     * 哪些宿主类、哪次类查找落空，必须一次看清。null 时零开销，
+     * 钩子抛错被吞。
+     */
+    public static volatile Consumer<String> traceSink;
+
+    static void trace(String s) {
+        Consumer<String> t = traceSink;
+        if (t == null) return;
+        try {
+            t.accept(s);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 带类查找记录的 DexClassLoader（2.2.44 取证）：loadClass 每次
+     * 被问到一个类名就记一行（去重，上限 4000 个类名）——谁定义的
+     * （父加载器=宿主 / 本 jar / 找不到）。蜘蛛载荷的类请求经父优先
+     * 委托都会路过这里：它引用了哪些宿主类（Runtime、SpiderApi、
+     * com.fongmi.* 等）、哪次查找落空（宿主身份探针的典型痕迹），
+     * 一次全记下来。记录只读不改委托语义。
+     */
+    private static final class TraceDexClassLoader extends DexClassLoader {
+
+        private static final ConcurrentHashMap<String, Boolean> SEEN =
+                new ConcurrentHashMap<>();
+        private static final int MAX_SEEN = 4000;
+
+        TraceDexClassLoader(String dexPath, String optimizedDirectory,
+                            String librarySearchPath, ClassLoader parent) {
+            super(dexPath, optimizedDirectory, librarySearchPath, parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve)
+                throws ClassNotFoundException {
+            try {
+                Class<?> c = super.loadClass(name, resolve);
+                if (SEEN.size() < MAX_SEEN && SEEN.putIfAbsent(name, Boolean.TRUE) == null) {
+                    ClassLoader def = c.getClassLoader();
+                    trace("loadClass " + name + " -> "
+                            + (def == this ? "jar" : def == null ? "boot" : "host"));
+                }
+                return c;
+            } catch (ClassNotFoundException e) {
+                if (SEEN.size() < MAX_SEEN
+                        && SEEN.putIfAbsent("!" + name, Boolean.TRUE) == null) {
+                    trace("loadClass " + name + " -> NOT-FOUND");
+                }
+                throw e;
+            }
+        }
+    }
 
     private final Context appContext;
     private final ConcurrentHashMap<String, DexClassLoader> loaders;
@@ -109,7 +168,8 @@ public class JarLoader extends SpiderLoader {
         } catch (Exception ignored) {
         }
         String cachePath = Path.jar().getAbsolutePath();
-        DexClassLoader loader = new DexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
+        trace("dex load key=" + key + " file=" + file.getName() + " len=" + file.length());
+        DexClassLoader loader = new TraceDexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
         try {
             initDex(loader);
         } catch (Exception e) {
@@ -128,8 +188,11 @@ public class JarLoader extends SpiderLoader {
         try {
             Class<?> clz = loader.loadClass("com.github.catvod.spider.Init");
             clz.getMethod("init", Context.class).invoke(null, appContext);
+            trace("initDex Init.init(appContext) ok");
         } catch (ClassNotFoundException ignored) {
+            trace("initDex no Init class in jar");
         } catch (InvocationTargetException e) {
+            trace("initDex Init.init threw " + e.getCause());
             if (e.getCause() instanceof Exception error) throw error;
             if (e.getCause() instanceof Error error) throw error;
             throw e;
@@ -141,7 +204,9 @@ public class JarLoader extends SpiderLoader {
             Class<?> clz = loader.loadClass("com.github.catvod.spider.Proxy");
             Method method = clz.getMethod("proxy", Map.class);
             methods.put(key, method);
+            trace("invokeProxy key=" + key + " proxy method ok");
         } catch (Throwable e) {
+            trace("invokeProxy key=" + key + " failed " + e);
             e.printStackTrace();
         }
     }
@@ -366,6 +431,7 @@ public class JarLoader extends SpiderLoader {
     }
 
     public Spider getSpider(String key, String api, String ext, String jar) {
+        trace("getSpider key=" + key + " api=" + api + " extLen=" + (ext == null ? -1 : ext.length()));
         return load(Crypto.md5(jar) + key, appContext, ext, () -> newSpider(key, api, jar));
     }
 
@@ -384,7 +450,7 @@ public class JarLoader extends SpiderLoader {
         } catch (Exception ignored) {
         }
         String cachePath = file.getParent();
-        return new DexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
+        return new TraceDexClassLoader(file.getAbsolutePath(), cachePath, cachePath, RuntimeModule.getSpiderClassLoader());
     }
 
     @SuppressWarnings("deprecation")
@@ -434,9 +500,12 @@ public class JarLoader extends SpiderLoader {
 
     static Spider newSpider(String key, String api, DexClassLoader loader) throws Exception {
         Spider spider;
+        String className = "com.github.catvod.spider." + api.substring(4);
         try {
-            spider = (Spider) loader.loadClass("com.github.catvod.spider." + api.substring(4)).getDeclaredConstructor().newInstance();
+            spider = (Spider) loader.loadClass(className).getDeclaredConstructor().newInstance();
+            trace("newSpider key=" + key + " class=" + className + " instance ok");
         } catch (InvocationTargetException e) {
+            trace("newSpider key=" + key + " class=" + className + " ctor threw " + e.getCause());
             if (e.getCause() instanceof Exception error) throw error;
             if (e.getCause() instanceof Error error) throw error;
             throw e;
@@ -504,18 +573,23 @@ public class JarLoader extends SpiderLoader {
     // FongMi 里 recent 由调用层 setRecent；这里收进 loader 内部，桥不用记状态。
 
     public Object[] proxyFor(String jar, Map<String, String> params) throws Exception {
+        trace("proxyFor params=" + (params == null ? "null" : params.keySet().toString()));
         dex(jar);
         setRecent(Crypto.md5(jar));
-        return proxy(params);
+        Object[] res = proxy(params);
+        trace("proxyFor return " + (res == null ? "null" : "code=" + res[0]));
+        return res;
     }
 
     public JSONObject jsonExtFor(String jar, String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
+        trace("jsonExtFor key=" + key);
         dex(jar);
         setRecent(Crypto.md5(jar));
         return jsonExt(key, jxs, url);
     }
 
     public JSONObject jsonExtMixFor(String jar, String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
+        trace("jsonExtMixFor key=" + key + " flag=" + flag);
         dex(jar);
         setRecent(Crypto.md5(jar));
         return jsonExtMix(flag, key, name, jxs, url);

@@ -112,7 +112,20 @@ abstract class SpiderLoader {
 
     private Spider createSpider(String key, Context context, String ext, Callable<Spider> factory) throws Exception {
         Spider spider = factory.call();
-        if (!closed) spider.init(context, ext);
+        // 2.2.44 取证：蜘蛛 init 的起止与耗时——init 里若摸宿主接口
+        // 或做身份检查，时间窗与 Runtime/类加载记录对得上。
+        long t0 = System.nanoTime();
+        JarLoader.trace("spider.init start key=" + key + " class=" + spider.getClass().getName()
+                + " extLen=" + (ext == null ? -1 : ext.length())
+                + " thread=" + Thread.currentThread().getName());
+        try {
+            if (!closed) spider.init(context, ext);
+            JarLoader.trace("spider.init ok key=" + key
+                    + " ms=" + (System.nanoTime() - t0) / 1_000_000);
+        } catch (Throwable e) {
+            JarLoader.trace("spider.init threw key=" + key + " " + e);
+            throw e;
+        }
         cacheSpider(key, spider);
         return spider;
     }

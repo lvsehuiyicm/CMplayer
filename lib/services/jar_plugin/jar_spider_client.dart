@@ -147,8 +147,14 @@ class JarSpiderClient {
       method: method,
       label: label,
     );
+    // 2.2.44 取证一次记全：全部蜘蛛调用的开始/回来都记独立行，
+    // 与原生侧 invoke/runtime/jar 行按时间对齐（此前只有
+    // detailContent 有段头，其余调用在追踪文件里看不见）。
+    final sw = Stopwatch()..start();
+    DetailTrace.line('call-start', '$method $label site=${site.name}');
+    String? result;
     try {
-      return await LocalSourceLimits.run(
+      result = await LocalSourceLimits.run(
         _channel.invokeMethod<String>('call', {
           'jar': site.jar,
           'key': site.key,
@@ -160,9 +166,19 @@ class JarSpiderClient {
         limitMethod,
         onTimeout: () => throw const JarSpiderException('引擎调用超时'),
       );
+      return result;
     } on PlatformException catch (e) {
+      DetailTrace.line(
+        'call-throw',
+        '$method ms=${sw.elapsedMilliseconds} ${e.message}',
+      );
       throw JarSpiderException(e.message ?? 'jar 调用失败');
     } finally {
+      DetailTrace.line(
+        'call-returned',
+        '$method ms=${sw.elapsedMilliseconds} len=${result?.length ?? -1} '
+            'empty=${result == null || result.isEmpty}',
+      );
       // 2.2.25：回来后标记再留 5 秒——2.2.24 日志证明死在调用回来
       // 之后 1~2 秒，回来就清掉抓不到。先改阶段 'returned'，5 秒后
       // 再清（身份对不上时不动，并行里后起的调用不受影响）。
@@ -425,6 +441,9 @@ class JarSpiderClient {
   /// 解码与桥的标注 base64 不兼容，不走那条路）。
   Future<List?> proxyRaw(Map<String, String> params) async {
     await _ensureLoaded();
+    // 2.2.44 取证：proxy 调用也记开始/回来（蜘蛛可能经 proxy 做事）。
+    final sw = Stopwatch()..start();
+    DetailTrace.line('proxy-start', 'keys=${params.keys.join(',')}');
     try {
       final res = await LocalSourceLimits.run(
         _channel.invokeMapMethod<String, dynamic>('proxy', {
@@ -447,8 +466,16 @@ class JarSpiderClient {
           bytes = <int>[];
         }
       }
+      DetailTrace.line(
+        'proxy-returned',
+        'ms=${sw.elapsedMilliseconds} code=$code bytes=${bytes.length}',
+      );
       return [code, contentType, bytes];
     } on PlatformException catch (e) {
+      DetailTrace.line(
+        'proxy-throw',
+        'ms=${sw.elapsedMilliseconds} ${e.message}',
+      );
       throw JarSpiderException(e.message ?? '代理调用失败');
     }
   }
