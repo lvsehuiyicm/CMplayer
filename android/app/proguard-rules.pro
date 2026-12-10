@@ -47,3 +47,9 @@
 # configurations.all exclude 断掉）：R8 解析 datasource 类图时对其 smbj 引用
 # 缺类，-dontwarn 豁免——运行期不走 smb:// scheme 永不触达，DsPlayer 无 SMB 源。
 -dontwarn com.hierynomus.**
+
+# zxing（扫码登录二维码）：蜘蛛载荷经宿主 classloader 按原名解析
+# com.google.zxing.* 生成二维码，R8 改名后载荷报
+# "Failed resolution of: Lcom/google/zxing/EncodeHintType;"
+# （2.2.47 真机实锤：点扫码登录即报错、二维码出不来）。整包 keep。
+-keep class com.google.zxing.** { *; }

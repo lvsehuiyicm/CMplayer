@@ -132,6 +132,9 @@ object SpiderDialog {
         // buttons 超过 3 个时改竖排列表按钮（网盘列表这类长列表）；
         // 与原生按钮二选一，setEnabled 两边都管。
         private val listButtons = ArrayList<Button>()
+        // 与 listButtons 同下标的按钮声明：更新包 buttons 补丁与
+        // setEnabled 都要按声明的 enabled 开关列表按钮。
+        private val listButtonOptions = ArrayList<ButtonOptions>()
         private var dialog: AlertDialog? = null
         private var messageView: TextView? = null
         private var copyButton: Button? = null
@@ -592,8 +595,10 @@ object SpiderDialog {
             for (opts in parsed) {
                 val button = Button(activity).apply {
                     text = opts.label
+                    isEnabled = opts.enabled
                     setOnClickListener { onButton(DialogInterface.BUTTON_POSITIVE, opts) }
                 }
+                listButtonOptions.add(opts)
                 content.addView(
                     button,
                     LinearLayout.LayoutParams(
@@ -748,9 +753,13 @@ object SpiderDialog {
             if (patch.has("message")) setMessage(scalarText(patch.opt("message")))
             if (patch.has("image")) setImage(patch.get("image"))
             applyValues(if (patch.has("values")) patch.optJSONObject("values") else null)
+            applyEnabledPatch(patch)
             setEnabled(true)
+            val invalid = applyErrors(
+                if (patch.has("errors")) patch.optJSONObject("errors") else null,
+            )
             val close = flag(patch, "close", button.close)
-            if (close) {
+            if (close && !invalid) {
                 val event = inputEvent(button.id)
                 DialogTrace.log("dialog-complete", "result=$event")
                 result.complete(event)
@@ -758,6 +767,61 @@ object SpiderDialog {
             } else {
                 focusButton(which)
             }
+        }
+
+        /** 更新包 inputs/buttons 补丁：改蜘蛛声明的可用状态（容错：未知项跳过）。 */
+        private fun applyEnabledPatch(patch: JSONObject) {
+            val inputStates = patch.optJSONArray("inputs")
+            if (inputStates != null) {
+                for (i in 0 until inputStates.length()) {
+                    val entry = inputStates.optJSONObject(i) ?: continue
+                    val name = scalarText(entry.opt("name"))
+                    val input = inputs[name]
+                    if (input == null) {
+                        DialogTrace.log("dialog-warn", "update enabled for unknown input: $name")
+                        continue
+                    }
+                    input.configEnabled = flag(entry, "enabled", input.configEnabled)
+                }
+            }
+            val buttonStates = patch.optJSONArray("buttons")
+            if (buttonStates != null) {
+                for (i in 0 until buttonStates.length()) {
+                    val entry = buttonStates.optJSONObject(i) ?: continue
+                    val id = scalarText(entry.opt("id"))
+                    val target = buttons.values.firstOrNull { it.id == id }
+                        ?: listButtonOptions.firstOrNull { it.id == id }
+                    if (target == null) {
+                        DialogTrace.log("dialog-warn", "update enabled for unknown button: $id")
+                        continue
+                    }
+                    target.enabled = flag(entry, "enabled", target.enabled)
+                }
+            }
+        }
+
+        /** 更新包 errors 补丁：错误落到对应输入框；有错不关框（回 true）。 */
+        private fun applyErrors(errors: JSONObject?): Boolean {
+            if (errors == null) return false
+            var first: Input? = null
+            var invalid = false
+            val keys = errors.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val input = inputs[name]
+                if (input == null) {
+                    DialogTrace.log("dialog-warn", "update error for unknown input: $name")
+                    continue
+                }
+                val error = if (errors.isNull(name)) null else scalarText(errors.opt(name))
+                input.showError(error)
+                if (!error.isNullOrEmpty()) {
+                    invalid = true
+                    if (input.enabled && first == null) first = input
+                }
+            }
+            first?.focus()
+            return invalid
         }
 
         private fun applyValues(values: JSONObject?) {
@@ -785,8 +849,10 @@ object SpiderDialog {
                 val options = buttons[which]
                 button?.isEnabled = enabled && (options == null || options.enabled)
             }
-            for (button in listButtons) button.isEnabled = enabled
-            for (input in inputs.values) input.enabled = enabled && input.enabled
+            for (i in listButtons.indices) {
+                listButtons[i].isEnabled = enabled && listButtonOptions[i].enabled
+            }
+            for (input in inputs.values) input.setBusyEnabled(enabled)
             copyButton?.isEnabled = enabled
         }
 
@@ -816,6 +882,7 @@ object SpiderDialog {
             inputs.clear()
             buttons.clear()
             listButtons.clear()
+            listButtonOptions.clear()
             busy = null
         }
     }
@@ -841,16 +908,44 @@ object SpiderDialog {
         val multiple: Boolean,
         initialEnabled: Boolean,
     ) {
-        // `enabled` 属性的 setter 同时开关输入控件本身：替代原来与属性
-        // 合成 setter 签名冲突的显式 setEnabled() 方法（2.2.26 编译错）。
+        // 蜘蛛声明的可用状态（建框的 enabled 与更新包 inputs 补丁改它），
+        // 与「忙碌时临时禁用」分开记：旧写法把两者写进同一个属性，
+        // setEnabled(false) 后再 setEnabled(true) 算出 true && false，
+        // 一次非关闭按钮往返后输入框从此全灰（2.2.48 修）。
         // multiselect 的 view 是勾选框容器，子勾选框一并开关。
-        var enabled: Boolean = initialEnabled
+        var configEnabled: Boolean = initialEnabled
             set(value) {
                 field = value
-                view.isEnabled = value
-                val group = view as? ViewGroup ?: return
-                for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = value
+                applyViewEnabled()
             }
+
+        private var busyEnabled: Boolean = true
+
+        /** 当前是否可用：蜘蛛声明可用且不在忙碌禁用中。 */
+        val enabled: Boolean
+            get() = configEnabled && busyEnabled
+
+        init {
+            applyViewEnabled()
+        }
+
+        /** 忙碌开关：只动控件本身，不覆盖蜘蛛声明的可用状态。 */
+        fun setBusyEnabled(enabled: Boolean) {
+            busyEnabled = enabled
+            applyViewEnabled()
+        }
+
+        private fun applyViewEnabled() {
+            val value = configEnabled && busyEnabled
+            view.isEnabled = value
+            val group = view as? ViewGroup ?: return
+            for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = value
+        }
+
+        /** 更新包 errors 补丁落到输入框上（文本框显示红字，其余只记状态）。 */
+        fun showError(message: String?) {
+            setError(message)
+        }
 
         var selected: String = ""
 
