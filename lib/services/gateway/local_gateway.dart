@@ -174,7 +174,21 @@ class LocalGateway {
   /// **禁止**）；PyProxySlot 与 gw 日志同根。§4.7 的 spider 目录都在该根
   /// 下，file:// 源加载自洽。
   static Future<void> _initDesktopRoots() async {
-    if (!Platform.isAndroid && Platform.isWindows) {
+    if (Platform.isAndroid) {
+      // zip 整包导入的源包落在 app 私有目录 appSupport/packs/（2.2.57
+      // 起），不在 sdcard 公共区闸门内——QJS ext/api 经 /file 拉取恒
+      // 403，VOX 包全部 JS 源（腾腾/奇奇等）首页空白实锤（trace_152，
+      // 2026-12-10）。packs 子树只含用户导入的源包文件（与 sdcard 源
+      // 同敏感级），窄放行该子树，其余 app 私有文件仍 403。
+      try {
+        final support = await getApplicationSupportDirectory();
+        packsRoot = '${support.path}/packs/';
+      } catch (e) {
+        debugPrint('[gateway] packs root init failed: $e');
+      }
+      return;
+    }
+    if (Platform.isWindows) {
       try {
         final support = await getApplicationSupportDirectory();
         final root = '${support.path}/sdcard/cmplayer';
@@ -337,6 +351,10 @@ class LocalGateway {
   /// 单测临时指向临时目录后还原，生产代码不得改动）
   static String fileProxyRoot = '/storage/emulated/0/';
 
+  /// zip 源包根（Android：appSupport/packs/，start 时初始化）：/file
+  /// 闸门第二放行根，见 _initDesktopRoots 的 Android 分支说明。
+  static String? packsRoot;
+
   /// /file 前缀闸门比较（PC-PLUGIN-DESIGN §4.8）：归一分隔符（\↔/，桌面
   /// root 是 Windows 真实路径而请求 path 恒 URL 形态）与盘符形态（真实
   /// 路径 `C:\…` 无前导 / / URL `​/C:/…` 有前导 /，统一归一到 `/c:/…`），
@@ -354,7 +372,10 @@ class LocalGateway {
       return s.toLowerCase();
     }
 
-    return norm(path).startsWith(norm(fileProxyRoot));
+    final normalized = norm(path);
+    if (normalized.startsWith(norm(fileProxyRoot))) return true;
+    final packs = packsRoot;
+    return packs != null && normalized.startsWith(norm(packs));
   }
 
   /// `GET/HEAD /file/<绝对路径>` → 流式回文件。路径段形态（非 query）是
@@ -366,15 +387,21 @@ class LocalGateway {
       return;
     }
     // 路径还原 + 归一（pathSegments 已 percent 解码；栈式消解 .. . 防穿越）
+    // 段内编码分隔符（%2F/%5C）解码后混在段中：整段入栈会拼出藏着
+    // ../ 的 path，字符串前缀闸门看不穿、OS 读文件时才消解 → 穿越
+    // （2026-12-10 审计定罪，packs 根放行后落点是 app 私有区）。先按
+    // 分隔符再切段、再栈式消解，闸门比较的即是最终落点
     final segs = req.uri.pathSegments;
     final parts = <String>[];
     for (final s in segs.skip(1)) {
-      if (s == '..') {
-        if (parts.isNotEmpty) parts.removeLast();
-      } else if (s.isEmpty || s == '.') {
-        continue;
-      } else {
-        parts.add(s);
+      for (final sub in s.split(RegExp(r'[/\\]'))) {
+        if (sub == '..') {
+          if (parts.isNotEmpty) parts.removeLast();
+        } else if (sub.isEmpty || sub == '.') {
+          continue;
+        } else {
+          parts.add(sub);
+        }
       }
     }
     final path = '/${parts.join('/')}';

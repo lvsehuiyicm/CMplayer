@@ -664,6 +664,15 @@ class JarSpiderClient {
     // 是否改写）落追踪——此前追踪只记 playerContent 长度，哔哩播放
     // 失败时看不到蜘蛛到底回了什么地址（2026-12-10 实锤缺口）。
     DetailTrace.line('play-url', playUrlShape(url, format, rewritten != url));
+    // 蜘蛛回的播放 JSON 形态（2.2.60 取证）：键名 + parse/jx 值 +
+    // header 键名——XBPQ 播放失败时要分清是地址死、缺请求头还是
+    // parse 标记问题（trace_152 只有地址形态、无这些信息）。
+    final header = json['header'];
+    DetailTrace.line(
+        'play-json',
+        'keys=${json.keys.join(',')} parse=${json['parse']} '
+            'jx=${json['jx']} headerKeys='
+            '${header is Map ? header.keys.join(',') : ''}');
     return json;
   }
 

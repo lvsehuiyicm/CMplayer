@@ -289,6 +289,30 @@ void main() {
     expect(result.url, 'http://cdn.example/d.flac');
   });
 
+  test('非 jar 直链快路径：http 媒体直链不调 playRaw、原样直链', () async {
+    // mock playRaw 默认回 cdn.example/v.m3u8；快路径应原样回集地址
+    const direct = 'https://cdn.example/direct/index.m3u8';
+    final result = await resolver().resolve(playUrl: direct);
+    expect(result.type, PlayType.direct);
+    expect(result.url, direct);
+  });
+
+  test('jar 直链经蜘蛛失败回落直链（2.2.60 XBPQ 旺旺：快路径跳过 '
+      'playerContent 的 WAF 处理、OK 同线能播）', () async {
+    // 测试环境无 jar 桥通道，playerContent 必抛错 → 回落集地址直链，
+    // 不把本来能播的直链变成解析失败
+    const direct = 'https://svip.example/2026-12-09/x/index.m3u8';
+    final jarResolver = PlayResolver(T4Client(T4Site(
+      key: 'xbpq',
+      name: '旺旺',
+      api: 'csp_XBPQ',
+      sourceType: 'jar-online',
+    )));
+    final result = await jarResolver.resolve(playUrl: direct, flag: '线路③');
+    expect(result.type, PlayType.direct);
+    expect(result.url, direct);
+  });
+
   test('普通直链：不带 musicHint（回归）', () async {
     final result = await resolver().resolve(playUrl: 'plain_direct');
     expect(result.type, PlayType.direct);

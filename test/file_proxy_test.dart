@@ -117,9 +117,71 @@ void main() {
       expect((await get('/file')).$1, 403); // 空路径
     });
 
+    test('packs 根放行（2.2.60）：zip 源包子树可读、根外仍 403', () async {
+      // zip 源包落在 app 私有目录 packs/、不在 sdcard 闸门内，
+      // QJS ext/api 经 /file 拉取恒 403（trace_152 实锤）
+      final packs = await Directory('${tmp.path}/packs').create();
+      final rule = File('${packs.path}/腾腾.js');
+      await rule.writeAsString('var rule = {};');
+      LocalGateway.fileProxyRoot = '/nonexistent-root/';
+      LocalGateway.packsRoot = '$rootUrlPath/packs/';
+      addTearDown(() => LocalGateway.packsRoot = null);
+      final (code, body, _, _) = await get('/file$rootUrlPath/packs/腾腾.js');
+      expect(code, 200);
+      expect(body, 'var rule = {};');
+      // packs 根之外（同目录其他文件）仍拒
+      await File('${tmp.path}/secret.txt').writeAsString('x');
+      expect((await get('/file$rootUrlPath/secret.txt')).$1, 403);
+    });
+
     test('路径穿越归一后逃出闸门 → 403', () async {
       // .. 段经栈式消解后落在闸门外；HttpClient 不代客户端归一 .. 段
       expect((await get('/file$rootUrlPath/sub/../../escape')).$1, 403);
+    });
+
+    test('编码分隔符穿越（%2F/%5C/%2e%2e）逃出 packs 根 → 403', () async {
+      // pathSegments 解码后 %2F 变段内 /：旧实现整段入栈，前缀闸门
+      // 看不穿段内 ../，OS 读文件时消解 → 读出 packs 外文件
+      // （2026-12-10 审计定罪）。raw 请求不经 encodeFull 保住编码形态
+      Future<int> getRaw(String rawPath) async {
+        final client = HttpClient();
+        try {
+          final req = await client.getUrl(Uri.parse('$base$rawPath'));
+          final res = await req.close();
+          await res.drain<void>();
+          return res.statusCode;
+        } finally {
+          client.close();
+        }
+      }
+
+      final packs = await Directory('${tmp.path}/packs').create();
+      await File('${packs.path}/ok.js').writeAsString('1');
+      await File('${tmp.path}/secret.txt').writeAsString('x');
+      LocalGateway.fileProxyRoot = '/nonexistent-root/';
+      LocalGateway.packsRoot = '$rootUrlPath/packs/';
+      addTearDown(() => LocalGateway.packsRoot = null);
+      expect(await getRaw('/file$rootUrlPath/packs/ok.js'), 200);
+      expect(
+          await getRaw(
+              '/file$rootUrlPath/packs/x%2f..%2f..%2fsecret.txt'),
+          403,
+          reason: '%2F 段内穿越');
+      expect(
+          await getRaw(
+              '/file$rootUrlPath/packs/x%5c..%5c..%5csecret.txt'),
+          403,
+          reason: '%5C 段内穿越');
+      expect(await getRaw('/file$rootUrlPath/packs/%2e%2e/secret.txt'),
+          403,
+          reason: '%2e%2e 编码点段');
+      // packs2 兄弟前缀不误放（根带尾斜杠）
+      final packs2 = await Directory('${tmp.path}/packs2').create();
+      await File('${packs2.path}/s.txt').writeAsString('x');
+      expect(await getRaw('/file$rootUrlPath/packs2/s.txt'), 403);
+      // packsRoot 未初始化（null）时 packs 路径保持关闭
+      LocalGateway.packsRoot = null;
+      expect(await getRaw('/file$rootUrlPath/packs/ok.js'), 403);
     });
 
     test('闸门归一比较（PC-PLUGIN-DESIGN §4.8）：反斜杠真实路径 root 与盘符 '

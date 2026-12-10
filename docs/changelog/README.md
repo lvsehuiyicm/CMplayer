@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v2.2.60](v2.2.60.md) | 2026-12-10 | **解析源首页真修 + 播放取证补全**：trace_152 实锤腾腾/奇奇 homeContent 抛规则拉取失败——zip 源包在 app 私有目录被网关 /file 前缀闸门 403，file:// ext 改直读磁盘、闸门窄放行 packs 子树；XBPQ 播放失败补 play-diag/play-json 追踪（播放器错误原因与播放 JSON 形态落记录） | tag 待发版时填；产物 `cmplayer-2.2.60-arm64.apk` |
 | [v2.2.59](v2.2.59.md) | 2026-12-10 | **XBPQ 委托真修 + 字块图 + QJS 追踪**：trace_147 实锤 provider=HOST 仍抛 NoSuchFieldError——2.2.58 用 findClass 探 Init 字段把残缺类定义进缓存、委托失效，改读 dex 字段表不加载类，无主 jar 时残缺 Init 回落宿主垫片；无图卡片按名字首字生成彩色字块（xu 照 OK影视要求）；QJS 调用补 call-start/returned/throw 追踪（腾腾定罪用） | tag 待发版时填；产物 `cmplayer-2.2.59-arm64.apk` |
 | [v2.2.58](v2.2.58.md) | 2026-12-10 | **VOX 图片与 XBPQ 真因修**：设置卡图是远程图床两跳 302（http→https），原生图片下载 HttpURLConnection 不跟跨协议跳转恒 302 失败——改手动逐跳跟随；XBPQ 首页空白实锤 trace NoSuchFieldError Init.e——xbpq.jar 自带 Init 残缺（缺 d/e 字段）、vox.jar Init 的 d 类型对不上，宿主补完整 Init 垫片，站点 jar 挂主 jar 加载器按字段核对选 Init 来源 | tag 待发版时填；产物 `cmplayer-2.2.58-arm64.apk` |
 | [v2.2.57](v2.2.57.md) | 2026-12-10 | **VOX 全源适配 + zip 整包导入 + 点卡去移动感**：jar 点卡先发 detail 竞速 finish 事件 120ms，finish 先到不跳页（xu 反馈详情页滑入滑出像卡片移动），退页改 removeRoute 瞬时；VOX 85 源审计补三缺口——本机 /proxy 解析改写网关端口入池（测试解析 do=voxjx）、网关无 siteKey 按 do 逐 jar 路由、QJS ext 的 json 规则 Map 编码回文本（直播转点播）；本地包支持直接导 zip（0x7075→UTF-8→GBK 表解名、找 demo.json 登记） | tag 待发版时填；产物 `cmplayer-2.2.57-arm64.apk` |

@@ -142,14 +142,35 @@ class PlayResolver {
     // 播放器，跳过爬虫 playerContent 那一次调用（py 首调还要等 Python
     // 起床）。music://、webview://、push:// 与本地文件不走这里；
     // 直播失败走既有播放错误链（含解析按钮），不比原来更差。
-    if (_isDirectPlayUrl(playUrl)) {
+    // jar 源例外（2.2.60，XBPQ 旺旺实锤）：catvod 契约里 type-3 站
+    // 永远调 spider.playerContent（FongMi SiteApi 同口径），蜘蛛在
+    // 这一步做 WAF/cookie 等播放前处理（XBPQ 的 btwaf、规则
+    // 「直接播放:0」即声明要走这一步）；快路径跳过它，详情直出的
+    // m3u8 在 CMplayer 播不出、OK 同集同线正常（trace_152 +
+    // OK 录屏对照定罪）。jar 直链改走蜘蛛，蜘蛛抛错/无返回/回空
+    // 地址时回落直链（不比快路径更差）。
+    final directUrl = _isDirectPlayUrl(playUrl);
+    if (directUrl && !client.site.isJar) {
       return applyPlayRewrites(
         T4PlayResult(type: PlayType.direct, url: playUrl),
         client.site.api,
       );
     }
+    if (directUrl) {
+      DetailTrace.step('play-route', 'jar 直链经蜘蛛 playerContent flag=$flag');
+    }
 
-    final json = await client.playRaw(playUrl: playUrl, flag: flag);
+    Map<String, dynamic>? json;
+    try {
+      json = await client.playRaw(playUrl: playUrl, flag: flag);
+    } catch (e) {
+      if (!directUrl) rethrow;
+      DetailTrace.step('play-fallback', 'jar playerContent 抛错回落直链: $e');
+      return applyPlayRewrites(
+        T4PlayResult(type: PlayType.direct, url: playUrl),
+        client.site.api,
+      );
+    }
     if (json == null) {
       return T4PlayResult(type: PlayType.direct, url: playUrl);
     }
@@ -162,6 +183,18 @@ class PlayResolver {
     final danmaku = _stringOf(json['danmaku']) ?? '';
     final js = _stringOf(json['js']);
     final parseExtra = _parseStringMap(json['parse_extra']);
+    // jar 直链经蜘蛛后回空地址（无 url/urls 载荷）：回落集地址直链，
+    // 不让蜘蛛的空返回把本来能播的直链变成嗅探/解析死路
+    if (directUrl &&
+        url.isEmpty &&
+        json['url'] is! List &&
+        json['urls'] is! List) {
+      DetailTrace.step('play-fallback', 'jar playerContent 回空地址回落直链');
+      return applyPlayRewrites(
+        T4PlayResult(type: PlayType.direct, url: playUrl, headers: headers),
+        client.site.api,
+      );
+    }
     // 源侧字幕下发（SUBTITLE-DESIGN.md §八 P2）：[{name,url,lang,format}]
     // 可选数组，缺失/形态不符解析为空表（服务端支持前零感）
     final subs = _parseSubs(json['subs']);

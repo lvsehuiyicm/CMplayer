@@ -287,8 +287,19 @@ class QjsIpcSession {
     // http ext 必挂 LateInitializationError: Field 'dio' → 检测期在线
     // dr2 源整批误判失效。预取逻辑与 pool._spawn 同款（网关代理 + 宿主
     // dio 拉取，失败显式抛错），内容形态对 drpy2 init 语义等价
-    var ext = LocalGatewayPort.gatewayUrlOf(site.ext);
-    if (ext.startsWith('http://') || ext.startsWith('https://')) {
+    // file:// ext 直读磁盘（2.2.60，与 pool._spawn 同口径）：zip 源包
+    // 落在 app 私有目录、网关 /file 前缀闸门 403 拒，VOX 全部 JS 源
+    // 首页空白实锤（trace_152）。T4Request.get 对 file:// 走读盘短路。
+    var ext = site.ext;
+    if (ext.startsWith('file://')) {
+      final text = qjsExtTextOf(await T4Request.get(ext));
+      if (text.isEmpty) {
+        throw QjsException('规则源拉取失败（源服务未就绪或地址失效）: $ext');
+      }
+      ext = text;
+    } else if ((ext = LocalGatewayPort.gatewayUrlOf(ext))
+            .startsWith('http://') ||
+        ext.startsWith('https://')) {
       final src = await T4Request.get(ext);
       // 与 pool._spawn 同口径（2.2.57 修 pool 时漏了 IPC 这条）：ext 是
       // .json 规则文件时 T4Request.get 返回已解码 Map/List，此前

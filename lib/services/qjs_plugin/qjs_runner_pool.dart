@@ -232,11 +232,22 @@ class QjsRunnerPool {
     // MIUI 上被内核拒绝（drpys 拒/网关通/外网通三方对照），且 drpy2 init
     // 对拉取失败是静默空壳 → 整源空数据无任何报错。宿主 dio 拉取带重试，
     // 失败显式抛错（上层可重试重建），内容形态 drpy2 直接 eval 语义等价。
-    // file:// ext 同链统一（FILE-PROXY §C7）：转代理 http 命中下方预取
-    // 分支——含 dr2 local 单文件源（ext=file:// 规则文件），内容形态 init
-    // 语义等价（2026-09-21 实锤），D2 回归项覆盖。
-    var ext = LocalGatewayPort.gatewayUrlOf(site.ext);
-    if (ext.startsWith('http://') || ext.startsWith('https://')) {
+    // file:// ext 直读磁盘（2.2.60，见下方分支）：内容形态 init 语义
+    // 等价（2026-09-21 实锤），D2 回归项覆盖。
+    // file:// ext 直读磁盘（2.2.60）：此前转网关 /file 拉取，zip 源包
+    // 落在 app 私有目录 appSupport/packs/、被 /file 前缀闸门 403 拒，
+    // VOX 全部 JS 源（腾腾/奇奇等）首页空白实锤（trace_152）。
+    // T4Request.get 对 file:// 走读盘短路，内容形态 init 语义等价。
+    var ext = site.ext;
+    if (ext.startsWith('file://')) {
+      final text = qjsExtTextOf(await T4Request.get(ext));
+      if (text.isEmpty) {
+        throw QjsException('规则源拉取失败（源服务未就绪或地址失效）: $ext');
+      }
+      ext = text;
+    } else if ((ext = LocalGatewayPort.gatewayUrlOf(ext))
+            .startsWith('http://') ||
+        ext.startsWith('https://')) {
       final src = await T4Request.get(ext);
       // 2.2.57：ext 是 .json 规则文件时 T4Request.get 返回已
       // 解码的 Map/List（dio 按 JSON 解码），此前 `src is! String`

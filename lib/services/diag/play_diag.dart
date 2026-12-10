@@ -2,6 +2,7 @@ import 'dart:collection' show LinkedHashMap, ListQueue;
 import 'dart:io' show Platform;
 
 import 'package:ds_player/common/constants.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/diag/device_env.dart';
 import 'package:ds_player/services/player/kernel_plugin.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -93,6 +94,16 @@ abstract final class PlayDiag {
     final sig = sanitizeUrl(url);
     final keys = headers.keys.map((k) => k.toLowerCase()).toSet().toList()
       ..sort();
+    // UA 状态（absent/empty/lenN）：只记键名看不出空 UA（空 UA 是
+    // 播放头决策的既定形态、个别 CDN 拒空 UA），取证要能分清
+    final uaEntry = headers.entries
+        .where((e) => e.key.toLowerCase() == 'user-agent')
+        .firstOrNull;
+    final uaState = uaEntry == null
+        ? 'absent'
+        : uaEntry.value.isEmpty
+            ? 'empty'
+            : 'len${uaEntry.value.length}';
     _closeCurrent('switched');
     final s = PlayDiagSession(++_idSeq, kernel, sig,
         isLive: isLive, headerKeys: keys);
@@ -109,8 +120,10 @@ abstract final class PlayDiag {
     s.events.add(DiagEvent(
         DateTime.now(),
         'session.start',
-        'kernel=$kernel live=$isLive '
+        'kernel=$kernel live=$isLive ua=$uaState '
             'headers=${keys.isEmpty ? '[]' : keys}'));
+    DetailTrace.line('play-diag',
+        'session.start kernel=$kernel live=$isLive ua=$uaState headers=${keys.isEmpty ? '[]' : keys} url=$sig');
     _hookLifecycle();
   }
 
@@ -126,6 +139,11 @@ abstract final class PlayDiag {
     while (s.events.length > _eventCap) {
       s.events.removeFirst();
     }
+    // 镜像落追踪文件（2.2.60 取证）：播放错误此前只在内存诊断缓冲，
+    // last-detail-trace 里看不到 Exo 为什么失败（XBPQ 播放失败
+    // trace_152 只有 play-url、无错误行实锤）。数据已过 redact。
+    DetailTrace.line('play-diag',
+        '$type ${scrubbed.length > 200 ? '${scrubbed.substring(0, 200)}…' : scrubbed}');
   }
 
   /// 结束当前会话（ended/error/timeout）；已闭合则幂等
