@@ -131,11 +131,29 @@ public class JarLoader extends SpiderLoader {
             return info.hasD && info.hasE;
         }
 
-        /** 本 jar 自带 Init 的 dex 字段表核对结果（不加载类）。 */
+        /** 宿主垫片 Init 定义的成员（与 catvod Init.java 同步维护）。 */
+        private static final java.util.Set<String> HOST_INIT_DEFINES =
+                new java.util.HashSet<>(java.util.Arrays.asList(
+                        "d:Landroid/content/SharedPreferences;",
+                        "e:Ljava/lang/String;",
+                        "<init>()V",
+                        "init(Landroid/content/Context;)V",
+                        "context()Landroid/app/Application;",
+                        "getActivity()Landroid/app/Activity;",
+                        "execute(Ljava/lang/Runnable;)V",
+                        "run(Ljava/lang/Runnable;)V",
+                        "run(Ljava/lang/Runnable;I)V",
+                        "show(Ljava/lang/String;)V"));
+
+        /** 本 jar 自带 Init 的 dex 核对结果（不加载类）。 */
         private static final class InitInfo {
             boolean exists;
             boolean hasD;
             boolean hasE;
+            /** 自带 Init 定义的成员（字段 name:type / 方法 name+描述符）。 */
+            final java.util.Set<String> defines = new java.util.HashSet<>();
+            /** 本 jar 代码引用的 Init 成员（同形态）。 */
+            final java.util.Set<String> refs = new java.util.HashSet<>();
         }
 
         private volatile InitInfo ownInitInfo;
@@ -169,7 +187,6 @@ public class JarLoader extends SpiderLoader {
                         dex = in.readAllBytes();
                     }
                     inspectDex(dex, info);
-                    if (info.exists) break;
                 }
             } catch (Exception ignored) {
                 // 读不到按无 Init 处理（回落宿主垫片）
@@ -182,10 +199,43 @@ public class JarLoader extends SpiderLoader {
             int stringIdsOff = u32(d, 0x3c);
             int typeIdsSize = u32(d, 0x40);
             int typeIdsOff = u32(d, 0x44);
+            int protoIdsOff = u32(d, 0x4c);
             int fieldIdsSize = u32(d, 0x50);
             int fieldIdsOff = u32(d, 0x54);
+            int methodIdsSize = u32(d, 0x58);
+            int methodIdsOff = u32(d, 0x5c);
             int classDefsSize = u32(d, 0x60);
             int classDefsOff = u32(d, 0x64);
+            // 引用收集：field_ids/method_ids 里类为 Init 的成员——本 jar
+            // 代码真正用到的 Init 表面。只查 d/e 字段会误判嗷呜这类
+            // 自带完整 Init（有 getSpider 等方法、无 d/e 字段）的 jar
+            // （2.2.60 真机实锤：provider=HOST 后蜘蛛构造抛
+            // NoSuchMethodError Init.getSpider，嗷呜整源空白）。
+            for (int i = 0; i < fieldIdsSize; i++) {
+                int fid = fieldIdsOff + i * 8;
+                int classIdx = u16(d, fid);
+                if (classIdx >= typeIdsSize) continue;
+                String cls = dexString(d, stringIdsOff,
+                        u32(d, typeIdsOff + classIdx * 4));
+                if (!"Lcom/github/catvod/spider/Init;".equals(cls)) continue;
+                int fTypeIdx = u16(d, fid + 2);
+                String fName = dexString(d, stringIdsOff, u32(d, fid + 4));
+                String fType = fTypeIdx < typeIdsSize
+                        ? dexString(d, stringIdsOff, u32(d, typeIdsOff + fTypeIdx * 4))
+                        : "";
+                info.refs.add(fName + ":" + fType);
+            }
+            for (int i = 0; i < methodIdsSize; i++) {
+                int mid = methodIdsOff + i * 8;
+                int classIdx = u16(d, mid);
+                if (classIdx >= typeIdsSize) continue;
+                String cls = dexString(d, stringIdsOff,
+                        u32(d, typeIdsOff + classIdx * 4));
+                if (!"Lcom/github/catvod/spider/Init;".equals(cls)) continue;
+                String mName = dexString(d, stringIdsOff, u32(d, mid + 4));
+                info.refs.add(mName + methodDesc(d, stringIdsOff, typeIdsOff,
+                        typeIdsSize, protoIdsOff, u16(d, mid + 2)));
+            }
             for (int i = 0; i < classDefsSize; i++) {
                 int def = classDefsOff + i * 32;
                 int classIdx = u32(d, def);
@@ -198,11 +248,11 @@ public class JarLoader extends SpiderLoader {
                 if (classDataOff == 0) return;
                 int[] pos = {classDataOff};
                 int staticFields = uleb(d, pos);
-                uleb(d, pos); // instance_fields_size
-                uleb(d, pos); // direct_methods_size
-                uleb(d, pos); // virtual_methods_size
+                int instanceFields = uleb(d, pos);
+                int directMethods = uleb(d, pos);
+                int virtualMethods = uleb(d, pos);
                 int fieldIdx = 0;
-                for (int f = 0; f < staticFields; f++) {
+                for (int f = 0; f < staticFields + instanceFields; f++) {
                     fieldIdx += uleb(d, pos);
                     uleb(d, pos); // access_flags
                     if (fieldIdx >= fieldIdsSize) continue;
@@ -213,16 +263,56 @@ public class JarLoader extends SpiderLoader {
                     String fType = fTypeIdx < typeIdsSize
                             ? dexString(d, stringIdsOff, u32(d, typeIdsOff + fTypeIdx * 4))
                             : "";
-                    if ("d".equals(fName)
-                            && "Landroid/content/SharedPreferences;".equals(fType)) {
-                        info.hasD = true;
+                    info.defines.add(fName + ":" + fType);
+                    if (f < staticFields) {
+                        if ("d".equals(fName)
+                                && "Landroid/content/SharedPreferences;".equals(fType)) {
+                            info.hasD = true;
+                        }
+                        if ("e".equals(fName) && "Ljava/lang/String;".equals(fType)) {
+                            info.hasE = true;
+                        }
                     }
-                    if ("e".equals(fName) && "Ljava/lang/String;".equals(fType)) {
-                        info.hasE = true;
-                    }
+                }
+                int methodIdx = 0;
+                for (int m = 0; m < directMethods + virtualMethods; m++) {
+                    methodIdx += uleb(d, pos);
+                    uleb(d, pos); // access_flags
+                    uleb(d, pos); // code_off
+                    if (methodIdx >= methodIdsSize) continue;
+                    int mid = methodIdsOff + methodIdx * 8;
+                    String mName = dexString(d, stringIdsOff, u32(d, mid + 4));
+                    info.defines.add(mName + methodDesc(d, stringIdsOff,
+                            typeIdsOff, typeIdsSize, protoIdsOff, u16(d, mid + 2)));
                 }
                 return;
             }
+        }
+
+        /** method_id 的 proto → 描述符 "(参数)返回"。 */
+        private static String methodDesc(byte[] d, int stringIdsOff,
+                                         int typeIdsOff, int typeIdsSize,
+                                         int protoIdsOff, int protoIdx) {
+            int pid = protoIdsOff + protoIdx * 12;
+            int returnIdx = u32(d, pid + 4);
+            int paramsOff = u32(d, pid + 8);
+            StringBuilder sb = new StringBuilder("(");
+            if (paramsOff != 0) {
+                int count = u32(d, paramsOff);
+                for (int i = 0; i < count; i++) {
+                    int tIdx = u16(d, paramsOff + 4 + i * 2);
+                    if (tIdx < typeIdsSize) {
+                        sb.append(dexString(d, stringIdsOff,
+                                u32(d, typeIdsOff + tIdx * 4)));
+                    }
+                }
+            }
+            sb.append(')');
+            if (returnIdx < typeIdsSize) {
+                sb.append(dexString(d, stringIdsOff,
+                        u32(d, typeIdsOff + returnIdx * 4)));
+            }
+            return sb.toString();
         }
 
         private static int u16(byte[] d, int off) {
@@ -259,7 +349,22 @@ public class JarLoader extends SpiderLoader {
             synchronized (this) {
                 if (initProvider != null) return initProvider;
                 InitInfo own = ownInit();
-                if (hasInitFields(own)) {
+                // 引用口径优先（2.2.61）：本 jar 代码引用的 Init 成员，
+                // 谁定义齐全用谁。嗷呜自带 Init 无 d/e 字段但有
+                // getSpider 等全套方法、满足自身引用 → OWN（只查 d/e
+                // 的旧口径把它误判 HOST，蜘蛛构造抛 NoSuchMethodError
+                // 整源空白，2.2.60 真机实锤）；XBPQ 引用 d/e 而自带
+                // Init 缺失 → 仍落 HOST，行为不变。
+                if (own.exists && own.defines.containsAll(own.refs)) {
+                    provider = InitProvider.OWN;
+                } else if (mainLoader != null
+                        && mainLoader.ownInit().defines.containsAll(own.refs)
+                        && !own.refs.isEmpty()) {
+                    provider = InitProvider.MAIN;
+                } else if (!own.refs.isEmpty()
+                        && HOST_INIT_DEFINES.containsAll(own.refs)) {
+                    provider = InitProvider.HOST;
+                } else if (hasInitFields(own)) {
                     provider = InitProvider.OWN;
                 } else if (mainLoader != null) {
                     InitInfo main = mainLoader.ownInit();
@@ -283,7 +388,9 @@ public class JarLoader extends SpiderLoader {
                     provider = own.hasE ? InitProvider.OWN : InitProvider.HOST;
                 }
                 trace("init provider=" + provider
-                        + " ownInit=" + own.exists + "/" + own.hasD + "/" + own.hasE);
+                        + " ownInit=" + own.exists + "/" + own.hasD + "/" + own.hasE
+                        + " refs=" + own.refs.size()
+                        + " defines=" + own.defines.size());
                 initProvider = provider;
                 return provider;
             }
