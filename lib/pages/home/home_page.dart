@@ -351,54 +351,15 @@ class _HomePageState extends State<HomePage> {
             trailingWidget: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 搜索入口（2.1.3）：与点播页同款——进搜索页（默认搜当前接口下
-                // 所有可搜源；指定搜索源里可只搜当前源）。图标与布局按钮同款。
-                DsFocusBox(
-                  onActivate: _openSearch,
-                  borderRadius: 6,
-                  child: IconButton(
-                    tooltip: '搜索',
-                    iconSize: 18,
-                    constraints:
-                        const BoxConstraints(minWidth: 30, minHeight: 30),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.search),
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: _openSearch,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                // 历史入口（2.2.70）：搜索右边，与搜索同大小
-                DsFocusBox(
-                  onActivate: _openHistory,
-                  borderRadius: 6,
-                  child: IconButton(
-                    tooltip: '历史',
-                    iconSize: 18,
-                    constraints:
-                        const BoxConstraints(minWidth: 30, minHeight: 30),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.history),
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: _openHistory,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                // 卡片布局切换（与点播页同款面板）
-                DsFocusBox(
-                  onActivate: _pickCardLayout,
-                  borderRadius: 6,
-                  child: IconButton(
-                    tooltip: '布局',
-                    iconSize: 18,
-                    constraints:
-                        const BoxConstraints(minWidth: 30, minHeight: 30),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.grid_view_outlined),
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: _pickCardLayout,
-                  ),
-                ),
+                // 搜索/历史/布局三钮（2.2.71 紧凑化：IconButton 默认
+                // 占位太宽，xu 实测间距过大——改 24 宽小盒，图标边距
+                // 约 2mm）
+                _headerIcon(context, Icons.search, '搜索', _openSearch),
+                const SizedBox(width: 2),
+                _headerIcon(context, Icons.history, '历史', _openHistory),
+                const SizedBox(width: 2),
+                _headerIcon(
+                    context, Icons.grid_view_outlined, '布局', _pickCardLayout),
                 const SizedBox(width: 4),
                 _homeSiteEntry(context),
               ],
@@ -972,6 +933,36 @@ class _HomePageState extends State<HomePage> {
   void _openSearch() => _navDebored(() => Get.toNamed(Routes.search));
 
   void _openHistory() => _navDebored(() => Get.toNamed(Routes.history));
+
+  /// 首页接口行小图标钮（搜索/历史/布局共用）：24×30 小盒居中
+  /// 18 号图标，相邻图标边距约 2mm（xu 2026-12-11 定）。
+  Widget _headerIcon(
+    BuildContext context,
+    IconData icon,
+    String tooltip,
+    VoidCallback onTap,
+  ) {
+    return DsFocusBox(
+      onActivate: onTap,
+      borderRadius: 6,
+      child: Tooltip(
+        message: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 24,
+            height: 30,
+            child: Icon(
+              icon,
+              size: 18,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// 卡片布局切换（与点播页共享面板，7 种布局）
   Future<void> _pickCardLayout() async {
