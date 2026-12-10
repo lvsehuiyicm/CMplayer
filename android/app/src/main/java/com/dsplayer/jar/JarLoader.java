@@ -1,7 +1,6 @@
 package com.dsplayer.jar;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
@@ -26,7 +25,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -106,6 +104,9 @@ public class JarLoader extends SpiderLoader {
         /** 配置主 jar 的加载器（本站 jar ≠ 主 jar 时非空）：Init 委托与缺类兜底用。 */
         private final TraceDexClassLoader mainLoader;
 
+        /** 本 jar 文件路径（Init 字段表核对用，dexPath 即 jar 路径）。 */
+        private final String dexPathForInspect;
+
         private volatile InitProvider initProvider;
 
         TraceDexClassLoader(String dexPath, String optimizedDirectory,
@@ -118,6 +119,7 @@ public class JarLoader extends SpiderLoader {
                             TraceDexClassLoader mainLoader) {
             super(dexPath, optimizedDirectory, librarySearchPath, parent);
             this.mainLoader = mainLoader;
+            this.dexPathForInspect = dexPath;
         }
 
         private static boolean isInitClass(String name) {
@@ -125,30 +127,130 @@ public class JarLoader extends SpiderLoader {
         }
 
         /** Init 类是否带蜘蛛代码要的静态字段 d:SharedPreferences + e:String。 */
-        private static boolean hasInitFields(Class<?> init) {
-            return hasStaticField(init, "d", SharedPreferences.class)
-                    && hasStaticField(init, "e", String.class);
+        private static boolean hasInitFields(InitInfo info) {
+            return info.hasD && info.hasE;
         }
 
-        private static boolean hasStaticField(Class<?> type, String name,
-                                              Class<?> fieldType) {
-            for (Class<?> c = type; c != null; c = c.getSuperclass()) {
-                try {
-                    Field field = c.getDeclaredField(name);
-                    return field.getType() == fieldType
-                            && Modifier.isStatic(field.getModifiers());
-                } catch (NoSuchFieldException ignored) {
+        /** 本 jar 自带 Init 的 dex 字段表核对结果（不加载类）。 */
+        private static final class InitInfo {
+            boolean exists;
+            boolean hasD;
+            boolean hasE;
+        }
+
+        private volatile InitInfo ownInitInfo;
+
+        private InitInfo ownInit() {
+            InitInfo info = ownInitInfo;
+            if (info != null) return info;
+            synchronized (this) {
+                if (ownInitInfo == null) ownInitInfo = inspectInit(dexPathForInspect);
+                return ownInitInfo;
+            }
+        }
+
+        /**
+         * 只读 jar 的 dex 字段表核对 spider.Init 的静态字段，不定义类。
+         * 2.2.58 用 findClass 探字段会把残缺 Init 定义进本加载器缓存，
+         * 后续 loadClass 命中缓存、HOST 委托失效（trace_147 实锤：
+         * provider=HOST 仍抛 NoSuchFieldError，Init 定义在 xbpq.jar）。
+         */
+        private static InitInfo inspectInit(String jarPath) {
+            InitInfo info = new InitInfo();
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jarPath)) {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> entries =
+                        zip.entries();
+                while (entries.hasMoreElements()) {
+                    java.util.zip.ZipEntry entry = entries.nextElement();
+                    String name = entry.getName();
+                    if (!name.startsWith("classes") || !name.endsWith(".dex")) continue;
+                    byte[] dex;
+                    try (java.io.InputStream in = zip.getInputStream(entry)) {
+                        dex = in.readAllBytes();
+                    }
+                    inspectDex(dex, info);
+                    if (info.exists) break;
                 }
+            } catch (Exception ignored) {
+                // 读不到按无 Init 处理（回落宿主垫片）
             }
-            return false;
+            return info;
         }
 
-        private Class<?> tryOwnInit() {
-            try {
-                return findClass(INIT_CLASS);
-            } catch (ClassNotFoundException e) {
-                return null;
+        private static void inspectDex(byte[] d, InitInfo info) {
+            if (d.length < 0x70) return;
+            int stringIdsOff = u32(d, 0x3c);
+            int typeIdsSize = u32(d, 0x40);
+            int typeIdsOff = u32(d, 0x44);
+            int fieldIdsSize = u32(d, 0x50);
+            int fieldIdsOff = u32(d, 0x54);
+            int classDefsSize = u32(d, 0x60);
+            int classDefsOff = u32(d, 0x64);
+            for (int i = 0; i < classDefsSize; i++) {
+                int def = classDefsOff + i * 32;
+                int classIdx = u32(d, def);
+                if (classIdx >= typeIdsSize) continue;
+                String type = dexString(d, stringIdsOff,
+                        u32(d, typeIdsOff + classIdx * 4));
+                if (!"Lcom/github/catvod/spider/Init;".equals(type)) continue;
+                info.exists = true;
+                int classDataOff = u32(d, def + 24);
+                if (classDataOff == 0) return;
+                int[] pos = {classDataOff};
+                int staticFields = uleb(d, pos);
+                uleb(d, pos); // instance_fields_size
+                uleb(d, pos); // direct_methods_size
+                uleb(d, pos); // virtual_methods_size
+                int fieldIdx = 0;
+                for (int f = 0; f < staticFields; f++) {
+                    fieldIdx += uleb(d, pos);
+                    uleb(d, pos); // access_flags
+                    if (fieldIdx >= fieldIdsSize) continue;
+                    int fid = fieldIdsOff + fieldIdx * 8;
+                    int fTypeIdx = u16(d, fid + 2);
+                    int fNameIdx = u32(d, fid + 4);
+                    String fName = dexString(d, stringIdsOff, fNameIdx);
+                    String fType = fTypeIdx < typeIdsSize
+                            ? dexString(d, stringIdsOff, u32(d, typeIdsOff + fTypeIdx * 4))
+                            : "";
+                    if ("d".equals(fName)
+                            && "Landroid/content/SharedPreferences;".equals(fType)) {
+                        info.hasD = true;
+                    }
+                    if ("e".equals(fName) && "Ljava/lang/String;".equals(fType)) {
+                        info.hasE = true;
+                    }
+                }
+                return;
             }
+        }
+
+        private static int u16(byte[] d, int off) {
+            return (d[off] & 0xff) | ((d[off + 1] & 0xff) << 8);
+        }
+
+        private static int u32(byte[] d, int off) {
+            return (d[off] & 0xff) | ((d[off + 1] & 0xff) << 8)
+                    | ((d[off + 2] & 0xff) << 16) | ((d[off + 3] & 0xff) << 24);
+        }
+
+        private static int uleb(byte[] d, int[] pos) {
+            int result = 0;
+            int shift = 0;
+            int b;
+            do {
+                b = d[pos[0]++] & 0xff;
+                result |= (b & 0x7f) << shift;
+                shift += 7;
+            } while ((b & 0x80) != 0);
+            return result;
+        }
+
+        private static String dexString(byte[] d, int stringIdsOff, int idx) {
+            int off = u32(d, stringIdsOff + idx * 4);
+            int[] pos = {off};
+            int len = uleb(d, pos);
+            return new String(d, pos[0], len, java.nio.charset.StandardCharsets.UTF_8);
         }
 
         private InitProvider resolveInitProvider() {
@@ -156,20 +258,18 @@ public class JarLoader extends SpiderLoader {
             if (provider != null) return provider;
             synchronized (this) {
                 if (initProvider != null) return initProvider;
-                Class<?> own = tryOwnInit();
-                if (own != null && hasInitFields(own)) {
+                InitInfo own = ownInit();
+                if (hasInitFields(own)) {
                     provider = InitProvider.OWN;
                 } else if (mainLoader != null) {
-                    Class<?> main = mainLoader.tryOwnInit();
-                    if (main != null && hasInitFields(main)) {
+                    InitInfo main = mainLoader.ownInit();
+                    if (hasInitFields(main)) {
                         provider = InitProvider.MAIN;
-                    } else if (own == null) {
+                    } else if (!own.exists) {
                         // 本 jar 没带 Init：用主 jar 的（与主 jar 蜘蛛共享状态），
                         // 主 jar 也没有才回落宿主垫片。
-                        provider = main != null ? InitProvider.MAIN : InitProvider.HOST;
-                    } else if (hasStaticField(own, "e", String.class)
-                            && main != null
-                            && hasStaticField(main, "e", String.class)) {
+                        provider = main.exists ? InitProvider.MAIN : InitProvider.HOST;
+                    } else if (own.hasE && main.hasE) {
                         // vox 家族：两边 Init 都有 e、d 是 int 口径——共享主 jar
                         // Init 状态（checkConfigRemote 等主 jar 方法也在那边）。
                         provider = InitProvider.MAIN;
@@ -177,9 +277,13 @@ public class JarLoader extends SpiderLoader {
                         provider = InitProvider.HOST;
                     }
                 } else {
-                    provider = own != null ? InitProvider.OWN : InitProvider.HOST;
+                    // 无主 jar：自带 Init 有 e 的是 vox 家族自洽口径（d 按 int
+                    // 用自己的），用自己的；没有 e 的残缺 Init 回落宿主垫片
+                    // （旧存站点 mainJar 为空时也走这条，trace_147 实锤）。
+                    provider = own.hasE ? InitProvider.OWN : InitProvider.HOST;
                 }
-                trace("init provider=" + provider);
+                trace("init provider=" + provider
+                        + " ownInit=" + own.exists + "/" + own.hasD + "/" + own.hasE);
                 initProvider = provider;
                 return provider;
             }

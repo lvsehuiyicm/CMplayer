@@ -12,7 +12,7 @@ import 'package:ds_player/services/log/log_level.dart';
 import 'package:ds_player/services/qjs_plugin/engine_log_drain.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart'
-    show QjsRunnerPool, QjsException;
+    show QjsRunnerPool, QjsException, qjsExtTextOf;
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
@@ -290,10 +290,14 @@ class QjsIpcSession {
     var ext = LocalGatewayPort.gatewayUrlOf(site.ext);
     if (ext.startsWith('http://') || ext.startsWith('https://')) {
       final src = await T4Request.get(ext);
-      if (src is! String || src.isEmpty) {
+      // 与 pool._spawn 同口径（2.2.57 修 pool 时漏了 IPC 这条）：ext 是
+      // .json 规则文件时 T4Request.get 返回已解码 Map/List，此前
+      // `src is! String` 直接抛错、走 IPC 的 json 型 ext 源整源死。
+      final text = qjsExtTextOf(src);
+      if (text.isEmpty) {
         throw QjsException('规则源拉取失败（源服务未就绪或地址失效）: $ext');
       }
-      ext = src;
+      ext = text;
     }
     final openMsg = QjsEngineIpc.channel.invokeMethod<Object?>('openSession', {
       'siteKey': site.key,

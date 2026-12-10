@@ -19,6 +19,19 @@ IconData vodPlaceholderIcon(T4Vod vod) {
   return identical(icon, kFallbackFileIcon) ? Icons.movie_outlined : icon;
 }
 
+/// 无图展示（2.2.59 字块图）：普通影片用名字字块；folder/文件条目
+/// 保留类型图标（文件夹/文件类型信息不能丢，FOLDER-DESIGN §3.4）。
+Widget vodEmptyPicWidget(BuildContext context, T4Vod vod,
+    {double iconSize = 36}) {
+  final icon = vodPlaceholderIcon(vod);
+  if (icon == Icons.movie_outlined) return CharTile(vod.vodName);
+  final cs = Theme.of(context).colorScheme;
+  return ColoredBox(
+    color: cs.surfaceContainerHighest,
+    child: Center(child: Icon(icon, size: iconSize, color: cs.outline)),
+  );
+}
+
 /// 点播卡片布局（对齐参考稿全 7 种）：
 /// grid=海报网格 / posterLarge=大海报 / still=横向剧照 / list=图文列表 /
 /// compact=紧凑列表 / text=无图文本 / wide=宽幅卡片
@@ -171,21 +184,10 @@ class VodCard extends StatelessWidget {
   }
 
   Widget _cover(BuildContext context) {
-    if (vod.vodPic.isEmpty) {
-      final cs = Theme.of(context).colorScheme;
-      return ColoredBox(
-        color: cs.surfaceContainerHighest,
-        child: Center(
-          child: Icon(
-            vodPlaceholderIcon(vod),
-            size: 36,
-            color: cs.outline,
-          ),
-        ),
-      );
-    }
+    if (vod.vodPic.isEmpty) return vodEmptyPicWidget(context, vod);
     return T4Image(
       vod.vodPic,
+      fallbackTitle: vod.isFolder ? null : vod.vodName,
       // 海报卡逻辑宽上限 240dp（网格最宽列 190dp + 余量）：按 dpr 限解码宽度，
       // 原图全尺寸解码是列表滑动卡顿的头号根因（docs/ui/VOD-PAGING-DESIGN.md）
       cacheWidth: (240 * MediaQuery.devicePixelRatioOf(context)).round(),
@@ -294,7 +296,6 @@ class VodCardCompactItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final sub = (subtitle != null && subtitle!.isNotEmpty)
         ? subtitle!
         : vod.vodRemarks;
@@ -312,16 +313,10 @@ class VodCardCompactItem extends StatelessWidget {
                 width: 44,
                 height: 58,
                 child: vod.vodPic.isEmpty
-                    ? ColoredBox(
-                        color: cs.surfaceContainerHighest,
-                        child: Icon(
-                          vodPlaceholderIcon(vod),
-                          size: 18,
-                          color: cs.outline,
-                        ),
-                      )
+                    ? vodEmptyPicWidget(context, vod, iconSize: 18)
                     : T4Image(
                         vod.vodPic,
+                        fallbackTitle: vod.isFolder ? null : vod.vodName,
                         cacheWidth:
                             (88 * MediaQuery.devicePixelRatioOf(context))
                                 .round(),
@@ -409,10 +404,11 @@ class VodCardStillItem extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (vod.vodPic.isEmpty)
-                    _StillPlaceholder(icon: vodPlaceholderIcon(vod))
+                    vodEmptyPicWidget(context, vod)
                   else
                     T4Image(
                       vod.vodPic,
+                      fallbackTitle: vod.isFolder ? null : vod.vodName,
                       fit: fit,
                       // 横图卡单元宽可达 ~300dp，放宽解码上限
                       cacheWidth: (320 * MediaQuery.devicePixelRatioOf(context))
@@ -438,23 +434,6 @@ class VodCardStillItem extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StillPlaceholder extends StatelessWidget {
-  const _StillPlaceholder({this.icon = Icons.movie_outlined});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: cs.surfaceContainerHighest,
-      child: Center(
-        child: Icon(icon, size: 32, color: cs.outline),
       ),
     );
   }
@@ -507,10 +486,11 @@ class VodCardWideItem extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (vod.vodPic.isEmpty)
-                    _StillPlaceholder(icon: vodPlaceholderIcon(vod))
+                    vodEmptyPicWidget(context, vod)
                   else
                     T4Image(
                       vod.vodPic,
+                      fallbackTitle: vod.isFolder ? null : vod.vodName,
                       cacheWidth: (560 * MediaQuery.devicePixelRatioOf(context))
                           .round(),
                     ),
@@ -590,7 +570,6 @@ class VodCardListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final sub = (subtitle != null && subtitle!.isNotEmpty)
         ? subtitle!
         : vod.vodRemarks;
@@ -610,16 +589,10 @@ class VodCardListItem extends StatelessWidget {
                 child: SizedBox(
                   width: (108 - 16) * 3 / 4,
                   child: vod.vodPic.isEmpty
-                      ? ColoredBox(
-                          color: cs.surfaceContainerHighest,
-                          child: Icon(
-                            vodPlaceholderIcon(vod),
-                            size: 28,
-                            color: cs.outline,
-                          ),
-                        )
+                      ? vodEmptyPicWidget(context, vod, iconSize: 28)
                       : T4Image(
                           vod.vodPic,
+                          fallbackTitle: vod.isFolder ? null : vod.vodName,
                           cacheWidth:
                               (160 * MediaQuery.devicePixelRatioOf(context))
                                   .round(),

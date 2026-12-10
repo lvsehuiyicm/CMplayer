@@ -26,6 +26,84 @@ String? t4AssetKey(String raw) {
 ///
 /// 上屏走 FileImage 路径化（T4ImageCache.fetchFile）：引擎解码缓存 key =
 /// 文件路径，跨字节 LRU 生命周期稳定，滚出再滚入不重复解码（P1-2）。
+/// 没图卡片的字块图（xu 2026-12-10 定，照 OK影视样子）：图片地址为空
+/// 或加载失败时，按名字第一个字生成彩色字块，颜色按名字固定取色
+/// （同一张卡每次一样），不再是灰色占位图标。
+class CharTile extends StatelessWidget {
+  const CharTile(this.title, {super.key});
+
+  final String title;
+
+  /// 字块配色（xu 2026-12-10 选 B 多彩系）
+  static const palette = <Color>[
+    Color(0xFF8BC34A),
+    Color(0xFF40A096),
+    Color(0xFFE6963C),
+    Color(0xFFC85A78),
+    Color(0xFF5A82DC),
+    Color(0xFFA06EC8),
+  ];
+
+  static String charOf(String title) {
+    for (final rune in title.runes) {
+      final isCjk = rune >= 0x4E00 && rune <= 0x9FFF;
+      final isLatin =
+          (rune >= 0x41 && rune <= 0x5A) || (rune >= 0x61 && rune <= 0x7A);
+      final isDigit = rune >= 0x30 && rune <= 0x39;
+      if (isCjk || isLatin || isDigit) {
+        return String.fromCharCode(rune).toUpperCase();
+      }
+    }
+    return '影';
+  }
+
+  static Color colorOf(String title) {
+    var hash = 0;
+    for (final unit in title.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return palette[hash % palette.length];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: cs.surfaceContainerHighest,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final side =
+              (constraints.maxWidth < constraints.maxHeight
+                      ? constraints.maxWidth
+                      : constraints.maxHeight) *
+                  0.55;
+          final size = side.isFinite && side > 0 ? side : 64.0;
+          return Center(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: colorOf(title),
+                borderRadius: BorderRadius.circular(size * 0.18),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                charOf(title),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: size * 0.52,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class T4Image extends StatefulWidget {
   const T4Image(
     this.rawUrl, {
@@ -37,6 +115,7 @@ class T4Image extends StatefulWidget {
     this.cacheWidth,
     this.priority = true,
     this.placeholder,
+    this.fallbackTitle,
   });
 
   final String rawUrl;
@@ -58,6 +137,10 @@ class T4Image extends StatefulWidget {
   /// 调用方传业务默认图（如音乐唱片芯）避免通用图标穿帮。
   final Widget? placeholder;
 
+  /// 没图/加载失败时的字块图标题（传片名）：非空时失败显示 [CharTile]，
+  /// 优先于 [placeholder] 与默认图标。
+  final String? fallbackTitle;
+
   @override
   State<T4Image> createState() => _T4ImageState();
 }
@@ -65,6 +148,9 @@ class T4Image extends StatefulWidget {
 class _T4ImageState extends State<T4Image> {
   File? _file;
   CancelToken? _cancel;
+
+  /// 加载失败（地址为空/下载失败）：显示字块图或占位图标
+  bool _failed = false;
 
   /// 解码槽释放闭包（M1b/T8 闸门；开关关时 acquire 返回 noop）
   void Function()? _releaseDecode;
@@ -106,6 +192,11 @@ class _T4ImageState extends State<T4Image> {
     // 上一轮占用的槽先归还（url 变更场景）
     _releaseDecode?.call();
     _releaseDecode = null;
+    _failed = false;
+    if (widget.rawUrl.trim().isEmpty) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
     final gen = ++_gen;
     final token = _cancel = CancelToken();
     final (:url, :headers) = parseT4PicUrl(widget.rawUrl);
@@ -115,7 +206,11 @@ class _T4ImageState extends State<T4Image> {
       priority: widget.priority,
       cancel: token,
     );
-    if (!mounted || file == null || token.isCancelled || gen != _gen) return;
+    if (!mounted || token.isCancelled || gen != _gen) return;
+    if (file == null) {
+      setState(() => _failed = true);
+      return;
+    }
     // 解码闸门（M1b/T8）：字节就绪后按槽位/帧错峰放行。开关关时立即返回，
     // 行为与改造前一致；同 URL 已有在途解码则不占新槽（多卡同图共享）
     final release = await ImageDecodeGate.acquire(url);
@@ -133,9 +228,22 @@ class _T4ImageState extends State<T4Image> {
     if (assetKey != null) {
       return _wrap(_assetImageOf(assetKey, context));
     }
+    if (_failed) return _wrap(_failedWidget(context));
     final file = _file;
     return _wrap(
       file == null ? null : _imageOf(file),
+    );
+  }
+
+  /// 失败展示：有 fallbackTitle 显示字块图，否则业务占位/默认图标
+  Widget _failedWidget(BuildContext context) {
+    final title = widget.fallbackTitle;
+    if (title != null && title.isNotEmpty) return CharTile(title);
+    return ColoredBox(
+      color: Colors.transparent,
+      child: Center(
+        child: widget.placeholder ?? _placeholder(context),
+      ),
     );
   }
 
@@ -150,7 +258,7 @@ class _T4ImageState extends State<T4Image> {
       fit: widget.fit,
       alignment: widget.alignment,
       gaplessPlayback: true,
-      errorBuilder: (_, _, _) => _placeholder(context),
+      errorBuilder: (_, _, _) => _failedWidget(context),
     );
   }
 

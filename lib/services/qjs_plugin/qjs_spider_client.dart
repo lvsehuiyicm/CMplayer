@@ -1,4 +1,5 @@
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/utils/extension/num_ext.dart' show toIntOrNull;
@@ -78,7 +79,7 @@ class QjsSpiderClient {
   Future<({List<T4Category> classes, Map<String, List<T4FilterGroup>> filters,
           List<T4Vod> list})>
       home() async {
-    final homeJson = await _invokeMap(() => _home(true));
+    final homeJson = await _invokeMap(() => _home(true), 'homeContent');
     final classes = (homeJson?['class'] as List? ?? [])
         .map((e) => T4Category.fromJson(Map<String, dynamic>.from(e)))
         .toList();
@@ -95,8 +96,17 @@ class QjsSpiderClient {
     }
     var list = _parseVodList(homeJson?['list']);
     if (list.isEmpty) {
-      final vodJson = await _invokeMap(_homeVideo);
-      list = _parseVodList(vodJson?['list']);
+      // 推荐补拉失败只丢推荐、不丢分类（腾腾实锤 2026-12-10）：drpy2
+      // homeVod 要抓源站首页，弱网超时/抓取抛错时此前整份 home() 作废，
+      // 已拿到的 class 一起丢、首页只剩「暂无推荐内容」且分类全无。
+      // VM 实测同一规则 home 返回 7 个分类、homeVod 空 list，分类本身
+      // 没坏——失败点在补拉这一步，兜底后分类照常出、点分类走一级。
+      try {
+        final vodJson = await _invokeMap(_homeVideo, 'homeVideoContent');
+        list = _parseVodList(vodJson?['list']);
+      } on Object catch (_) {
+        list = <T4Vod>[];
+      }
     }
     return (classes: classes, filters: filters, list: list);
   }
@@ -107,7 +117,7 @@ class QjsSpiderClient {
     Map<String, String> ext = const {},
   }) async {
     final json = await _invokeMap(
-        () => _category(tid, '$pg', ext));
+        () => _category(tid, '$pg', ext), 'categoryContent');
     final list = _parseVodList(json?['list']);
     final hasNext = _resolveHasNext(json, list, pg);
     return T4Page(
@@ -119,7 +129,7 @@ class QjsSpiderClient {
   }
 
   Future<T4Vod?> detail(String vodId) async {
-    final json = await _invokeMap(() => _detail([vodId]));
+    final json = await _invokeMap(() => _detail([vodId]), 'detailContent');
     final list = _parseVodList(json?['list']);
     for (final vod in list) {
       if (vod.vodId == vodId) return vod;
@@ -129,7 +139,7 @@ class QjsSpiderClient {
 
   Future<T4Page> search(String keyword, {int pg = 1}) async {
     final json =
-        await _invokeMap(() => _search(keyword, '$pg'));
+        await _invokeMap(() => _search(keyword, '$pg'), 'searchContent');
     final list = _parseVodList(json?['list']);
     return T4Page(list: list, page: pg, hasNext: _resolveHasNext(json, list, pg));
   }
@@ -140,7 +150,7 @@ class QjsSpiderClient {
     required String playUrl,
     String flag = '',
   }) =>
-      _invokeMap(() => _play(flag, playUrl));
+      _invokeMap(() => _play(flag, playUrl), 'playerContent');
 
   /// 代理请求（网关 /proxy 转发，docs/infra/LOCAL-PROXY-MCP-DESIGN.md §4.3）。
   /// 返回 [status, contentType, body, headers?] 四元组。
@@ -171,11 +181,24 @@ class QjsSpiderClient {
 
   // ============ 内部 ============
 
+  /// 统一调用口 + 追踪（2.2.59 取证：QJS 调用此前不进
+  /// last-detail-trace，腾腾首页空白无据可查）。记 call-start /
+  /// call-returned(len) / call-throw(错误原文)，与 jar 侧同口径。
   Future<Map<String, dynamic>?> _invokeMap(
-      Future<String> Function() fn) async {
-    final raw = await fn();
-    if (raw.isEmpty) return null;
-    return JsonUtils.parseMap(raw);
+      Future<String> Function() fn, String method) async {
+    DetailTrace.line('call-start', '$method site=${site.name}');
+    final sw = Stopwatch()..start();
+    try {
+      final raw = await fn();
+      DetailTrace.line('call-returned',
+          '$method ms=${sw.elapsedMilliseconds} len=${raw.length} empty=${raw.isEmpty}');
+      if (raw.isEmpty) return null;
+      return JsonUtils.parseMap(raw);
+    } catch (e) {
+      DetailTrace.line(
+          'call-throw', '$method ms=${sw.elapsedMilliseconds} $e');
+      rethrow;
+    }
   }
 
   List<T4Vod> _parseVodList(dynamic raw) {
