@@ -3,7 +3,7 @@ import 'dart:convert' show base64;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
-import 'package:get/get.dart' show Get;
+import 'package:get/get.dart';
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
@@ -163,7 +163,8 @@ class JarSpiderClient {
     _finishChannel.setMethodCallHandler((call) async {
       if (call.method != 'spiderFinish') return;
       DetailTrace.line(
-        'spider-finish route=${Get.currentRoute} '
+        'spider-finish',
+        'route=${Get.currentRoute} '
         'pop=${shouldPopDetailOnSpiderFinish(Get.currentRoute)}',
       );
       if (shouldPopDetailOnSpiderFinish(Get.currentRoute)) {
