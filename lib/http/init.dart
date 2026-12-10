@@ -1,5 +1,5 @@
 import 'dart:async' show Timer;
-import 'dart:convert' show utf8;
+import 'dart:convert' show base64Encode, utf8;
 import 'dart:io';
 
 import 'package:archive/archive.dart' show GZipDecoder;
@@ -85,14 +85,53 @@ abstract final class T4Request {
 
   // ---- 请求 ----
 
+  /// URL 里嵌了账号密码（`https://user:pass@host/…`，坚果云 WebDAV
+  /// 接口就是这种形态）时，Dart HttpClient 不会自己把 userinfo 变成
+  /// Authorization 头，请求裸奔出去被服务器 401 打回（2026-12-10
+  /// xu 坚果云接口「刷新失败」实锤）。这里统一拆：userinfo 从 URL
+  /// 摘掉，改成 `Authorization: Basic …` 头带上。无 userinfo 时
+  /// 原样返回。存的配置地址不动（相对 jar 地址归一仍靠它带 userinfo
+  /// 传播），只在发请求这一层转换。
+  static ({String url, Map<String, String>? headers}) _withBasicAuth(
+    String url,
+  ) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.userInfo.isEmpty) return (url: url, headers: null);
+    final colon = uri.userInfo.indexOf(':');
+    final user = Uri.decodeComponent(
+      colon < 0 ? uri.userInfo : uri.userInfo.substring(0, colon),
+    );
+    final pass = colon < 0
+        ? ''
+        : Uri.decodeComponent(uri.userInfo.substring(colon + 1));
+    final clean = uri.replace(userInfo: '').toString();
+    return (
+      url: clean,
+      headers: {
+        'authorization': 'Basic ${base64Encode(utf8.encode('$user:$pass'))}',
+      },
+    );
+  }
+
+  /// 测试入口（test/t4_basic_auth_test.dart）。
+  @visibleForTesting
+  static const withBasicAuthForTest = _withBasicAuth;
+
   /// GET：成功返回解码后的 JSON（Map/List）或文本；失败返回 null。
   /// `file://` 前缀 = 本地接口配置（sdcard json），读盘短路。
   static Future<dynamic> get(String url) async {
     if (kDebugMode) debugPrint('T4REQ: $url');
     final dynamic local = await _readLocalIfFileUrl(url);
     if (!identical(local, _noLocal)) return local;
+    final auth = _withBasicAuth(url);
     try {
-      return (await dio.get(url)).data;
+      return (await dio.get(
+        auth.url,
+        options: auth.headers == null
+            ? null
+            : Options(headers: auth.headers),
+      ))
+          .data;
     } on DioException catch (e) {
       if (kDebugMode) debugPrint('T4Request error: $url -> ${e.message}');
       return null;
@@ -110,11 +149,12 @@ abstract final class T4Request {
     if (kDebugMode) debugPrint('T4REQ-CFG: $url');
     final dynamic local = await _readLocalIfFileUrl(url);
     if (!identical(local, _noLocal)) return local;
+    final auth = _withBasicAuth(url);
     try {
       return (await dio.get(
-        url,
+        auth.url,
         options: Options(
-          headers: const {'user-agent': configUserAgent},
+          headers: {'user-agent': configUserAgent, ...?auth.headers},
         ),
       ))
           .data;
