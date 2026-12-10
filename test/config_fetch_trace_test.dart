@@ -16,5 +16,14 @@ void main() {
       expect(T4Request.configHostForTrace('not a url'), '?');
       expect(T4Request.configHostForTrace(''), '?');
     });
+
+    test('账号是邮箱（裸 @）也能取 host，且不漏账号', () {
+      expect(
+        T4Request.configHostForTrace(
+          'https://user@qq.com:afy7xczd@dav.jianguoyun.com/',
+        ),
+        'dav.jianguoyun.com',
+      );
+    });
   });
 }

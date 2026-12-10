@@ -98,21 +98,62 @@ abstract final class T4Request {
     String url,
   ) {
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.userInfo.isEmpty) return (url: url, headers: null);
-    final colon = uri.userInfo.indexOf(':');
-    final user = Uri.decodeComponent(
-      colon < 0 ? uri.userInfo : uri.userInfo.substring(0, colon),
-    );
-    final pass = colon < 0
-        ? ''
-        : Uri.decodeComponent(uri.userInfo.substring(colon + 1));
-    final clean = uri.replace(userInfo: '').toString();
+    if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
+      return _basicAuthFromUserInfo(uri.userInfo, uri.replace(userInfo: ''));
+    }
+    // 2.2.53：账号本身是邮箱时 userinfo 里带裸 '@'
+    // （https://a@b.com:pass@host/…，坚果云账号即邮箱，xu
+    // 2026-12-10 截图实锤），Uri.tryParse 会把第一个 '@' 当
+    // 分隔符、端口段解析失败返回 null，验证头带不上、主机名
+    // 也解析不出（trace_127：host=? auth=false）。按最后一个
+    // '@' 手工拆：它之前全是 userinfo，之后是 host[:port]。
+    final manual = _splitRawUserInfo(url);
+    if (manual == null) return (url: url, headers: null);
+    return _basicAuthFromUserInfo(manual.userInfo, manual.cleanUri);
+  }
+
+  static ({String url, Map<String, String>? headers}) _basicAuthFromUserInfo(
+    String userInfo,
+    Uri cleanUri,
+  ) {
+    final colon = userInfo.indexOf(':');
+    String decode(String s) {
+      try {
+        return Uri.decodeComponent(s);
+      } catch (_) {
+        return s;
+      }
+    }
+
+    final user = decode(colon < 0 ? userInfo : userInfo.substring(0, colon));
+    final pass = colon < 0 ? '' : decode(userInfo.substring(colon + 1));
     return (
-      url: clean,
+      url: cleanUri.toString(),
       headers: {
         'authorization': 'Basic ${base64Encode(utf8.encode('$user:$pass'))}',
       },
     );
+  }
+
+  /// 手工拆裸 '@' userinfo：`scheme://userinfo@host[:port]/path`，
+  /// 以 authority 里最后一个 '@' 为界。拆不出（无 scheme、无 '@'、
+  /// 重组后 host 仍为空）返回 null，调用方原样放行。
+  static ({String userInfo, Uri cleanUri})? _splitRawUserInfo(String url) {
+    final schemeEnd = url.indexOf('://');
+    if (schemeEnd < 0) return null;
+    final authStart = schemeEnd + 3;
+    var authEnd = url.length;
+    for (final sep in ['/', '?', '#']) {
+      final i = url.indexOf(sep, authStart);
+      if (i >= 0 && i < authEnd) authEnd = i;
+    }
+    final at = url.lastIndexOf('@', authEnd - 1);
+    if (at < authStart) return null;
+    final clean =
+        '${url.substring(0, authStart)}${url.substring(at + 1)}';
+    final cleanUri = Uri.tryParse(clean);
+    if (cleanUri == null || cleanUri.host.isEmpty) return null;
+    return (userInfo: url.substring(authStart, at), cleanUri: cleanUri);
   }
 
   /// 测试入口（test/t4_basic_auth_test.dart）。
@@ -150,7 +191,10 @@ abstract final class T4Request {
   /// 追踪用主机名：只取 host，永不把带账号密码的完整地址写进追踪。
   static String _configHostForTrace(String url) {
     final host = Uri.tryParse(url)?.host ?? '';
-    return host.isEmpty ? '?' : host;
+    if (host.isNotEmpty) return host;
+    // 裸 '@' userinfo 的地址 Uri 解析不出 host（见 _withBasicAuth
+    // 2.2.53 注），用同一手工拆法兜底，追踪行才有主机名可看。
+    return _splitRawUserInfo(url)?.cleanUri.host ?? '?';
   }
 
   @visibleForTesting
@@ -178,7 +222,9 @@ abstract final class T4Request {
       );
       DetailTrace.line(
         'config-fetch',
-        'ok host=$host status=${res.statusCode}',
+        'ok host=$host status=${res.statusCode} '
+        'len=${res.data?.toString().length} '
+        'ctype=${res.headers.value('content-type')}',
       );
       return res.data;
     } on DioException catch (e) {
