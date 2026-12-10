@@ -10,7 +10,8 @@ import 'package:dio/io.dart';
 import 'package:ds_player/http/retry_interceptor.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, listEquals;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, listEquals, visibleForTesting;
 
 /// T4 接口客户端（2026-10-19 为 Pro 商业化清洁化重写，行为与旧实现等价：
 /// h1 适配器 / 手动 gzip·br 解压 / 重试 / 2xx-3xx 视为成功 / 网络切换重建池）。
