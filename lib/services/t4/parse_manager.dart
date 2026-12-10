@@ -5,6 +5,7 @@ import 'dart:io' show HttpClient, HttpHeaders;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/log/audit_log.dart';
@@ -556,7 +557,9 @@ class ParserPoller {
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
     try {
-      final req = await _scoreClient.getUrl(uri);
+      final auth = withBasicAuthUrl(url);
+      final req = await _scoreClient.getUrl(Uri.parse(auth.url));
+      auth.headers?.forEach(req.headers.set);
       req.headers.set(HttpHeaders.userAgentHeader, kDesktopChromeUa);
       final resp = await req.close();
       if (resp.statusCode < 200 || resp.statusCode >= 300) return null;

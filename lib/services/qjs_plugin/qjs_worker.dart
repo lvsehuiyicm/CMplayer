@@ -25,6 +25,11 @@ class QjsWorkerConfig {
   final int memoryLimitMb;
   final Map<String, String> headers; // 源请求附加头（UA 等）
 
+  /// 配置认证记账（host→Basic 头）：配置地址带账号密码时，配置里
+  /// 补全出的干净源地址同 host 请求自动补头（微光 ConfigAuth 同机制）。
+  final String authHost;
+  final String authHeader;
+
   /// `assets://` 库目录候选（catLib 源码包落点，resolveAssetModule 文档）。
   final List<String> assetLibDirs;
 
@@ -44,6 +49,8 @@ class QjsWorkerConfig {
     required this.proxyBaseUrl,
     this.memoryLimitMb = 64,
     this.headers = const {},
+    this.authHost = '',
+    this.authHeader = '',
     this.assetLibDirs = const [],
     this.libVersion = '',
   });
@@ -54,6 +61,8 @@ class QjsWorkerConfig {
         'proxyBaseUrl': proxyBaseUrl,
         'memoryLimitMb': memoryLimitMb,
         'headers': headers,
+        'authHost': authHost,
+        'authHeader': authHeader,
         'assetLibDirs': assetLibDirs,
         'libVersion': libVersion,
       };
@@ -72,6 +81,8 @@ class QjsWorkerConfig {
                 .toList(growable: false) ??
             const [],
         libVersion: j['libVersion']?.toString() ?? '',
+        authHost: j['authHost']?.toString() ?? '',
+        authHeader: j['authHeader']?.toString() ?? '',
       );
 }
 
@@ -119,7 +130,8 @@ QuickjsEngine _createEngine(QjsWorkerConfig cfg, Map<String, Object?> config) {
 
 Spider _buildSpider(
     String key, String api, QjsWorkerConfig cfg, QuickjsEngine engine) {
-  final http = DartSyncHttpClient();
+  final http = DartSyncHttpClient(
+      authHost: cfg.authHost, authHeader: cfg.authHeader);
   final source = _CacheModuleSource(cfg, http);
   final host = JsHostApi(
     engine: engine,
@@ -259,7 +271,8 @@ void qjsEvalWorkerMain(SendPort sendPort) {
           JsHostApi(
             engine: eng,
             siteKey: '__agent__',
-            http: DartSyncHttpClient(),
+            http: DartSyncHttpClient(
+                authHost: cfg.authHost, authHeader: cfg.authHeader),
             storage: _FileKeyValueStore(cfg.cacheDir),
             proxyBaseUrl: cfg.proxyBaseUrl,
             logger: (m) => debugLog('[agent-eval] $m'),

@@ -23,6 +23,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:ds_player/services/infra/asset_pack.dart';
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:qjs_ultra/qjs_ultra.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
@@ -100,7 +101,9 @@ class Drpy3IoHandlers extends Drpy3BridgeHandlers {
           body = ct.contains('json') ? jsonEncode(data) : Uri(queryParameters: _flat(data)).query;
         }
       }
-      final req = await _client.openUrl(method, uri);
+      final auth = withBasicAuthUrl(uri.toString());
+      final req = await _client.openUrl(method, Uri.parse(auth.url));
+      auth.headers?.forEach(req.headers.set);
       headers.forEach(req.headers.set);
       if (body != null && method != 'GET' && method != 'HEAD') {
         req.add(utf8.encode(body));

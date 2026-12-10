@@ -44,7 +44,13 @@ import 'gbk_codec.dart';
 ///   自行 free。此前"故意泄漏 48 字节"的 use-after-free 竞态由该
 ///   优雅退出路径消除。
 class DartSyncHttpClient implements SyncHttpClient {
-  DartSyncHttpClient();
+  DartSyncHttpClient({this.authHost = '', this.authHeader = ''});
+
+  /// 配置认证记账（微光 ConfigAuth 同机制）：配置地址带账号密码时
+  /// 记下 host→Basic 头，配置里补全出的干净源地址同 host 请求自动
+  /// 补头。由宿主在建 client 时传入，随每请求 JSON 进 worker。
+  final String authHost;
+  final String authHeader;
 
   static const int _stRequest = 1;
   static const int _stDone = 2;
@@ -262,6 +268,8 @@ class DartSyncHttpClient implements SyncHttpClient {
 
   Map<String, dynamic> _requestToJson(SyncHttpRequest request) => {
         'url': request.url,
+        'authHost': authHost,
+        'authHeader': authHeader,
         'method': request.method,
         'headers': request.headers,
         'data': request.data is Map
@@ -575,13 +583,28 @@ List<int> _encodeStringBody(String s, String? contentType) {
 /// URL 嵌账号密码 → 摘 userinfo 改 Authorization: Basic 头
 /// （与 lib/http/init.dart _withBasicAuth 同口径，本包不能 import
 /// app 层故复制小实现；账号邮箱含裸 '@' 按最后一个 '@' 拆）。
-({String url, Map<String, String>? headers}) _withBasicAuth(String url) {
+({String url, Map<String, String>? headers}) _withBasicAuth(String url,
+    {String authHost = '', String authHeader = ''}) {
+  final split = _splitUserInfo(url);
+  if (split != null) return split;
+  // URL 本身没带账号但 host 与配置记账一致 → 补记账头（配置里
+  // 补全出的干净源地址走这条）。
+  if (authHost.isNotEmpty && authHeader.isNotEmpty) {
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.host.toLowerCase() == authHost) {
+      return (url: url, headers: {'authorization': authHeader});
+    }
+  }
+  return (url: url, headers: null);
+}
+
+({String url, Map<String, String>? headers})? _splitUserInfo(String url) {
   final uri = Uri.tryParse(url);
   if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
     return _basicAuthFromUserInfo(uri.userInfo, uri.replace(userInfo: ''));
   }
   final schemeEnd = url.indexOf('://');
-  if (schemeEnd < 0) return (url: url, headers: null);
+  if (schemeEnd < 0) return null;
   final authStart = schemeEnd + 3;
   var authEnd = url.length;
   for (final sep in ['/', '?', '#']) {
@@ -589,11 +612,11 @@ List<int> _encodeStringBody(String s, String? contentType) {
     if (i >= 0 && i < authEnd) authEnd = i;
   }
   final at = url.lastIndexOf('@', authEnd - 1);
-  if (at < authStart) return (url: url, headers: null);
+  if (at < authStart) return null;
   final cleanUri =
       Uri.tryParse('${url.substring(0, authStart)}${url.substring(at + 1)}');
   if (cleanUri == null || cleanUri.host.isEmpty) {
-    return (url: url, headers: null);
+    return null;
   }
   return _basicAuthFromUserInfo(url.substring(authStart, at), cleanUri);
 }
@@ -632,7 +655,9 @@ Future<_WorkerResult> _doRequest(
   // 下载全灭（2026-12-10 trace_181：特狗.js 爬虫内容无效）。
   // 与 lib/http/init.dart _withBasicAuth 同口径拆：userinfo 摘掉
   // 改 Basic 头；账号是邮箱含裸 '@' 时按最后一个 '@' 手工拆。
-  final auth = _withBasicAuth(req['url'] as String);
+  final auth = _withBasicAuth(req['url'] as String,
+      authHost: req['authHost'] as String? ?? '',
+      authHeader: req['authHeader'] as String? ?? '');
   final uri = Uri.parse(auth.url);
   final rawMethod = (req['method'] as String? ?? 'get');
   final method = rawMethod.toLowerCase();

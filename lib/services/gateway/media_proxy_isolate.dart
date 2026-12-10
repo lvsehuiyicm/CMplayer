@@ -101,7 +101,11 @@ void _mediaProxyEntry(SendPort mainPort) {
 
 Future<void> _proxy(HttpRequest req, HttpClient client) async {
   final q = req.uri.queryParameters;
-  final url = q['url'] ?? '';
+  // 上游 URL 嵌账号密码（WebDAV 直链播放）→ 拆 Basic 头，裸请求
+  // 会被 401 打回（withBasicAuthUrl 同口径，本 isolate 不能 import
+  // app 层故内联小实现，见文件尾 _withBasicAuth）。
+  final auth = _withBasicAuth(q['url'] ?? '');
+  final url = auth.url;
   if (url.isEmpty) return _text(req, 400, 'missing url');
   Map<String, String> upstreamHeaders = {};
   final rawHeaders = q['headers'];
@@ -118,6 +122,7 @@ Future<void> _proxy(HttpRequest req, HttpClient client) async {
   // seek/续播退化为整段重拉，严格播放器对「请求 206 收 200」直接报错）
   final range = req.headers.value(HttpHeaders.rangeHeader);
   if (range != null) upstreamHeaders['Range'] = range;
+  auth.headers?.forEach((k, v) => upstreamHeaders[k] = v);
   // UA 兜底 + 键归一（回归修复，原主网关 putIfAbsent 语义）：headers JSON
   // 里可能是大写 'User-Agent'（大小写敏感 Map），threaded 的非空断言靠
   // 小写键——统一剥大写键注入小写，缺省给移动 UA（Dart 默认 UA 会被
@@ -174,6 +179,8 @@ Future<bool> _threaded(
     // 1) 0-0 探测总长
     final probe = await client.openUrl('get', uri).timeout(const Duration(seconds: 15));
     probe.headers.set(HttpHeaders.userAgentHeader, upstreamHeaders['user-agent']!);
+    final authz = upstreamHeaders['authorization'];
+    if (authz != null) probe.headers.set('authorization', authz);
     probe.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
     final probeResp = await probe.close();
     final probeRange = probeResp.headers.value(HttpHeaders.contentRangeHeader);
@@ -255,4 +262,53 @@ String? _firstHeader(Map<String, String> headers, String lowerName) {
     if (e.key.toLowerCase() == lowerName) return e.value;
   }
   return null;
+}
+
+/// URL 嵌账号密码 → 摘 userinfo 改 Authorization: Basic 头
+/// （与 lib/http/basic_auth_url.dart 同口径；本文件跑在独立
+/// isolate 入口、不 import app 层，故内联复制）。
+({String url, Map<String, String>? headers}) _withBasicAuth(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
+    return _fromUserInfo(uri.userInfo, uri.replace(userInfo: ''));
+  }
+  final schemeEnd = url.indexOf('://');
+  if (schemeEnd < 0) return (url: url, headers: null);
+  final authStart = schemeEnd + 3;
+  var authEnd = url.length;
+  for (final sep in ['/', '?', '#']) {
+    final i = url.indexOf(sep, authStart);
+    if (i >= 0 && i < authEnd) authEnd = i;
+  }
+  final at = url.lastIndexOf('@', authEnd - 1);
+  if (at < authStart) return (url: url, headers: null);
+  final cleanUri =
+      Uri.tryParse('${url.substring(0, authStart)}${url.substring(at + 1)}');
+  if (cleanUri == null || cleanUri.host.isEmpty) {
+    return (url: url, headers: null);
+  }
+  return _fromUserInfo(url.substring(authStart, at), cleanUri);
+}
+
+({String url, Map<String, String>? headers}) _fromUserInfo(
+  String userInfo,
+  Uri cleanUri,
+) {
+  final colon = userInfo.indexOf(':');
+  String decode(String s) {
+    try {
+      return Uri.decodeComponent(s);
+    } catch (_) {
+      return s;
+    }
+  }
+
+  final user = decode(colon < 0 ? userInfo : userInfo.substring(0, colon));
+  final pass = colon < 0 ? '' : decode(userInfo.substring(colon + 1));
+  return (
+    url: cleanUri.toString(),
+    headers: {
+      'authorization': 'Basic ${base64Encode(utf8.encode('$user:$pass'))}',
+    },
+  );
 }

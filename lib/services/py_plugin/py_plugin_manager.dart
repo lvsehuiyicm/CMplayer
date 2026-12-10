@@ -8,6 +8,7 @@ import 'dart:async' show TimeoutException, unawaited;
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart';
 
+import 'package:ds_player/http/basic_auth_url.dart' show ConfigAuthStore;
 import 'package:ds_player/services/binary_plugin/py_runtime.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/platform_utils.dart';
@@ -195,6 +196,7 @@ abstract final class PyPluginManager {
       // 绑定即同步写入权限开关（:py 进程重启后 onCreate 恒回落 hard，
       // 宿主开关状态必须在每次绑定时重推；失败静默——旧版本无此方法）
       applyFsGuardMode();
+      applyConfigAuth();
       return null;
     } on TimeoutException {
       return 'Python 引擎绑定超时，请重试';
@@ -212,6 +214,17 @@ abstract final class PyPluginManager {
     try {
       await _callRaw(
           'setFsGuardMode', {'mode': Pref.pyWriteGrant ? 'off' : 'audit'});
+    } catch (_) {}
+  }
+
+  /// 把配置认证记账（host→Basic 头）推给 Python 侧（2.2.68）：py 源
+  /// requests 请求同 host 的干净地址时自动补头。未绑定/旧插件静默
+  /// 失败——每次绑定成功重推兜底，记账变化时也重推。
+  static Future<void> applyConfigAuth() async {
+    ConfigAuthStore.onChanged ??= () => applyConfigAuth();
+    try {
+      await _callRaw('setConfigAuth',
+          {'host': ConfigAuthStore.host, 'header': ConfigAuthStore.header});
     } catch (_) {}
   }
 

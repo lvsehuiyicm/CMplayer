@@ -272,6 +272,12 @@ abstract final class PyWorkerClient {
         return ('/call', args);
       case 'unloadSource':
         return ('/unload_source', {'key': args['key']});
+      case 'setConfigAuth':
+        // PC worker 的 requests 自带 userinfo 认证；记账注入走同一
+        // http_pool 接口（worker 侧 /set_config_auth 桩，未实现时
+        // applyConfigAuth 静默消费失败）
+        return ('/set_config_auth',
+            {'host': args['host'], 'header': args['header']});
       case 'setFsGuardMode':
         // PC 无 fs_guard 概念，worker 返回 success 桩（applyFsGuardMode 静默消费）
         return ('/set_fs_guard', {'mode': args['mode']});

@@ -5,6 +5,7 @@ import 'dart:isolate' show RawReceivePort;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart' show SmartDialog;
 
+import 'package:ds_player/http/basic_auth_url.dart' show ConfigAuthStore;
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -270,6 +271,8 @@ class QjsRunnerPool {
       // 2026-10-10），统一提 512 对齐 fjs 经验
       memoryLimitMb: 512,
       headers: cfg.headers,
+      authHost: ConfigAuthStore.host,
+      authHeader: ConfigAuthStore.header,
       libVersion: cfg.libVersion,
       assetLibDirs: await _assetLibDirs(cfg),
     );

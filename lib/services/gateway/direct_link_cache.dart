@@ -32,6 +32,7 @@ import 'dart:math' show min;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:ds_player/http/app_http_client.dart' show AppHttpClient;
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/utils/json_utils.dart' show JsonUtils;
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
@@ -450,7 +451,9 @@ class DirectLinkCache {
       final client = AppHttpClient.create(
           connectionTimeout: const Duration(seconds: 15));
       try {
-        final req = await client.openUrl('GET', Uri.parse(current));
+        final auth = withBasicAuthUrl(current);
+        final req = await client.openUrl('GET', Uri.parse(auth.url));
+        auth.headers?.forEach(req.headers.set);
         req.followRedirects = false;
         req.headers.set('Range', 'bytes=$start-$end');
         headers.forEach((k, v) {

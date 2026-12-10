@@ -3,6 +3,7 @@ import 'dart:convert' show base64Encode, utf8;
 import 'dart:io';
 
 import 'package:archive/archive.dart' show GZipDecoder;
+import 'package:ds_player/http/basic_auth_url.dart' show ConfigAuthStore;
 import 'package:brotli/brotli.dart' show BrotliDecoder;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
@@ -97,6 +98,10 @@ abstract final class T4Request {
   static ({String url, Map<String, String>? headers}) _withBasicAuth(
     String url,
   ) {
+    // 配置认证记账：配置地址带账号密码时记下 host→Basic 头，供
+    // 配置里补全出的干净源地址同 host 请求自动补头（微光
+    // ConfigAuth 同机制，见 basic_auth_url.dart）。
+    ConfigAuthStore.rememberFromUrl(url);
     final uri = Uri.tryParse(url);
     if (uri != null && uri.userInfo.isNotEmpty && uri.host.isNotEmpty) {
       return _basicAuthFromUserInfo(uri.userInfo, uri.replace(userInfo: ''));

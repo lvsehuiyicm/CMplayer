@@ -5,6 +5,7 @@ import 'package:charset/charset.dart' show gbk;
 import 'package:crypto/crypto.dart' show md5;
 
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/services/subtitle/sub_entry.dart';
 import 'package:ds_player/utils/path_utils.dart';
 
@@ -67,7 +68,9 @@ abstract final class SubtitleLoader {
   ) async {
     final client = AppHttpClient.create();
     try {
-      final req = await client.openUrl('GET', Uri.parse(url));
+      final auth = withBasicAuthUrl(url);
+      final req = await client.openUrl('GET', Uri.parse(auth.url));
+      auth.headers?.forEach(req.headers.set);
       for (final e in headers.entries) {
         req.headers.add(e.key, e.value);
       }

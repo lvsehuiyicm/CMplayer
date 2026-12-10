@@ -1,4 +1,5 @@
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'dart:convert' show base64Decode, utf8;
 import 'dart:io' show RawZLibFilter;
@@ -57,7 +58,9 @@ abstract final class DanmakuService {
   static Future<String> _download(String url) async {
     final client = AppHttpClient.create();
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final auth = withBasicAuthUrl(url);
+      final req = await client.getUrl(Uri.parse(auth.url));
+      auth.headers?.forEach(req.headers.set);
       // 带 UA、不带 Referer（T4 通用约定）
       req.headers.set('user-agent', 'CMplayer/2.0');
       final resp = await req.close();

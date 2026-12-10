@@ -4,6 +4,7 @@ import 'dart:typed_data'
     show BytesBuilder, Uint8List;
 
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -152,8 +153,10 @@ abstract final class SubLinkImport {
   static Future<Uint8List> fetch(String url) async {
     final client = AppHttpClient.create();
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final auth = withBasicAuthUrl(url);
+      final req = await client.getUrl(Uri.parse(auth.url));
       req.headers.set(HttpHeaders.userAgentHeader, 'CMplayer/2.0');
+      auth.headers?.forEach(req.headers.set);
       final res = await req.close().timeout(const Duration(seconds: 30));
       if (res.statusCode != HttpStatus.ok) {
         throw Exception('HTTP ${res.statusCode}');

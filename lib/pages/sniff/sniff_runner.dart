@@ -4,6 +4,7 @@ import 'dart:convert' show LineSplitter, utf8;
 import 'dart:typed_data' show Uint8List;
 
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/http/browser_ua.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -220,9 +221,11 @@ abstract final class SniffRunner {
   static Future<_TargetKind> _probeKind(String url) async {
     try {
       final client = AppHttpClient.create(connectionTimeout: _sniffPlanTimeout);
+      final auth = withBasicAuthUrl(url);
       final req = await client
-          .openUrl('GET', Uri.parse(url))
+          .openUrl('GET', Uri.parse(auth.url))
           .timeout(_sniffPlanTimeout);
+      auth.headers?.forEach(req.headers.set);
       req.followRedirects = true;
       final resp = await req.close().timeout(_sniffPlanTimeout);
       final ct = (resp.headers.value('content-type') ?? '').toLowerCase();
@@ -360,8 +363,10 @@ abstract final class SniffRunner {
     const t = Duration(milliseconds: 800);
     try {
       final client = AppHttpClient.create(connectionTimeout: t);
-      final req = await client.openUrl('GET', Uri.parse(url)).timeout(t);
+      final auth = withBasicAuthUrl(url);
+      final req = await client.openUrl('GET', Uri.parse(auth.url)).timeout(t);
       req.followRedirects = true;
+      auth.headers?.forEach(req.headers.set);
       headers.forEach(req.headers.set);
       final resp = await req.close().timeout(t);
       final status = resp.statusCode;
@@ -739,10 +744,12 @@ Future<bool?> validateM3u8(
 }) async {
   try {
     final client = AppHttpClient.create(connectionTimeout: timeout);
+    final auth = withBasicAuthUrl(url);
     final req = await client
-        .openUrl('GET', Uri.parse(url))
+        .openUrl('GET', Uri.parse(auth.url))
         .timeout(timeout);
     req.followRedirects = true;
+    auth.headers?.forEach(req.headers.set);
     headers.forEach(req.headers.set);
     final resp = await req.close().timeout(timeout);
     final firstLine = await utf8.decoder

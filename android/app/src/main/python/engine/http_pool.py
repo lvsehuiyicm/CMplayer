@@ -43,6 +43,38 @@ def _get_session():
 _original_request = None
 _installed = False
 
+# 配置认证记账（2.2.68，微光 ConfigAuth 同机制自研实现）：宿主把
+# 配置地址里的 host→Basic 头推下来，py 源请求同 host 的干净地址
+# （配置里补全出的源文件/数据地址）时自动补头，否则 WebDAV 401。
+_auth_host = ""
+_auth_header = ""
+
+
+def set_config_auth(host: str, header: str) -> None:
+    global _auth_host, _auth_header
+    _auth_host = (host or "").lower()
+    _auth_header = header or ""
+
+
+def _inject_auth(url, kwargs):
+    if not _auth_host or not _auth_header:
+        return
+    if kwargs.get("auth") is not None:
+        return
+    try:
+        from urllib.parse import urlparse
+
+        host = (urlparse(str(url)).hostname or "").lower()
+    except Exception:
+        return
+    if host != _auth_host:
+        return
+    headers = dict(kwargs.get("headers") or {})
+    if any(k.lower() == "authorization" for k in headers):
+        return
+    headers["Authorization"] = _auth_header
+    kwargs["headers"] = headers
+
 
 def install() -> bool:
     """幂等安装：替换 requests.api.request 为共享 Session 实现。"""
@@ -54,6 +86,7 @@ def install() -> bool:
     def pooled_request(method, url, **kwargs):
         # 源未显式给 timeout 时兜底 10s，防无限挂死（显式传参仍优先）
         kwargs.setdefault("timeout", 10)
+        _inject_auth(url, kwargs)
         try:
             return _get_session().request(method, url, **kwargs)
         except Exception:

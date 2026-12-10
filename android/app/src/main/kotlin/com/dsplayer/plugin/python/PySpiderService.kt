@@ -243,6 +243,18 @@ class PySpiderService : Service() {
             return null
         }
 
+        override fun setConfigAuth(host: String?, header: String?): String {
+            // 配置认证记账：py 源 requests 请求同 host 干净地址时
+            // 自动补 Basic 头（http_pool.set_config_auth）。
+            return try {
+                val pool = Python.getInstance().getModule("engine.http_pool")
+                pool.callAttr("set_config_auth", host ?: "", header ?: "")
+                """{"success":true}"""
+            } catch (e: Exception) {
+                """{"success":false,"error":"${e.message?.replace("\"", "'")}"}"""
+            }
+        }
+
         override fun setFsGuardMode(mode: String?): String {
             // 写入开关（宿主插件中心 py 卡片）：off=全放行（开关开）/
             // audit=写删只记日志（默认）/ hard=拦截越界写删（严格诊断，

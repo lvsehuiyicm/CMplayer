@@ -1,4 +1,5 @@
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'dart:convert' show base64Url, jsonEncode, utf8;
 import 'dart:io' show HttpClient, HttpClientResponse;
@@ -504,6 +505,40 @@ class PlayResolver {
   /// **本机资源主动豁免**（2026-10-17 用户要求）：本地文件（`file://` /
   /// 裸绝对路径）与网关 `/file` 转出的本机回环地址一律不包——远程代理模板
   /// 解析不到 127.0.0.1（发过去必失败），本地文件也不是 http 上游。
+  /// 播放 URL 嵌账号密码（WebDAV 直链播放）→ 摘 userinfo 改
+  /// Authorization 头：ExoPlayer 不会把 userinfo 变验证头、裸请求
+  /// 被 401 打回（OK影视的 OkHttp 数据源自动带，本层同口径补齐）。
+  /// 必须在三层收口最内层：fixad/directCache 包网关地址时 headers
+  /// 随行、网关侧再带上游（网关侧亦有同口径兜底）。
+  static T4PlayResult applyBasicAuth(T4PlayResult result) {
+    if (!result.url.startsWith('http')) return result;
+    final auth = withBasicAuthUrl(result.url);
+    final qualities = <T4Quality>[];
+    var changed = auth.headers != null;
+    for (final q in result.qualities) {
+      final qa = withBasicAuthUrl(q.url);
+      if (qa.headers != null) changed = true;
+      qualities.add(T4Quality(name: q.name, url: qa.url));
+    }
+    if (!changed) return result;
+    return T4PlayResult(
+      type: result.type,
+      url: auth.url,
+      qualities: qualities,
+      headers: {...result.headers, ...?auth.headers},
+      danmakuUrl: result.danmakuUrl,
+      sniffScript: result.sniffScript,
+      parseExtra: result.parseExtra,
+      parseUrl: result.parseUrl,
+      lrc: result.lrc,
+      pic: result.pic,
+      musicHint: result.musicHint,
+      subs: result.subs,
+      rawUrl: result.rawUrl ?? result.url,
+      rawHeaders: result.rawHeaders ?? result.headers,
+    );
+  }
+
   static T4PlayResult applyProxy(T4PlayResult result, String siteApi) {
     if (!Pref.proxyPlayEnabled) return result;
     if (result.type != PlayType.direct) return result;
@@ -681,7 +716,7 @@ class PlayResolver {
   /// 关缓存（只缓存源站自声明的直链）。
   static T4PlayResult applyPlayRewrites(T4PlayResult result, String siteApi,
           {bool allowDiskCache = true}) =>
-      applyDirectCache(applyFixAd(applyProxy(result, siteApi)),
+      applyDirectCache(applyFixAd(applyProxy(applyBasicAuth(result), siteApi)),
           allow: allowDiskCache);
 
   static List<T4Quality> _parseQualities(List raw) {

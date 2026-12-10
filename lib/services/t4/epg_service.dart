@@ -6,6 +6,7 @@ import 'package:archive/archive.dart' show GZipDecoder;
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:crypto/crypto.dart' show md5;
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/services/t4/live_service.dart'
     show LiveChannel, LiveGroup, LiveSource, EpgChannel, EpgProgram;
 import 'package:ds_player/utils/json_utils.dart';
@@ -488,7 +489,9 @@ abstract final class EpgService {
       {Duration timeout = _guideTimeout}) async {
     final client = AppHttpClient.create();
     try {
-      final req = await client.getUrl(Uri.parse(url));
+      final auth = withBasicAuthUrl(url);
+      final req = await client.getUrl(Uri.parse(auth.url));
+      auth.headers?.forEach(req.headers.set);
       req.headers.set(HttpHeaders.userAgentHeader, 'DsPlayer/0.1');
       final res = await req.close().timeout(timeout);
       if (res.statusCode != HttpStatus.ok) {

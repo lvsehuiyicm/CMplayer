@@ -27,4 +27,9 @@ interface IPySpiderService {
     // "traceback"} 写入 output fd，恒返回 {"success":true,"file":true,"size":n}。
     String execCode(String fileName, String code, String workDir,
         in ParcelFileDescriptor output);
+
+    // 配置认证记账（2.2.68）：宿主把配置地址里的 host→Basic 头推给
+    // Python 侧，py 源 requests 请求同 host 的干净地址时自动补头
+    // （坚果云 WebDAV 直链接口；微光 ConfigAuth 同机制自研实现）。
+    String setConfigAuth(String host, String header);
 }

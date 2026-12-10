@@ -158,6 +158,12 @@ object PyPluginBridge {
                     val key = call.argument<String>("key") ?: ""
                     asyncCall(result) { requireService().unloadSource(key) }
                 }
+                "setConfigAuth" -> {
+                    // 配置认证记账（2.2.68）：host→Basic 头推给 Python 侧
+                    val host = call.argument<String>("host") ?: ""
+                    val header = call.argument<String>("header") ?: ""
+                    asyncCall(result) { requireService().setConfigAuth(host, header) }
+                }
                 "setFsGuardMode" -> {
                     // 写入开关（批次 #4）：off=全放行（开关开）/
                     // audit=写删只记日志（默认）/ hard=拦截（严格诊断）

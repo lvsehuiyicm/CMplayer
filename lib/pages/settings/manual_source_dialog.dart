@@ -6,6 +6,7 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/http/app_http_client.dart';
+import 'package:ds_player/http/basic_auth_url.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/t4/cms_client.dart';
@@ -461,9 +462,11 @@ Future<String> _probeUrl(String api, {bool requireHtml = false}) async {
     connectionTimeout: const Duration(seconds: 10),
   );
   try {
+    final auth = withBasicAuthUrl(api);
     final req = await client
-        .openUrl('GET', Uri.parse(api))
+        .openUrl('GET', Uri.parse(auth.url))
         .timeout(const Duration(seconds: 12));
+    auth.headers?.forEach(req.headers.set);
     req.followRedirects = true;
     final resp = await req.close().timeout(const Duration(seconds: 12));
     if (resp.statusCode != 200) return 'HTTP ${resp.statusCode}';
