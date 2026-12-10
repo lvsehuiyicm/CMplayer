@@ -48,9 +48,33 @@ class MainActivity : FlutterActivity() {
     // finish 的调用栈——谁调的、载荷类名都会在栈里。
     override fun finish() {
         try {
-            val frames = Throwable().stackTrace
+            val stack = Throwable().stackTrace
+            val frames = stack
                 .take(24)
                 .joinToString(" | ") { "${it.className}.${it.methodName}" }
+            // 2.2.55：vox 类配置蜘蛛（撒旦包 csp_Config 实锤，
+            // trace_133）detailContent 一进来就 post finish 关
+            // 当前 Activity——多 Activity 宿主里只是关详情页，
+            // 单 FlutterActivity 里即退应用。识别蜘蛛栈的
+            // finish 并拦截：通知 Dart 退回列表页（等价关详情
+            // 页），Activity 本体不关，蜘蛛随后弹的配置框照常
+            // 显示。用户/系统路径（双击返回退出走
+            // PlatformPlugin.popSystemNavigator）栈里无蜘蛛帧，
+            // 不受影响。
+            val fromSpider = stack.any {
+                it.className.startsWith("com.github.catvod.spider")
+            }
+            if (fromSpider) {
+                DialogTrace.log(
+                    "finish",
+                    "suppressed spider finish finishing=$isFinishing stack=$frames",
+                )
+                engineRef?.dartExecutor?.binaryMessenger?.let {
+                    MethodChannel(it, "com.dsplayer/spider_finish")
+                        .invokeMethod("spiderFinish", null)
+                }
+                return
+            }
             DialogTrace.log("finish", "called finishing=$isFinishing stack=$frames")
         } catch (_: Throwable) {
         }

@@ -3,6 +3,7 @@ import 'dart:convert' show base64;
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:get/get.dart' show Get;
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/services/diag/detail_trace.dart';
@@ -18,6 +19,12 @@ import 'package:ds_player/utils/json_utils.dart';
 
 /// 大响应 isolate 解析（与 PySpiderClient 同口径：>256KB 走 compute）
 Map<String, dynamic>? _decodeMap(String raw) => JsonUtils.parseMap(raw);
+
+/// 蜘蛛 finish 时是否退回列表页（纯函数，契约测试覆盖）：
+/// 只在详情页（Routes.detail = '/detail'）时退——蜘蛛 finish
+/// 的意图是关详情页；在其他页面收到（不应发生）不误退。
+bool shouldPopDetailOnSpiderFinish(String? currentRoute) =>
+    currentRoute == '/detail';
 
 /// jar 蜘蛛代理播放地址改写（纯函数，契约测试覆盖）。
 ///
@@ -131,11 +138,39 @@ bool isSpiderInternalThrow(Object e) {
 /// coldStartLimit（性能档 45s）；home 5min / category 60s 结果缓存
 /// 复用 PyResultCache（按 site.key 隔离，与 py 源同库；空结果不进缓存）。
 class JarSpiderClient {
-  JarSpiderClient(this.site);
+  JarSpiderClient(this.site) {
+    _registerSpiderFinishHandler();
+  }
   final T4Site site;
 
   static const _channel = MethodChannel('com.dsplayer/jar_spider');
   static const _bigResp = 256 * 1024;
+
+  /// 蜘蛛 finish 拦截的 Dart 侧落点（2.2.55）：vox 类配置蜘蛛
+  /// （撒旦包 csp_Config 实锤）在 detailContent 一进来就往主线程
+  /// post 一个 finish() 关闭当前 Activity——多 Activity 宿主
+  /// （FongMi）里这只是关掉详情页、随后蜘蛛在列表页上弹自己的
+  /// 配置框；CMplayer 是单 FlutterActivity，finish 即退应用。
+  /// 原生侧 MainActivity.finish 已识别蜘蛛栈并拦截 finish，
+  /// 经本通道通知 Dart：当前在详情页时退回列表页（等价多
+  /// Activity 宿主关详情页），蜘蛛随后弹的原生配置框照常显示。
+  static const _finishChannel = MethodChannel('com.dsplayer/spider_finish');
+  static bool _finishHandlerRegistered = false;
+
+  static void _registerSpiderFinishHandler() {
+    if (_finishHandlerRegistered) return;
+    _finishHandlerRegistered = true;
+    _finishChannel.setMethodCallHandler((call) async {
+      if (call.method != 'spiderFinish') return;
+      DetailTrace.line(
+        'spider-finish route=${Get.currentRoute} '
+        'pop=${shouldPopDetailOnSpiderFinish(Get.currentRoute)}',
+      );
+      if (shouldPopDetailOnSpiderFinish(Get.currentRoute)) {
+        Get.back();
+      }
+    });
+  }
 
   /// 网关实际端口同步给桥侧 catvod Proxy（LocalGateway 绑定成功/停止
   /// 时调用）：蜘蛛 proxyUrl() 据此拼 `http://127.0.0.1:<port>/proxy`。
