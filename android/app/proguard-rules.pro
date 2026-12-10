@@ -64,6 +64,23 @@
 -keep class androidx.appcompat.** { *; }
 -keep class org.jsoup.** { *; }
 -keep class org.yaml.snakeyaml.** { *; }
+# catvod 侧宿主库的 keep 也放 app 层：2.2.49 首包核对发现写在
+# catvod consumer-rules.pro 的 keep 没保住 smbj（dex 只剩 12 个
+# hierynomus 类、asn-one/slf4j 为 0；guava/logger 等是靠 catvod
+# 源码引用可达才活下来）。app 层 keep 已实锤有效（zxing/material/
+# jsoup/snakeyaml 均整包保留）。sardine 的实际包名是
+# com.thegrizzlylabs.sardineandroid（此前 consumer 规则写错包名，
+# 靠其 AAR 自带规则才活）。smbj 的传递依赖 asn-one/slf4j/mbassador/
+# bcprov 一并 keep，缺了它们 R8 会连带裁掉 smbj 类。
+-keep class com.hierynomus.** { *; }
+-keep class com.thegrizzlylabs.sardineandroid.** { *; }
+-keep class com.google.common.** { *; }
+-keep class com.orhanobut.logger.** { *; }
+-keep class org.brotli.** { *; }
+-keep class org.mozilla.universalchardet.** { *; }
+-keep class org.slf4j.** { *; }
+-keep class net.engio.mbassy.** { *; }
+-keep class org.bouncycastle.** { *; }
 # snakeyaml 的 Bean 内省引用桌面 Java 的 java.beans.*（Android 无此
 # 包），R8 缺类报错拦截构建（2.2.49 构建 #185 实锤
 # :app:minifyReleaseWithR8 FAILED）。蜘蛛用 snakeyaml 解析 YAML

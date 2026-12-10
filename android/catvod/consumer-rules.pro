@@ -11,6 +11,6 @@
 -keep class com.google.common.** { *; }
 -keep class com.orhanobut.logger.** { *; }
 -keep class org.brotli.** { *; }
--keep class com.github.thegrizzlylabs.sardine.** { *; }
+-keep class com.thegrizzlylabs.sardineandroid.** { *; }
 -keep class com.hierynomus.** { *; }
 -keep class org.mozilla.universalchardet.** { *; }

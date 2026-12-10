@@ -66,6 +66,14 @@ dependencies {
     api("com.github.thegrizzlylabs:sardine-android:0.9")
     api("com.hierynomus:smbj:0.15.0")
     api("com.googlecode.juniversalchardet:juniversalchardet:1.0.3")
+    // smbj 0.15.0 的传递依赖显式声明（版本取其 pom）：2.2.49 首包
+    // 核对发现 asn-one/slf4j 在 dex 里为 0、smbj 只剩 12 个类——
+    // 传递依赖没被保住时 R8 连带裁掉依赖它们的 smbj 类。显式声明
+    // + app 层整包 keep（proguard-rules.pro）双保险。
+    api("com.hierynomus:asn-one:0.6.0")
+    api("org.slf4j:slf4j-api:2.0.18")
+    api("net.engio:mbassador:1.3.2")
+    api("org.bouncycastle:bcprov-jdk18on:1.85.2")
     api("com.squareup.okhttp3:okhttp:5.4.0")
     api("com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0")
     api("com.squareup.okhttp3:logging-interceptor:5.4.0")
