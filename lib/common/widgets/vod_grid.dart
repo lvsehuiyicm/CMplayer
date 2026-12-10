@@ -302,8 +302,7 @@ abstract final class WideCardDecision {
           .toList();
       final probed = await Future.wait(pics.map(_probePicAspect));
       final wide = isLandscapeAspectList([
-        for (final a in probed)
-          if (a != null) a,
+        for (final a in probed) ?a,
       ]);
       _decided[fingerprint] = wide;
       _inflight.remove(fingerprint);
