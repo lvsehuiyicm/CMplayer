@@ -1262,7 +1262,10 @@ class SiteController extends GetxController {
     // 兜底仍用整串）
     String host = url;
     try {
-      final uri = Uri.parse(url);
+      // 3.0.2：邮箱账号裸 '@' 的配置地址 Uri.parse 会抛错，catch
+      // 后 host 停留在整串地址（含账号密码）当接口名；先剥
+      // userinfo 再解析（与相对地址归一同一修法，trace_13）。
+      final uri = Uri.parse(stripUrlUserInfo(url));
       if (uri.isScheme('FILE')) {
         final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
         if (segs.isNotEmpty) {

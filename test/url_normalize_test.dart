@@ -63,6 +63,37 @@ void main() {
           'http://host.com/drpy/vod.php?ac=list');
     });
 
+    group('带账号密码的基座（3.0.2，trace_13 定罪）', () {
+      test('邮箱账号裸 @ 基座：相对 api 拼成干净绝对地址', () {
+        expect(
+            normalizeRelativeUrl('./js/a.js', [
+              'https://user@mail.com:pass@dav.example.com/dav/TVBox2/sub/api1.json'
+            ]),
+            'https://dav.example.com/dav/TVBox2/sub/js/a.js');
+      });
+
+      test('邮箱账号裸 @ 基座：中文文件名百分号编码', () {
+        expect(
+            normalizeRelativeUrl('./js/豆瓣.js', [
+              'https://user@mail.com:pass@dav.example.com/dav/sub/api1.json'
+            ]),
+            'https://dav.example.com/dav/sub/js/%E8%B1%86%E7%93%A3.js');
+      });
+
+      test('普通 user:pass 基座：userinfo 不带进拼出地址', () {
+        expect(
+            normalizeRelativeUrl('./jar/spider.jar',
+                ['https://user:pass@cfg.com/sub/c.json']),
+            'https://cfg.com/sub/jar/spider.jar');
+      });
+
+      test('无 userinfo 基座不变（既有路径）', () {
+        expect(
+            normalizeRelativeUrl('./api.php', ['https://cfg.com/sub/c.json']),
+            'https://cfg.com/sub/api.php');
+      });
+    });
+
     group('file:// 基座（FILE-PROXY-DESIGN §C1，本地 file:// 配置）', () {
       test('./ 相对 → file:// 绝对', () {
         expect(
