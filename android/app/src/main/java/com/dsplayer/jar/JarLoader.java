@@ -131,19 +131,53 @@ public class JarLoader extends SpiderLoader {
             return info.hasD && info.hasE;
         }
 
+        /** defines 满足 refs 的个数（选 Init 来源按满足数计较用）。 */
+        private static int satisfied(java.util.Set<String> defines,
+                                     java.util.Set<String> refs) {
+            int count = 0;
+            for (String ref : refs) if (defines.contains(ref)) count++;
+            return count;
+        }
+
+        /** refs 里 defines 缺的成员（取证：选定来源后仍可能抛错的面）。 */
+        private static String missingOf(java.util.Set<String> defines,
+                                        java.util.Set<String> refs) {
+            java.util.List<String> missing = new java.util.ArrayList<>();
+            for (String ref : refs) if (!defines.contains(ref)) missing.add(ref);
+            java.util.Collections.sort(missing);
+            return missing.toString();
+        }
+
         /** 宿主垫片 Init 定义的成员（与 catvod Init.java 同步维护）。 */
         private static final java.util.Set<String> HOST_INIT_DEFINES =
                 new java.util.HashSet<>(java.util.Arrays.asList(
+                        "a:Ljava/util/concurrent/ExecutorService;",
+                        "b:Landroid/os/Handler;",
+                        "c:Landroid/app/Application;",
                         "d:Landroid/content/SharedPreferences;",
                         "e:Ljava/lang/String;",
+                        "v:Ljava/lang/String;",
                         "<init>()V",
                         "init(Landroid/content/Context;)V",
                         "context()Landroid/app/Application;",
                         "getActivity()Landroid/app/Activity;",
+                        "getConfigActivity()Landroid/app/Activity;",
+                        "get()Lcom/github/catvod/spider/Init;",
                         "execute(Ljava/lang/Runnable;)V",
                         "run(Ljava/lang/Runnable;)V",
                         "run(Ljava/lang/Runnable;I)V",
-                        "show(Ljava/lang/String;)V"));
+                        "post(Ljava/lang/Runnable;)V",
+                        "show(Ljava/lang/String;)V",
+                        "a()V",
+                        "checkPermission()V",
+                        "saveConfig()V",
+                        "startFloatBall()V",
+                        "interceptActivityStart()V",
+                        "startGoProxy(Landroid/content/Context;)V",
+                        "d(Ljava/io/File;)Ljava/lang/String;",
+                        "e(Ljava/io/InputStream;Ljava/lang/String;)V",
+                        "i(Ljava/lang/String;)Ljava/io/InputStream;",
+                        "write(Ljava/io/File;Ljava/io/InputStream;)V"));
 
         /** 本 jar 自带 Init 的 dex 核对结果（不加载类）。 */
         private static final class InitInfo {
@@ -364,6 +398,26 @@ public class JarLoader extends SpiderLoader {
                 } else if (!own.refs.isEmpty()
                         && HOST_INIT_DEFINES.containsAll(own.refs)) {
                     provider = InitProvider.HOST;
+                } else if (!own.refs.isEmpty()) {
+                    // 谁都不全满足（3.0.1，trace_9 实锤）：按满足数选，
+                    // 满足最多者胜；并列时有主 jar 优先主 jar（共享
+                    // 状态），否则优先自带。RRZY 主 jar 自带 Init 缺
+                    // a/b/c/d/show/a 六个经典成员、宿主垫片补全后只
+                    // 缺 e:HashMap 一个 → HOST；旧口径按 hasE 一刀切
+                    // 落 HOST 却没补垫片，蜘蛛调 checkPermission 抛
+                    // NoSuchMethodError 整批 jar 源不能播。
+                    int ownScore = own.exists ? satisfied(own.defines, own.refs) : -1;
+                    int mainScore = mainLoader != null
+                            ? satisfied(mainLoader.ownInit().defines, own.refs) : -1;
+                    int hostScore = satisfied(HOST_INIT_DEFINES, own.refs);
+                    if (mainScore >= ownScore && mainScore >= hostScore
+                            && mainLoader != null && mainLoader.ownInit().exists) {
+                        provider = InitProvider.MAIN;
+                    } else if (ownScore >= hostScore && own.exists) {
+                        provider = InitProvider.OWN;
+                    } else {
+                        provider = InitProvider.HOST;
+                    }
                 } else if (hasInitFields(own)) {
                     provider = InitProvider.OWN;
                 } else if (mainLoader != null) {
@@ -387,10 +441,16 @@ public class JarLoader extends SpiderLoader {
                     // （旧存站点 mainJar 为空时也走这条，trace_147 实锤）。
                     provider = own.hasE ? InitProvider.OWN : InitProvider.HOST;
                 }
+                java.util.Set<String> chosen = provider == InitProvider.OWN
+                        ? own.defines
+                        : provider == InitProvider.MAIN && mainLoader != null
+                        ? mainLoader.ownInit().defines
+                        : HOST_INIT_DEFINES;
                 trace("init provider=" + provider
                         + " ownInit=" + own.exists + "/" + own.hasD + "/" + own.hasE
                         + " refs=" + own.refs.size()
-                        + " defines=" + own.defines.size());
+                        + " defines=" + own.defines.size()
+                        + " missing=" + missingOf(chosen, own.refs));
                 initProvider = provider;
                 return provider;
             }
