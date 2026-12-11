@@ -491,8 +491,8 @@ class LocalGateway {
   final Map<String, Future<SniffOutcome?>> _webParseInflight = {};
 
   /// SpiderApi.webParse 的网关侧（3.0.5）：蜘蛛 playerContent 调
-  /// webParse 拿到 proxy://do=webParse&url=<base64> 占位地址，
-  /// rewriteJarProxyUrl 改写成网关 /api/<key>/proxy?do=webParse…
+  /// webParse 拿到 proxy://do=webParse&url=base64 占位地址，
+  /// rewriteJarProxyUrl 改写成网关 /api/key/proxy?do=webParse…
   /// 在此走 WebView 嗅探解析出真流，302 到 /mediaProxy 转发
   /// （带嗅探到的请求头；与流代理分支同款）。此前 webParse 是空串
   /// 占位，调它的源直接断链。
