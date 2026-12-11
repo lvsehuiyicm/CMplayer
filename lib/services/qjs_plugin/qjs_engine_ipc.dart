@@ -5,6 +5,7 @@ import 'dart:io' show File, Platform;
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:ds_player/models/t4/t4.dart' show T4Site;
+import 'package:ds_player/http/basic_auth_url.dart' show ConfigAuthStore;
 import 'package:ds_player/http/init.dart' show T4Request;
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/log/log_bus.dart';
@@ -348,7 +349,8 @@ class QjsIpcSession {
       ..alive = true
       ..api = cfg.api
       ..ext = ext
-      ..proxyBase = cfg.proxyBaseUrl;
+      ..proxyBase = cfg.proxyBaseUrl
+      ..authSnapshot = '${cfg.authHost}\n${cfg.authHeader}';
   }
 
   /// 引擎环境级错误特征（与源 JS 错误区分）：Kotlin 通道/绑定、dlopen 与
@@ -372,9 +374,11 @@ class QjsIpcSession {
     final info = _sessions[site.key];
     if (info == null || !info.alive) return;
     final now = LocalGatewayPort.proxyBase(site.key) ?? '';
-    if (info.proxyBase == now) return;
-    debugPrint('[qjs-ipc] ${site.key} 代理基址变更（"${info.proxyBase}" → '
-        '"$now"），重建会话');
+    // 3.0.3：验证记账漂移同款处理——换接口后旧会话带着旧验证，
+    // cat 类 js 源下载主模块会被 WebDAV 401 打回（trace_14 实锤）
+    final authNow = '${ConfigAuthStore.host}\n${ConfigAuthStore.header}';
+    if (info.proxyBase == now && info.authSnapshot == authNow) return;
+    debugPrint('[qjs-ipc] ${site.key} 代理基址/验证变更，重建会话');
     info.alive = false;
     // 必须等关会话完成再 open：Kotlin 侧 callPool 并发执行，不等则
     // closeSession 可能晚于新 openSession 到达，把新会话配置删掉
@@ -534,6 +538,9 @@ class _SessionInfo {
 
   /// open 时注入 :qjs 的代理基址（漂移检测用，见 _reopenIfProxyStale）
   String proxyBase = '';
+
+  /// open 时注入 :qjs 的验证快照（3.0.3，漂移检测用）
+  String authSnapshot = '';
   final pending = <Completer<void>>[];
 }
 

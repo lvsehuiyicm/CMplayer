@@ -146,7 +146,19 @@ class QjsRunnerPool {
         if (identical(_runners[site.key], old)) _runners.remove(site.key);
         rethrow;
       }
-      if (old.started && !old.exited) return old;
+      if (old.started && !old.exited) {
+        // 3.0.3：验证记账变了（换接口/换配置）→ 旧 worker 带着旧验证，
+        // 无在途调用时杀掉重建；有在途先放行本次，下次 _ensure 再换
+        if (old.authSnapshot != _currentAuthSnapshot(site)) {
+          if (!old.hasInflight) {
+            await _kill(site.key);
+          } else {
+            return old;
+          }
+        } else {
+          return old;
+        }
+      }
       _runners.remove(site.key);
     }
     // per-context 回调表下多 worker 并存安全（见 maxIdle 注释）——不再
@@ -208,6 +220,9 @@ class QjsRunnerPool {
       libVersion: await QjsPluginManager.instance.libVersionForCache(),
       api: await resolveApi(site),
       assetLibDirs: await QjsPluginManager.instance.assetLibDirs(),
+      // 3.0.3：验证记账随 spawn 配置进引擎进程（见 authHost 字段注释）
+      authHost: ConfigAuthStore.host,
+      authHeader: ConfigAuthStore.header,
     );
   }
 
@@ -226,8 +241,20 @@ class QjsRunnerPool {
     return api;
   }
 
+  /// 当前生效的验证快照（3.0.3）：引擎进程取注入 cfg，主进程取 store。
+  /// 与 entry spawn 时的快照比对，变了就重建 worker（验证只在 spawn 时
+  /// 进 worker，运行中的 worker 换不了）。
+  String _currentAuthSnapshot(T4Site site) {
+    final injected = injectSpawnConfig?.call(site);
+    if (injected != null) {
+      return '${injected.authHost}\n${injected.authHeader}';
+    }
+    return '${ConfigAuthStore.host}\n${ConfigAuthStore.header}';
+  }
+
   Future<void> _spawn(T4Site site, _Entry entry) async {
     final cfg = await resolveSpawnConfig(site);
+    entry.authSnapshot = '${cfg.authHost}\n${cfg.authHeader}';
     // 在线规则源（ext=http…）由宿主预取为内容再传 init（2026-09-21 真机
     // 实锤）：worker 的同步 http 桥连 drpyS 这类 node 子进程端点在本机
     // MIUI 上被内核拒绝（drpys 拒/网关通/外网通三方对照），且 drpy2 init
@@ -271,8 +298,11 @@ class QjsRunnerPool {
       // 2026-10-10），统一提 512 对齐 fjs 经验
       memoryLimitMb: 512,
       headers: cfg.headers,
-      authHost: ConfigAuthStore.host,
-      authHeader: ConfigAuthStore.header,
+      // 3.0.3：优先 spawn 配置携带的验证（引擎进程 store 恒空）；
+      // 主进程内 cfg 已由 resolveSpawnConfig 填好，空时回落本进程 store
+      authHost: cfg.authHost.isNotEmpty ? cfg.authHost : ConfigAuthStore.host,
+      authHeader:
+          cfg.authHeader.isNotEmpty ? cfg.authHeader : ConfigAuthStore.header,
       libVersion: cfg.libVersion,
       assetLibDirs: await _assetLibDirs(cfg),
     );
@@ -592,6 +622,10 @@ class _Entry {
   int _interruptHandle = 0;
   String _libPath = '';
 
+  /// spawn 时的验证快照（3.0.3，host\nheader）：_ensure 比对当前值，
+  /// 变了重建 worker（验证只在 spawn 时进 worker 配置）
+  String authSnapshot = '';
+
   /// 中断 worker 正在执行的 JS（跨 isolate 原子置旗）：JS 在下个检查点抛
   /// interrupted，FFI 栈正常退回 Dart，之后 destroy 消息才能被处理。
   /// 必须在 worker 未退出时调用（退出后 runtime 已释放）。
@@ -676,6 +710,8 @@ class QjsSpawnConfig {
     this.assetLibDirs = const [],
     this.headers = const {},
     this.libVersion = '',
+    this.authHost = '',
+    this.authHeader = '',
   });
 
   final String libPath;
@@ -686,6 +722,13 @@ class QjsSpawnConfig {
   final Map<String, String> headers;
   final String libVersion;
 
+  /// 配置 Basic 验证记账（3.0.3）：引擎进程的 ConfigAuthStore 恒空
+  ///（rememberFromUrl 只在主进程调用），cat 类 js 源在引擎进程下载
+  /// 主模块时无验证头被 WebDAV 401 打回（trace_14 实锤）。主进程
+  /// resolveSpawnConfig 时填入、随 IPC 注入，_spawn 传 worker。
+  final String authHost;
+  final String authHeader;
+
   Map<String, dynamic> toJson() => {
         'libPath': libPath,
         'cacheDir': cacheDir,
@@ -694,6 +737,8 @@ class QjsSpawnConfig {
         'assetLibDirs': assetLibDirs,
         'headers': headers,
         'libVersion': libVersion,
+        'authHost': authHost,
+        'authHeader': authHeader,
       };
 
   static QjsSpawnConfig fromJson(Map<dynamic, dynamic> j) => QjsSpawnConfig(
@@ -707,5 +752,7 @@ class QjsSpawnConfig {
             const [],
         headers: (j['headers'] as Map?)?.cast<String, String>() ?? const {},
         libVersion: j['libVersion']?.toString() ?? '',
+        authHost: j['authHost']?.toString() ?? '',
+        authHeader: j['authHeader']?.toString() ?? '',
       );
 }

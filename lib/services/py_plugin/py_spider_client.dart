@@ -7,6 +7,7 @@ import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/diag/detail_trace.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
 import 'package:ds_player/services/py_plugin/py_result_cache.dart';
@@ -39,6 +40,20 @@ class PySpiderClient {
     throw TimeoutException('引擎调用超时');
   }
 
+  /// py 调用追踪（3.0.3 取证）：py 此前不进 last-detail-trace，
+  /// py 源空白/详情失败无据可查（trace_18 实锤）。与 jar/qjs 同口径：
+  /// call-start / call-returned（结果摘要）/ call-throw（错误原文）。
+  void _traceReturned(String method, Stopwatch sw, Object? result) {
+    final summary = switch (result) {
+      String s => 'len=${s.length} empty=${s.isEmpty}',
+      Map m =>
+        'keys=${m.keys.take(8).join(",")} list=${(m['list'] as List?)?.length} class=${(m['class'] as List?)?.length}',
+      _ => 'type=${result.runtimeType}',
+    };
+    DetailTrace.line(
+        'call-returned', '$method ms=${sw.elapsedMilliseconds} $summary');
+  }
+
   Future<Map<String, dynamic>?> _invoke(
     String method,
     List<dynamic> args,
@@ -46,6 +61,8 @@ class PySpiderClient {
     // 真机耗时打点（debug-only）：不含缓存命中的引擎真实调用全耗时
     // （ensureReady 幂等 + Binder + 引擎执行 + 解析），logcat [PYTIME]
     final sw = kDebugMode ? (Stopwatch()..start()) : null;
+    final traceSw = Stopwatch()..start();
+    DetailTrace.line('call-start', '$method site=${site.name}');
     try {
       // 引擎忙冷却（T11）：同源刚超时后的短窗内先等冷却结束再落引擎（原
       // 直接抛「引擎繁忙」逼用户手等——切源/重试体验差，2026-10-17 改
@@ -89,6 +106,7 @@ class PySpiderClient {
           );
           if (retry != null && retry['success'] == true) {
             final r = retry['result'];
+            _traceReturned(method, traceSw, r);
             if (r is String) {
               return r.length > _bigResp
                   ? await compute(decodeResult, r)
@@ -112,6 +130,7 @@ class PySpiderClient {
               newKey, method, PySourceStore.envFor(site), args);
           if (retryResp != null && retryResp['success'] == true) {
             final retryResult = retryResp['result'];
+            _traceReturned(method, traceSw, retryResult);
             if (retryResult is String) {
               return retryResult.length > _bigResp
                   ? await compute(decodeResult, retryResult)
@@ -130,6 +149,7 @@ class PySpiderClient {
         throw PyPluginException(friendly);
       }
       final result = resp['result'];
+      _traceReturned(method, traceSw, result);
       if (result is String) {
         // manager 的 json2str 已转字符串：再解一层；大响应走 isolate（T13）
         return result.length > _bigResp
@@ -137,6 +157,10 @@ class PySpiderClient {
             : decodeResult(result);
       }
       return result is Map<String, dynamic> ? result : null;
+    } catch (e) {
+      DetailTrace.line(
+          'call-throw', '$method ms=${traceSw.elapsedMilliseconds} $e');
+      rethrow;
     } finally {
       if (sw != null) {
         // 空 args（homeVod 等）用 first 会抛 StateError: No element——

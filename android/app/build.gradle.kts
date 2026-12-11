@@ -48,6 +48,12 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("org.yaml:snakeyaml:2.2")
+    // 3.0.3：Exo DASH 清单解析要 XmlPullParserFactory 实现——包内无
+    // kxml2 时 DashManifestParser 抛「Couldn't create
+    // XmlPullParserFactory instance」，哔哩 jar 源 DASH 播放全灭
+    //（trace_18 实锤）。kxml2 自带 META-INF/services 注册
+    // org.kxml2.io.KXmlParser，keep 见 proguard-rules.pro。
+    implementation("net.sf.kxml:kxml2:2.3.0")
     // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
     //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")

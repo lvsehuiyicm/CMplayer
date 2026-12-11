@@ -308,8 +308,12 @@ class LocalGateway {
           _text(req, 400, 'bad t4 path');
         }
       } else if (path == '/proxy' ||
+          path.startsWith('/proxy/') ||
           path == '/api' ||
           path.startsWith('/api/')) {
+        // 3.0.3：/proxy/<文件> 形态（DASH 改写 /proxy/x.mpd?do=bili…）
+        // 此前不匹配落 404，MPV 打开清单失败（trace_18 实锤）；后缀
+        // 段仅供播放器判格式，路由参数仍走 query，与 /proxy 同后端
         // /proxy 是 catvod Spider.proxyUrl() 的原生路径（do=jar&
         // siteKey= 走 query 路由，_handleProxy 已有 query 兜底）；
         // 此前分发只认 /api，jar 蜘蛛拼的 /proxy 地址恒 404

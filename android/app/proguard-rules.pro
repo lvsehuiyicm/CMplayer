@@ -87,3 +87,8 @@
 # :app:minifyReleaseWithR8 FAILED）。蜘蛛用 snakeyaml 解析 YAML
 # 配置走的是解析器路径、不碰 Bean 内省，豁免警告即可。
 -dontwarn java.beans.**
+# 3.0.3：kxml2 是 Exo DASH 清单解析的 XmlPullParserFactory 实现，
+# 经 META-INF/services 按类名字符串实例化——整包 keep 防 R8 改名/
+# 裁剪后服务注册失效（trace_18 哔哩 DASH 播放失败实锤）。
+-keep class org.kxml2.** { *; }
+-keep class org.xmlpull.** { *; }

@@ -413,7 +413,8 @@ class _CacheModuleSource implements ModuleSource {
     ));
     if (res.status != 200) {
       debugLog('[qjs] 模块下载失败 $resolved status=${res.status}');
-      _cache[resolved] = null;
+      // 3.0.3：失败不记死——此前缓存 null 使同一 worker 内重试恒失败
+      //（验证刚补上/网络恢复后也救不回来），不缓存允许下次调用重下
       return null;
     }
     final content = res.contentAsString;
