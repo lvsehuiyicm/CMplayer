@@ -107,6 +107,12 @@ public class JarLoader extends SpiderLoader {
         /** 本 jar 文件路径（Init 字段表核对用，dexPath 即 jar 路径）。 */
         private final String dexPathForInspect;
 
+        /** DexClassLoader 优化目录（补跑 jar Init.init 的隔离加载器用）。 */
+        private final String optimizedDir;
+
+        /** jar 自带 Init.init 是否已补跑（每加载器只跑一次）。 */
+        private volatile boolean jarInitRan;
+
         private volatile InitProvider initProvider;
 
         TraceDexClassLoader(String dexPath, String optimizedDirectory,
@@ -120,6 +126,7 @@ public class JarLoader extends SpiderLoader {
             super(dexPath, optimizedDirectory, librarySearchPath, parent);
             this.mainLoader = mainLoader;
             this.dexPathForInspect = dexPath;
+            this.optimizedDir = optimizedDirectory;
         }
 
         private static boolean isInitClass(String name) {
@@ -468,6 +475,62 @@ public class JarLoader extends SpiderLoader {
             }
         }
 
+        /**
+         * 只对 Init 类 child-first 的隔离加载器：定义 jar 自带的 Init 类，
+         * 其余类全部委托本 jar 加载器——jar Init.init 引用的 InitCheck/Gate
+         * 等类与蜘蛛读到的是同一份，开关状态才真正共享（3.0.5，RRZY
+         * Gate 定罪：check 头三条即 ok=true 返回，名单段不可达；ok 仅
+         * jar Init.init 写，宿主只跑宿主 Init.init 时 ok 恒 false，
+         * 78 个带 Gate 模板的蜘蛛全回空）。
+         */
+        private static final class OwnInitLoader extends DexClassLoader {
+            OwnInitLoader(String dexPath, String optimizedDirectory,
+                          TraceDexClassLoader parent) {
+                super(dexPath, optimizedDirectory, null, parent);
+            }
+
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve)
+                    throws ClassNotFoundException {
+                if (isInitClass(name)) {
+                    synchronized (this) {
+                        Class<?> c = findLoadedClass(name);
+                        if (c == null) c = findClass(name);
+                        if (resolve) resolveClass(c);
+                        return c;
+                    }
+                }
+                return super.loadClass(name, resolve);
+            }
+        }
+
+        /**
+         * provider 非 OWN 时补跑 jar 自带的 Init.init（3.0.5）：宿主/主 jar
+         * Init 表面继续供蜘蛛读（行为不变），jar Init.init 的副作用
+         * （Gate 开关、saveConfig、AuthUi/KeepAlive 等 jar 内部初始化）
+         * 此前从未执行，带内部开关的蜘蛛整批回空。异常只记 trace，
+         * 永不让 jar 加载失败——保护现在能播的源。
+         */
+        void runOwnInitIfNeeded(Context ctx) {
+            if (jarInitRan) return;
+            jarInitRan = true;
+            try {
+                if (resolveInitProvider() == InitProvider.OWN) return;
+                InitInfo own = ownInit();
+                if (!own.exists
+                        || !own.defines.contains("init(Landroid/content/Context;)V")) {
+                    return;
+                }
+                DexClassLoader iso =
+                        new OwnInitLoader(dexPathForInspect, optimizedDir, this);
+                Class<?> clz = iso.loadClass(INIT_CLASS);
+                clz.getMethod("init", Context.class).invoke(null, ctx);
+                trace("initDex jarInit.init ok");
+            } catch (Throwable t) {
+                trace("initDex jarInit.init threw " + t);
+            }
+        }
+
         @Override
         protected Class<?> loadClass(String name, boolean resolve)
                 throws ClassNotFoundException {
@@ -522,9 +585,8 @@ public class JarLoader extends SpiderLoader {
     private final ConcurrentHashMap<String, long[]> fileStamps;
     private volatile String recent;
 
-    // 宿主传给全部 jar 蜘蛛的 SpiderApi 共享实例（无状态：webParse/
-    // multiReq 目前给安全默认值，见 SpiderApi 注释；log/getPort/
-    // getAddress/lrcToSrt/getScreenOrientation 是真实实现）。
+    // 宿主传给全部 jar 蜘蛛的 SpiderApi 共享实例（无状态：3.0.5 起
+    // webParse/multiReq 均为真实实现，见 SpiderApi 注释）。
     private static final SpiderApi SPIDER_API = new SpiderApi();
 
     public JarLoader(Context context) {
@@ -589,6 +651,12 @@ public class JarLoader extends SpiderLoader {
             Class<?> clz = loader.loadClass("com.github.catvod.spider.Init");
             clz.getMethod("init", Context.class).invoke(null, appContext);
             trace("initDex Init.init(appContext) ok");
+            // 3.0.5：选定来源的 Init.init 跑完后，补跑 jar 自带 Init.init
+            // （provider 非 OWN 时此前从未跑，jar 内部 Gate 开关恒关，
+            // RRZY 78 个带模板蜘蛛整批回空实锤）。补跑异常只记 trace。
+            if (loader instanceof TraceDexClassLoader traceLoader) {
+                traceLoader.runOwnInitIfNeeded(appContext);
+            }
         } catch (ClassNotFoundException ignored) {
             trace("initDex no Init class in jar");
         } catch (InvocationTargetException e) {

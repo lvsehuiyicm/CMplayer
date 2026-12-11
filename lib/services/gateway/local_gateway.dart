@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:ds_player/services/gateway/media_proxy_isolate.dart';
-import 'dart:convert' show base64Url, jsonEncode;
+import 'dart:convert' show base64Url, jsonEncode, utf8;
 import 'dart:io';
 
 import 'package:ds_player/models/t4/t4.dart';
@@ -23,6 +23,8 @@ import 'package:ds_player/services/qjs_plugin/qjs_plugin_manager.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_engine_ipc.dart';
 import 'package:ds_player/services/qjs_plugin/qjs_runner_pool.dart';
 import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/pages/sniff/sniff_runner.dart'
+    show SniffOutcome, SniffRunner;
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -483,7 +485,81 @@ class LocalGateway {
 
   // ============ /proxy ============
 
+  /// webParse 嗅探结果缓存（页面地址 → 命中结果+时刻）：播放器重试/
+  /// 切集回访同一页面时免重复嗅探；10 分钟过期（签名流地址会过期）。
+  final Map<String, ({SniffOutcome outcome, DateTime at})> _webParseCache = {};
+  final Map<String, Future<SniffOutcome?>> _webParseInflight = {};
+
+  /// SpiderApi.webParse 的网关侧（3.0.5）：蜘蛛 playerContent 调
+  /// webParse 拿到 proxy://do=webParse&url=<base64> 占位地址，
+  /// rewriteJarProxyUrl 改写成网关 /api/<key>/proxy?do=webParse…
+  /// 在此走 WebView 嗅探解析出真流，302 到 /mediaProxy 转发
+  /// （带嗅探到的请求头；与流代理分支同款）。此前 webParse 是空串
+  /// 占位，调它的源直接断链。
+  Future<void> _handleWebParse(HttpRequest req) async {
+    final rawUrl = req.uri.queryParameters['url'] ?? '';
+    var pageUrl = rawUrl;
+    if (!rawUrl.startsWith('http')) {
+      try {
+        pageUrl = utf8.decode(base64Url.decode(base64Url.normalize(rawUrl)));
+      } catch (_) {
+        pageUrl = rawUrl;
+      }
+    }
+    if (!pageUrl.startsWith('http')) {
+      return _text(req, 400, 'webParse: bad url');
+    }
+    final segs = req.uri.pathSegments;
+    final siteKey = segs.length >= 2 && segs.first == 'api'
+        ? segs[1]
+        : (req.uri.queryParameters['siteKey'] ?? '');
+    SniffOutcome? outcome;
+    final cached = _webParseCache[pageUrl];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 10)) {
+      outcome = cached.outcome;
+    } else {
+      final task = _webParseInflight.putIfAbsent(
+        pageUrl,
+        () => SniffRunner.webSniff(
+          pageUrl,
+          timeoutMs: 30000,
+          autoRetry: false,
+          siteKey: siteKey.isEmpty ? null : siteKey,
+        ),
+      );
+      try {
+        outcome = await task;
+      } catch (e) {
+        debugPrint('[gateway] webParse sniff failed: $e');
+      } finally {
+        _webParseInflight.remove(pageUrl);
+      }
+      if (outcome != null && outcome.isHit) {
+        if (_webParseCache.length >= 32) _webParseCache.clear();
+        _webParseCache[pageUrl] = (outcome: outcome, at: DateTime.now());
+      }
+    }
+    if (outcome == null || !outcome.isHit) {
+      return _text(req, 502, 'webParse: no media found');
+    }
+    final upstreamHeaders = {...outcome.headers};
+    final range = req.headers.value('range');
+    if (range != null) upstreamHeaders['Range'] = range;
+    final redirectUrl = '/mediaProxy?url=${Uri.encodeComponent(outcome.url!)}'
+        '&headers=${Uri.encodeComponent(jsonEncode(upstreamHeaders))}'
+        '&thread=1';
+    debugPrint('[gateway] webParse hit: ${outcome.url}');
+    req.response.redirect(Uri.parse(redirectUrl), status: 302);
+  }
+
   Future<void> _handleProxy(HttpRequest req) async {
+    // webParse 占位地址先于站点路由接住（do=webParse 不是 jar 的
+    // Proxy 入口，是宿主嗅探解析入口，见 _handleWebParse）。
+    if ((req.uri.queryParameters['do'] ?? '') == 'webParse') {
+      await _handleWebParse(req);
+      return;
+    }
     // siteKey 解析：路径 /api/<key>/...（getProxy() 产出 URL 不带 siteKey，
     // 路由信息由 base 内嵌路径携带）。
     // query siteKey 兜底（非空才生效）：影图系 py 源会从注入地址提取
