@@ -54,6 +54,15 @@ dependencies {
     //（trace_18 实锤）。kxml2 自带 META-INF/services 注册
     // org.kxml2.io.KXmlParser，keep 见 proguard-rules.pro。
     implementation("net.sf.kxml:kxml2:2.3.0")
+}
+
+// 3.0.3 构建修正：sardine-android 传递带入 xpp3，与 kxml2 同含
+// org.xmlpull.v1.* 四个类，checkReleaseDuplicateClasses 拦截
+//（Build #227 实锤）。两库提供同一套 XmlPullParser API，统一用
+// kxml2（Exo DASH 的标准搭配，服务注册齐全），排除 xpp3。
+configurations.configureEach {
+    exclude(group = "xpp3", module = "xpp3")
+}
     // J1 jar 加载：:catvod 的 Download.java 用了 java.time / java.nio.file
     //（API 26+），minSdk 24 必须脱糖（与 :catvod 模块同开）。
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
