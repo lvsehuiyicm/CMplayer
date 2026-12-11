@@ -34,10 +34,25 @@ abstract final class SnifferService {
     // 先到的清单挤掉，播出来只有几十秒。分片不是流，清单才是。
     final path = lower.split('?').first;
     if (path.endsWith('.ts') || path.endsWith('.m4s')) return 0;
+    // 图片永不作候选（2026-12-11 trace_22 定罪）：byteimg 图片对象
+    // 路径含 obj/tos 被旧 tos 规则误判 p=3，3 张图占满候选池，
+    // 真流（bytetos tos-cn-v 无后缀）落 rawPool 且探测被候选非空
+    // 挡住，解析竞速 15s 先死、嗅探 35s 才探到真流。
+    if (path.endsWith('.gif') ||
+        path.endsWith('.jpg') ||
+        path.endsWith('.jpeg') ||
+        path.endsWith('.png') ||
+        path.endsWith('.webp') ||
+        path.endsWith('.svg') ||
+        path.endsWith('.ico')) {
+      return 0;
+    }
     if (_m3u8Strong.hasMatch(lower) ||
-        // 抖音系 CDN 无后缀流路径特征（pup-sniffer 同款）
+        // 抖音系 CDN 无后缀流路径特征：只认视频对象标记
+        // （tos-cn-v / video/tos），obj/tos 含图片对象（tos-cn-i）
+        // 不可单独作流特征（trace_22 同上定罪）
         lower.contains('video/tos') ||
-        lower.contains('obj/tos')) {
+        lower.contains('tos-cn-v')) {
       return 3;
     }
     if (_extRe.hasMatch(lower) || lower.startsWith('rtmp://')) return 2;

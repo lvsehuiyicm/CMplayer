@@ -499,11 +499,17 @@ class ParserPoller {
         DetailTrace.line('parse-sniff-fallback', p.name);
       }
       if (sniff == null) return null;
+      // 嗅探预算独立于 json 预算（2026-12-11 trace_22 定罪）：77flv
+      // 一类网页解析要走 WASM 加密→iframe 播放器页→取签名流地址，
+      // 整链约 20s，15s 竞速预算在真流出现前先把这一路判死（嗅探
+      // 35s 探到真流时竞速已结束）。嗅探相位给 30s，外层再加 5s
+      // 给超时结算/探测收尾；json 相位仍 15s 不变。
+      const sniffBudget = Duration(seconds: 30);
       final hit = await sniff(
         p.buildTargetUrl(targetUrl),
-        timeout: timeout,
+        timeout: sniffBudget,
         headers: p.header,
-      ).timeout(timeout);
+      ).timeout(sniffBudget + const Duration(seconds: 5));
       if (hit == null || hit.isEmpty) return null;
       // 分片命中不算命中（2026-12-10 拔刺实锤 trace_174）：嗅探抓到
       // 播放器的单个 .ts 分片当流返回，播出来只有几十秒。分片不是

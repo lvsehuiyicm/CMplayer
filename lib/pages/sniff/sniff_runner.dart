@@ -558,6 +558,7 @@ abstract final class SniffRunner {
   }
   setTimeout(dsScan,800);
   setTimeout(dsScan,3000);
+  setInterval(dsScan,4000);
   // 苹果 CMS player_aaaa 解密 + 懒播放触发（与 Android _injectHooks 的
   // dsBoost 同构，改动需双端同步；本处在 dart 三引号字符串内，正则
   // 反斜杠双写）
@@ -1009,6 +1010,7 @@ class _SniffRunnerViewState extends State<_SniffRunnerView> {
   }
   setTimeout(dsScan,800);
   setTimeout(dsScan,3000);
+  setInterval(dsScan,4000);
   // 苹果 CMS player_aaaa 解密直取（与 Windows _jsHooks 的 dsBoost 同构，
   // 改动需双端同步——Windows 侧为三引号字符串内双反斜杠转义版）：流藏在页面
   // 脚本配置里、播放器按需初始化——嗅探期页面零流请求的站（4kcz 实锤：
@@ -1145,10 +1147,12 @@ class _SniffRunnerViewState extends State<_SniffRunnerView> {
       await _settle(force: true);
       if (_completed) return;
     }
-    // 候选空但 raw 池有线索（无后缀流，pup-sniffer HEAD 校验同款兜底）：
-    // Content-Type 探测判真——最后一个目标才做（多目标队列换目标优先）
+    // raw 池有线索（无后缀流，pup-sniffer HEAD 校验同款兜底）：
+    // Content-Type 探测判真——最后一个目标才做（多目标队列换目标优先）。
+    // 候选非空但结算全败时同样要探（2026-12-11 trace_22 定罪：3 张
+    // 图片候选结算失败后探测被「候选非空」挡住，真流在 raw 池里
+    // 错过解析竞速预算）——此处走到即结算未完成，探测不设候选门。
     if (_qi >= widget.targets.length - 1 &&
-        _collector.candidates.isEmpty &&
         _collector.rawPool.isNotEmpty) {
       final probed = await SniffRunner.probeRawPool(
         _collector.rawPool,

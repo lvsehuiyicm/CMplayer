@@ -693,7 +693,26 @@ class SpiderManager:
             # 不消费 proxy，跳过安全
             if method_name not in self._READ_METHODS:
                 _PYUTIL_PROXY["url"] = inst.proxy_url
-            result = getattr(inst.spider, invoke)(*parsed_args)
+            # 参数个数自适应（2026-12-11 trace_22 定罪）：老式蜘蛛
+            # searchContent(self, key, quick) 只收 2 个参数，宿主按
+            # 新式传 3 个直接 TypeError（西瓜视频实锤）。按签名裁剪
+            # 多余位置参数；带 *args 的不裁；签名读不到时原样传。
+            fn = getattr(inst.spider, invoke)
+            try:
+                import inspect as _inspect
+                _params = [
+                    p for p in _inspect.signature(fn).parameters.values()
+                    if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+                ]
+                _has_var = any(
+                    p.kind == p.VAR_POSITIONAL
+                    for p in _inspect.signature(fn).parameters.values()
+                )
+                if not _has_var and len(parsed_args) > len(_params):
+                    parsed_args = parsed_args[:len(_params)]
+            except (TypeError, ValueError):
+                pass
+            result = fn(*parsed_args)
             # localProxy 二进制体规范化（漫蛙漫实锤）：图床源返回
             # [status, mime, <bytes>] 是 TVBox py 生态惯例，但 IPC 走 JSON、
             # bytes 不可序列化（"Object of type bytes is not JSON serializable"

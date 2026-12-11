@@ -19,6 +19,28 @@ void main() {
       expect(SnifferService.priorityOf('http://a/index.html'), 0);
     });
 
+    test('priorityOf：tos 图片对象不作候选、tos 视频对象 p=3（2026-12-11）',
+        () {
+      // byteimg 图片对象（tos-cn-i）含 obj/tos，旧规则误判 p=3
+      expect(
+          SnifferService.priorityOf(
+              'https://p5-tt.byteimg.com/obj/tos-cn-i-jcdsk5yqko/abc?.gif'),
+          0);
+      expect(
+          SnifferService.priorityOf(
+              'https://p6-tt.byteimg.com/obj/tos-cn-i-jcdsk5yqko/abc?name=x.jpeg'),
+          0);
+      // bytetos 视频对象（tos-cn-v）无后缀真流
+      expect(
+          SnifferService.priorityOf(
+              'https://lf11-uex-sign.bytetos.com/tos-cn-v-672a0a/abc?x-expires=1'),
+          3);
+      expect(
+          SnifferService.priorityOf(
+              'https://v.example.com/video/tos/abc?sig=1'),
+          3);
+    });
+
     test('priorityOf：rtmp/mpd/aac 扩展（2026-10-11）',
         () {
       expect(
