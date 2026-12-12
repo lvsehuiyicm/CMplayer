@@ -21,6 +21,7 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v3.0.7](v3.0.7.md) | 2026-12-12 | **旋转挂错入口修正 + execjs 小修**：监听改挂 ever(isFullScreen) 收口覆盖视图全屏/切内核；none/vertical/锁定守卫；execjs 超时/eval 上下文/异常统一 | tag 待发版时填；产物 `cmplayer-3.0.7-arm64.apk` |
 | [v3.0.6](v3.0.6.md) | 2026-12-12 | **横屏全屏跟随翻转 + execjs 垫片**：重力监听只在全屏期注册（此前从未注册、锁单边不跟翻）；py execjs 经 loopback 网关桥接 QuickJS，道长正版 py 源可加载 | tag 待发版时填；产物 `cmplayer-3.0.6-arm64.apk` |
 | [v3.0.5](v3.0.5.md) | 2026-12-11 | **RRZY jar Gate 修 + webParse/multiReq**：补跑 jar 自带 Init.init 打开总开关（反汇编定罪）；SpiderApi 两空实现补真实 | tag 待发版时填；产物 `cmplayer-3.0.5-arm64.apk` |
 | [v3.0.3](v3.0.3.md) | 2026-12-11 | **js 源验证进引擎进程 + 哔哩 DASH 播放修**：QJS spawn 配置带验证记账（trace_14）；网关认 /proxy/ 后缀 + 补 kxml2 解析组件（trace_18）；py 调用补大记录 | tag 待发版时填；产物 `cmplayer-3.0.3-arm64.apk` |

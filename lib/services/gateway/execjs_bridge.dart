@@ -31,7 +31,16 @@ abstract final class ExecJsBridge {
       return;
     }
     try {
-      final body = await utf8.decoder.bind(req).join();
+      // body 上限 2MB：签名 JS 远小于此，防本机异常源撑爆内存
+      final bytes = <int>[];
+      await for (final chunk in req) {
+        bytes.addAll(chunk);
+        if (bytes.length > 2 << 20) {
+          await _reply(req, 413, {'error': 'body too large'});
+          return;
+        }
+      }
+      final body = utf8.decode(bytes);
       final decoded = JsonUtils.parse(body);
       if (decoded is! Map) {
         await _reply(req, 400, {'error': 'bad json'});

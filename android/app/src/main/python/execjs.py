@@ -34,16 +34,24 @@ def _eval_call(code, func, args):
     import requests
 
     origin = _gateway_origin()
-    resp = requests.post(
-        origin + "/execjs",
-        data=json.dumps(
-            {"code": code, "func": func, "args": list(args)},
-            ensure_ascii=False,
-        ).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        timeout=35,
-    )
-    payload = resp.json()
+    try:
+        resp = requests.post(
+            origin + "/execjs",
+            data=json.dumps(
+                {"code": code, "func": func, "args": list(args)},
+                ensure_ascii=False,
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            # 宿主 eval 超时 60s，py 侧等满它再报，不抢先断
+            timeout=65,
+        )
+    except Exception as e:
+        raise ExecJSException("execjs: 网关请求失败 %s" % e)
+    try:
+        payload = resp.json()
+    except Exception:
+        raise ExecJSException(
+            "execjs: 网关回非 JSON（HTTP %s）" % resp.status_code)
     if payload.get("error"):
         raise ExecJSException("execjs: %s" % payload["error"])
     return payload.get("result")
@@ -57,8 +65,10 @@ class _Context:
         return _eval_call(self._source, func, args)
 
     def eval(self, expr):
-        # 兼容形态：把表达式包成零参函数走同一条求值链
-        code = "function __execjs_eval__() { return (%s); }" % expr
+        # 真实 execjs 的 context.eval 在已 compile 源码上下文里求值：
+        # 源码 + 表达式包装函数一起送，函数定义才找得到
+        code = "%s\nfunction __execjs_eval__() { return (%s); }" % (
+            self._source, expr)
         return _eval_call(code, "__execjs_eval__", ())
 
 

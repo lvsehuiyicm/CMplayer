@@ -303,6 +303,16 @@ abstract class PlayerKernel extends GetxController {
         videoRotation.value = 0;
         unawaited(cancelLongPressBoost());
       }
+      // 3.0.7：重力翻转监听挂 isFullScreen 统一收口——三内核视图层
+      // _enterFullScreen 推路由直接置 isFullScreen=true、不走
+      // triggerFullScreen（3.0.6 挂 triggerFullScreen 对正常全屏
+      // 路径无效，审计定罪）；ever 覆盖全部写点：视图进/退全屏、
+      // 切内核 resume 回填、triggerFullScreen 兜底路径。
+      if (fs) {
+        initOrientationListener();
+      } else {
+        _stopOrientationListener();
+      }
     });
   }
 
@@ -465,6 +475,10 @@ abstract class PlayerKernel extends GetxController {
   void _onOrientationChanged(OrientationParams param) {
     // TV/横屏形态恒横屏：重力方向机不介入（会锁竖转走整个 TV 布局）
     if (isLandscapeUiForm) return;
+    // 切内核后旧实例监听可能残留（refcount 提前 return 跳过 dispose）：
+    // 非现任内核一律不处理，防死实例冲掉现任的方向/系统栏
+    final current = PlayerKernel.currentKernel;
+    if (current != null && current != this) return;
     _orientation = param.orientation;
     // 取证：全屏重力翻转是否到达（3.0.6 起监听只在全屏期注册）
     DetailTrace.line('orient',
@@ -501,6 +515,13 @@ abstract class PlayerKernel extends GetxController {
         // 竖屏视频全屏不跟横翻（3.0.6：监听只在全屏期注册，竖屏内容
         // 物理横持也不锁横屏，避开 2026-10-19「先横后竖」）
         if (isVertical.value) return;
+        // 3.0.7 审计：none（不改变方向）/vertical（强制竖屏）两档
+        // 不被重力横翻推翻；锁定控制栏时不翻边
+        if (mode == FullScreenMode.none ||
+            mode == FullScreenMode.vertical ||
+            controlsLock.value) {
+          return;
+        }
         if (!fs) {
           // 非全屏只保留「横屏自动全屏」语义（非平板），绝不在非全屏态
           // 直接锁横屏——平板横持退出全屏会被系统自动旋转钉死横屏
@@ -512,6 +533,11 @@ abstract class PlayerKernel extends GetxController {
         landscapeLeftMode();
       case DeviceOrientation.landscapeRight:
         if (isVertical.value) return;
+        if (mode == FullScreenMode.none ||
+            mode == FullScreenMode.vertical ||
+            controlsLock.value) {
+          return;
+        }
         if (!fs) {
           if (!horizontalScreen) {
             triggerFullScreen(orientation: orientation, isManualFS: false);
@@ -599,17 +625,13 @@ abstract class PlayerKernel extends GetxController {
             isVertical: isVertical.value,
             orientation: orientation,
           );
-          // 3.0.6：重力翻转监听只在全屏期注册——横屏全屏时翻到另一边
-          // 画面跟随（不依赖系统自动旋转开关，与别家播放器一致）；
-          // 非全屏不注册，竖屏界面不被物理姿态带转。历史上常驻注册
-          // 惹过「全屏切内核先横后竖」，故限定全屏期 + 竖屏视频不横翻。
-          initOrientationListener();
+          // 重力翻转监听由构造函数 ever(isFullScreen) 统一收口
+          // （3.0.7；此处 isFullScreen 在 finally 置位后自动注册）
         } else {
           await enterDesktopFullScreen(inAppFullScreen: inAppFullScreen);
         }
       } else {
         if (PlatformUtils.isMobile) {
-          _stopOrientationListener();
           if (!removeSafeArea) {
             showSystemBar();
           }
