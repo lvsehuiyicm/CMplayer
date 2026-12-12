@@ -41,6 +41,11 @@ def run(sources_dir: str = "") -> bool:
         checks.append(("base.spider", True, ""))
     except Exception as e:
         checks.append(("base.spider", False, str(e)))
+    try:
+        import execjs  # noqa: F401
+        checks.append(("execjs", True, ""))
+    except Exception as e:
+        checks.append(("execjs", False, str(e)))
 
     ok = all(c[1] for c in checks)
     for name, good, err in checks:

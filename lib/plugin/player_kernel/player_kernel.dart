@@ -9,6 +9,8 @@ import 'package:ds_player/models/video/play/url.dart' show Volume;
 import 'package:ds_player/models/danmaku/danmaku_model.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_capabilities.dart';
+import 'package:ds_player/services/diag/detail_trace.dart'
+    show DetailTrace;
 import 'package:ds_player/services/diag/play_diag.dart';
 import 'package:ds_player/services/subtitle/sub_entry.dart';
 import 'package:ds_player/utils/duration_utils.dart';
@@ -464,6 +466,10 @@ abstract class PlayerKernel extends GetxController {
     // TV/横屏形态恒横屏：重力方向机不介入（会锁竖转走整个 TV 布局）
     if (isLandscapeUiForm) return;
     _orientation = param.orientation;
+    // 取证：全屏重力翻转是否到达（3.0.6 起监听只在全屏期注册）
+    DetailTrace.line('orient',
+        'event=${param.orientation} fs=${isFullScreen.value} '
+        'vertical=${isVertical.value} autoRotate=${param.isAutoRotate}');
     if (Platform.isIOS && !visible) return;
     final orientation = param.orientation;
     final fs = isFullScreen.value;
@@ -492,6 +498,9 @@ abstract class PlayerKernel extends GetxController {
         if (!isVertical.value && controlsLock.value) return;
         portraitDownMode();
       case DeviceOrientation.landscapeLeft:
+        // 竖屏视频全屏不跟横翻（3.0.6：监听只在全屏期注册，竖屏内容
+        // 物理横持也不锁横屏，避开 2026-10-19「先横后竖」）
+        if (isVertical.value) return;
         if (!fs) {
           // 非全屏只保留「横屏自动全屏」语义（非平板），绝不在非全屏态
           // 直接锁横屏——平板横持退出全屏会被系统自动旋转钉死横屏
@@ -502,6 +511,7 @@ abstract class PlayerKernel extends GetxController {
         }
         landscapeLeftMode();
       case DeviceOrientation.landscapeRight:
+        if (isVertical.value) return;
         if (!fs) {
           if (!horizontalScreen) {
             triggerFullScreen(orientation: orientation, isManualFS: false);
@@ -514,6 +524,8 @@ abstract class PlayerKernel extends GetxController {
 
   void initOrientationListener() {
     if (PlatformUtils.isMobile) {
+      // 防重复订阅：进全屏/切内核重入时先退订旧监听
+      _stopOrientationListener();
       _orientationListener = NativeDeviceOrientationPlatform.instance
           .onOrientationChanged(
             checkIsAutoRotate: checkIsAutoRotate,
@@ -587,11 +599,17 @@ abstract class PlayerKernel extends GetxController {
             isVertical: isVertical.value,
             orientation: orientation,
           );
+          // 3.0.6：重力翻转监听只在全屏期注册——横屏全屏时翻到另一边
+          // 画面跟随（不依赖系统自动旋转开关，与别家播放器一致）；
+          // 非全屏不注册，竖屏界面不被物理姿态带转。历史上常驻注册
+          // 惹过「全屏切内核先横后竖」，故限定全屏期 + 竖屏视频不横翻。
+          initOrientationListener();
         } else {
           await enterDesktopFullScreen(inAppFullScreen: inAppFullScreen);
         }
       } else {
         if (PlatformUtils.isMobile) {
+          _stopOrientationListener();
           if (!removeSafeArea) {
             showSystemBar();
           }

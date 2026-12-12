@@ -21,6 +21,8 @@
 
 | 版本 | 日期 | 一句话主题 | 依据锚点 |
 |---|---|---|---|
+| [v3.0.6](v3.0.6.md) | 2026-12-12 | **横屏全屏跟随翻转 + execjs 垫片**：重力监听只在全屏期注册（此前从未注册、锁单边不跟翻）；py execjs 经 loopback 网关桥接 QuickJS，道长正版 py 源可加载 | tag 待发版时填；产物 `cmplayer-3.0.6-arm64.apk` |
+| [v3.0.5](v3.0.5.md) | 2026-12-11 | **RRZY jar Gate 修 + webParse/multiReq**：补跑 jar 自带 Init.init 打开总开关（反汇编定罪）；SpiderApi 两空实现补真实 | tag 待发版时填；产物 `cmplayer-3.0.5-arm64.apk` |
 | [v3.0.3](v3.0.3.md) | 2026-12-11 | **js 源验证进引擎进程 + 哔哩 DASH 播放修**：QJS spawn 配置带验证记账（trace_14）；网关认 /proxy/ 后缀 + 补 kxml2 解析组件（trace_18）；py 调用补大记录 | tag 待发版时填；产物 `cmplayer-3.0.3-arm64.apk` |
 | [v3.0.4](v3.0.4.md) | 2026-12-11 | **解析嗅探修 + py 参数适配**：tos 图片误判候选/探测门/嗅探预算 30s（trace_22）；py 按签名裁参数（trace_22 西瓜） | tag 待发版时填；产物 `cmplayer-3.0.4-arm64.apk` |
 | [v3.0.2](v3.0.2.md) | 2026-12-11 | **相对源地址归一剥 userinfo**：带账号密码配置的相对源地址拼完整地址前先剥账号密码（trace_13） | tag 待发版时填；产物 `cmplayer-3.0.2-arm64.apk` |

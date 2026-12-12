@@ -12,6 +12,7 @@ import 'package:ds_player/services/py_plugin/py_source_store.dart';
 import 'package:ds_player/services/py_plugin/py_spider_client.dart';
 import 'package:ds_player/services/infra/port_reaper.dart';
 import 'package:ds_player/services/gateway/direct_link_cache.dart';
+import 'package:ds_player/services/gateway/execjs_bridge.dart';
 import 'package:ds_player/services/gateway/fixad_m3u8.dart';
 import 'package:ds_player/services/gateway/gateway_home.dart';
 import 'package:ds_player/services/gateway/t4_export.dart';
@@ -335,6 +336,9 @@ class LocalGateway {
         // m3u8 智能去广告（FIXAD-M3U8-DESIGN）：qjs 清洗清单，
         // 失败一律 302 mediaProxy 透传——去广告永不阻断播放
         await FixAdService.instance.handle(req);
+      } else if (path == '/execjs') {
+        // py 蜘蛛 execjs 桥（3.0.6）：loopback-only，见 ExecJsBridge
+        await ExecJsBridge.handle(req);
       } else if (path == '/mcp') {
         await McpServer.instance.handle(req);
       } else if (path == '/ping') {
