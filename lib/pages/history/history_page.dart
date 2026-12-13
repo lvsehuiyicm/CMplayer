@@ -41,14 +41,29 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
     });
   }
 
-  /// 清空全部历史（确认框 → service.clear，同收藏页）
+  /// 当前接口的源 key 集（3.0.8：历史只显示当前接口的——sites 正是
+  /// 当前接口/文件夹/不使用接口三种形态下的源全集，_rebuildSites
+  /// 严格单选重建）。读 sites 的 Rx 值，Obx 内调用可随切接口刷新
+  Set<String> get _currentSiteKeys =>
+      SiteController.to.sites.map((s) => s.key).toSet();
+
+  /// 按当前接口过滤（与特化 tab 的 scope 过滤叠加，互不影响）
+  List<MapEntry<String, Map<String, dynamic>>> get _visibleEntries {
+    final keys = _currentSiteKeys;
+    return filterByScope(service.sortedEntries).where((e) {
+      final site = e.value['site'];
+      return site is Map && keys.contains(site['key']?.toString());
+    }).toList();
+  }
+
+  /// 清空当前接口的历史（只清看得见的，不动其他接口的记录）
   Future<void> _confirmClear() async {
     if (await confirmAction(
       context,
-      content: '确定清空全部观看历史？',
+      content: '确定清空当前接口的观看历史？',
       confirmText: '清空',
     )) {
-      await service.clear();
+      await service.clearEntries(_visibleEntries.map((e) => e.key));
     }
   }
 
@@ -88,8 +103,7 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
           // 零依赖 → GetX improper use 红条盖 AppBar（2026-10-03 实锤）
           Obx(
             () {
-              // ignore: invalid_use_of_protected_member
-              final hasItems = service.histories.value.isNotEmpty;
+              final hasItems = _visibleEntries.isNotEmpty;
               if (scopeFiltered || !hasItems) return const SizedBox.shrink();
               return IconButton(
                 tooltip: '清空历史',
@@ -103,7 +117,7 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
       body: SafeArea(
         top: false,
         child: Obx(() {
-          final entries = filterByScope(service.sortedEntries);
+          final entries = _visibleEntries;
           if (entries.isEmpty) {
             // 过滤态空态差异化（同收藏页；历史含阅读进度，小说 tab 天然覆盖）
             if (scopeFiltered) {
@@ -113,7 +127,7 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
                     : '该范围内暂无观看记录',
               );
             }
-            return const EmptyState('暂无观看记录');
+            return const EmptyState('当前接口暂无观看记录');
           }
           final layout = _layout.value;
           final width = MediaQuery.sizeOf(context).width;

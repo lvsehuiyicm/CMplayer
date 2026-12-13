@@ -354,6 +354,19 @@ class HistoryService extends GetxService {
     HistoryBackup.discard(); // 同步作废备份，防「清空后启动复活」
   }
 
+  /// 只清指定条目（历史页按当前接口过滤后清空用，3.0.8）：墓碑同
+  /// clear 防播放中 record 复活；删空才作废备份
+  Future<void> clearEntries(Iterable<String> keys) async {
+    final list = keys.toList();
+    if (list.isEmpty) return;
+    _removedTombstones.addAll(list);
+    for (final k in list) {
+      await GStorage.history.delete(k);
+    }
+    _load();
+    if (GStorage.history.isEmpty) HistoryBackup.discard();
+  }
+
   // ignore: invalid_use_of_protected_member
   String exportJson() => jsonEncode({'histories': histories.value});
 
