@@ -48,7 +48,7 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
       SiteController.to.sites.map((s) => s.key).toSet();
 
   /// 按当前接口过滤（与特化 tab 的 scope 过滤叠加，互不影响）
-  List<MapEntry<String, Map<String, dynamic>>> get _visibleEntries {
+  List<MapEntry<String, dynamic>> get _visibleEntries {
     final keys = _currentSiteKeys;
     return filterByScope(service.sortedEntries).where((e) {
       final site = e.value['site'];
@@ -73,6 +73,10 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
   final Rx<VodCardLayout> _layout = vodCardLayoutFromPref(
     Pref.historyCardLayout,
   ).obs;
+
+  /// 删除模式（3.0.9，xu 2026-12-13）：点删除按钮进入——每个封面
+  /// 右上角出 × 删单个，顶栏出「全部删除」+「完成」；平时不显示 ×
+  final RxBool _deleteMode = false.obs;
 
   Future<void> _pickLayout() async {
     final picked = await showVodLayoutPicker<VodCardLayout>(
@@ -104,11 +108,27 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
           Obx(
             () {
               final hasItems = _visibleEntries.isNotEmpty;
-              if (scopeFiltered || !hasItems) return const SizedBox.shrink();
+              final deleting = _deleteMode.value;
+              if (!hasItems && !deleting) return const SizedBox.shrink();
+              if (deleting) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: hasItems ? _confirmClear : null,
+                      child: const Text('全部删除'),
+                    ),
+                    TextButton(
+                      onPressed: () => _deleteMode.value = false,
+                      child: const Text('完成'),
+                    ),
+                  ],
+                );
+              }
               return IconButton(
-                tooltip: '清空历史',
+                tooltip: '删除历史',
                 icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: _confirmClear,
+                onPressed: () => _deleteMode.value = true,
               );
             },
           ),
@@ -118,6 +138,7 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
         top: false,
         child: Obx(() {
           final entries = _visibleEntries;
+          final deleting = _deleteMode.value;
           if (entries.isEmpty) {
             // 过滤态空态差异化（同收藏页；历史含阅读进度，小说 tab 天然覆盖）
             if (scopeFiltered) {
@@ -242,7 +263,31 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
                       ),
                     ],
                   );
-            return card;
+            if (!deleting) return card;
+            // 删除模式：封面中间垃圾桶，点哪个删哪个（长按删除保留；
+            // xu 2026-12-13 定：不要右上角 ×，要中间垃圾桶）
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                card,
+                GestureDetector(
+                  onTap: () => service.remove(entryKey),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline,
+                      size: 24,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            );
           }
 
           Widget list = isGrid
