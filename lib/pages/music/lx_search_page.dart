@@ -180,6 +180,7 @@ class _LxSearchPageState extends State<LxSearchPage> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       appBar: AppBar(
+        toolbarHeight: 48,
         title: const Text('搜索音乐'),
         actions: [
           IconButton(

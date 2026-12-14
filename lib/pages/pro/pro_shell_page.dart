@@ -58,7 +58,7 @@ class _ProShellPageState extends State<ProShellPage> {
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: _SegmentedBar(
                 labels: _labels,
                 accents: _accents,
@@ -68,13 +68,20 @@ class _ProShellPageState extends State<ProShellPage> {
             ),
           ),
           Expanded(
-            child: LazyIndexedStack(
-              index: section,
-              children: const [
-                ShellPage(),
-                _MusicSection(),
-                _BookSection(),
-              ],
+            // 胶囊已在状态栏之下，分区页 AppBar 若再吃一遍状态栏
+            // 高度，胶囊与工具栏之间会出现一整条空白带（xu 截图
+            // 红框上方空白）。去掉顶边距，三分区一致紧贴胶囊。
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: LazyIndexedStack(
+                index: section,
+                children: const [
+                  ShellPage(),
+                  _MusicSection(),
+                  _BookSection(),
+                ],
+              ),
             ),
           ),
         ],
@@ -115,7 +122,7 @@ class _SegmentedBar extends StatelessWidget {
                 onTap: () => onSelected(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: i == selected ? accents[i] : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),

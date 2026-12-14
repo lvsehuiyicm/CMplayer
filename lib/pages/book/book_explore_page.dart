@@ -128,6 +128,7 @@ class _BookExplorePageState extends State<BookExplorePage> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       appBar: AppBar(
+        toolbarHeight: 48,
         title: const Text('发现'),
         actions: [
           IconButton(

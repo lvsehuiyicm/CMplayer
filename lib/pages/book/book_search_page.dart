@@ -81,6 +81,7 @@ class _BookSearchPageState extends State<BookSearchPage> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       appBar: AppBar(
+        toolbarHeight: 48,
         title: const Text('搜书'),
         actions: [
           IconButton(

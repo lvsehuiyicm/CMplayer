@@ -743,6 +743,8 @@ class MusicController extends GetxService {
   /// 不清全局随机位，chip 永远显示随机播放（2026-12-14 xu 实锤
   /// 「只能随机播放」）——全局位与队列从此只经本入口变更
   void _applyMode(PlayRepeatMode m, bool shuffleOn) {
+    // 同状态重复设置不弹 toast（点「随机」反复弹同一句的另一半根因）
+    if (m == mode.value && shuffleOn == shuffle.value) return;
     mode.value = m;
     shuffle.value = shuffleOn;
     _q.mode = m;

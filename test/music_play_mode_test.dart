@@ -23,6 +23,25 @@ void main() {
       expect(s.shuffle, isFalse);
     });
 
+    test('任意起始状态连点四次回到原方式', () {
+      // 含持久化随机位粘住（shuffle=true + 任意 mode）与旧 stop
+      for (final start in PlayRepeatMode.values) {
+        for (final sh in [false, true]) {
+          var mode = start;
+          var shuffle = sh;
+          final seen = <String>{};
+          for (var i = 0; i < 4; i++) {
+            final n = musicCycleMode(mode, shuffle);
+            mode = n.mode;
+            shuffle = n.shuffle;
+            seen.add(shuffle ? 'shuffle' : mode.name);
+          }
+          // 四次切换遍历四种方式各一次，不卡在随机
+          expect(seen.length, 4, reason: 'start=$start shuffle=$sh');
+        }
+      }
+    });
+
     test('旧持久化 stop 按顺序起环', () {
       final s = musicCycleMode(PlayRepeatMode.stop, false);
       expect(s.mode, PlayRepeatMode.listLoop);

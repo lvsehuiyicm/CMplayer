@@ -409,6 +409,7 @@ class _ShelfPageState extends State<ShelfPage> {
     final service = NovelDownloadService.to;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 48,
         titleSpacing: 16,
         title: _searching
             ? ClearableTextField(

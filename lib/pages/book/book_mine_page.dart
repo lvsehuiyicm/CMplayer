@@ -37,7 +37,7 @@ class _BookMinePageState extends State<BookMinePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(title: const Text('我的')),
+      appBar: AppBar(toolbarHeight: 48, title: const Text('我的')),
       body: Obx(() {
         final sourceCount = LegadoSourceService.to.sources.length;
         final enabledCount = LegadoSourceService.to.enabled.length;

@@ -5,6 +5,7 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
+import 'package:ds_player/pages/music/widgets/play_mode_button.dart';
 import 'package:ds_player/pages/music/widgets/radar_sheet.dart';
 import 'package:ds_player/services/music/local_music_service.dart';
 import 'package:ds_player/services/music/music_controller.dart';
@@ -70,6 +71,13 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   /// 「只能随机播放」）。「随机」= 随机播放 + 随机位起播。
   Future<void> _playAll({bool shuffle = false}) async {
     final c = MusicController.to;
+    // 「随机」是开关：已在随机播放时再点 = 退出随机回顺序播放，
+    // 不重新起播。旧语义每次点都 setShuffle(true) 只弹同一句
+    // 「播放方式：随机播放」，xu 实锤点按没反应。
+    if (shuffle && c.shuffle.value) {
+      c.selectMode(PlayRepeatMode.sequence);
+      return;
+    }
     if (_tab.value == 1) {
       final tracks = List<MusicTrack>.of(LocalMusicService.to.tracks);
       if (tracks.isEmpty) return;
@@ -101,6 +109,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       appBar: AppBar(
+        toolbarHeight: 48,
         title: const Text('我的音乐'),
         actions: [
           Obx(() {
@@ -619,6 +628,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               onPressed: () => unawaited(_playAll()),
             ),
           ),
+          const SizedBox(width: 10),
+          const PlayModeButton(),
           const SizedBox(width: 10),
           OutlinedButton.icon(
             icon: const Icon(Icons.shuffle_rounded, size: 16),
