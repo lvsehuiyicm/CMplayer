@@ -88,7 +88,6 @@ class _ProShellPageState extends State<ProShellPage> {
             ),
           ),
         ],
-        ),
       ),
     );
   }
