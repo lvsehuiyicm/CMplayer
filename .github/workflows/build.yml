@@ -27,7 +27,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: 3.47.2
-  EXPECTED_FP: "B0:8B:BC:BF:6A:69:4B:39:BF:EC:A8:CA:F0:26:19:BB:B0:B8:B7:26:EB:BC:42:56:4B:74:AF:47:89:75:67:7D"
+  EXPECTED_FP: "23:82:35:69:97:39:94:A6:A7:FF:3E:82:81:8D:B8:9B:E6:78:41:6C:4F:29:B6:9C:76:99:4B:73:0C:BF:AA:7D"
 
 jobs:
   build:
@@ -167,7 +167,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/cmplayer-${VER}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/cmplayer-pro-${VER}-arm64.apk"
           ls -la dist/
 
       - uses: actions/upload-artifact@v4
