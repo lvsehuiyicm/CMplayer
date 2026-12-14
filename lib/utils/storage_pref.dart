@@ -1070,6 +1070,47 @@ abstract final class Pref {
   static set lxMusicQuality(String v) =>
       _setting.put(SettingBoxKey.lxMusicQuality, v);
 
+  /// 歌词字号倍率（0.8~1.4，默认 1.0）
+  static double get musicLyricFontScale =>
+      (_setting.get(SettingBoxKey.musicLyricFontScale, defaultValue: 1.0)
+              as num)
+          .toDouble()
+          .clamp(0.8, 1.4);
+
+  static set musicLyricFontScale(double v) =>
+      _setting.put(SettingBoxKey.musicLyricFontScale, v.clamp(0.8, 1.4));
+
+  /// 进播放页默认显示歌词（默认关）
+  static bool get musicLyricDefaultShow =>
+      _setting.get(SettingBoxKey.musicLyricDefaultShow, defaultValue: false);
+
+  static set musicLyricDefaultShow(bool v) =>
+      _setting.put(SettingBoxKey.musicLyricDefaultShow, v);
+
+  /// 下载音质（'' = 跟随点播音质）
+  static String get musicDownloadQuality =>
+      _setting.get(SettingBoxKey.musicDownloadQuality, defaultValue: '');
+
+  static set musicDownloadQuality(String v) =>
+      _setting.put(SettingBoxKey.musicDownloadQuality, v);
+
+  /// 同时下载任务数（1~3，默认 1）
+  static int get musicDownloadConcurrency =>
+      (_setting.get(SettingBoxKey.musicDownloadConcurrency, defaultValue: 1)
+              as num)
+          .toInt()
+          .clamp(1, 3);
+
+  static set musicDownloadConcurrency(int v) =>
+      _setting.put(SettingBoxKey.musicDownloadConcurrency, v.clamp(1, 3));
+
+  /// 仅 WiFi 下载（默认关）
+  static bool get musicDownloadWifiOnly =>
+      _setting.get(SettingBoxKey.musicDownloadWifiOnly, defaultValue: false);
+
+  static set musicDownloadWifiOnly(bool v) =>
+      _setting.put(SettingBoxKey.musicDownloadWifiOnly, v);
+
   /// 自建歌单 JSON 串，MusicUserLibraryService 消费
   static String get musicUserPlaylists =>
       _setting.get(SettingBoxKey.musicUserPlaylists, defaultValue: '');

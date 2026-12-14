@@ -89,7 +89,9 @@ Future<void> playLxList(List<LxMusicInfo> infos, int startIndex) async {
 /// 歌词尽力随附落盘同名 .lrc；完成后进本地分区（下载服务闭环）。
 /// 返回是否已入队；失败抛错给调用方提示。
 Future<bool> downloadLxSong(LxMusicInfo info) async {
-  final quality = lxDegradedQuality(info);
+  // 下载音质单独设置（'' = 跟随点播音质），按曲可用档位降级
+  final wanted = Pref.musicDownloadQuality;
+  final quality = lxDegradedQuality(info, wanted.isEmpty ? null : wanted);
   final resolved =
       await LxSourceService.to.resolveMusicUrl(info, quality);
   var lyric = resolved.lyric ?? '';

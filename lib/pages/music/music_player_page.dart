@@ -1,5 +1,4 @@
 import 'package:ds_player/pages/common/focus/tv_slider.dart';
-
 import 'dart:async' show unawaited;
 import 'dart:ui' show ImageFilter;
 
@@ -21,6 +20,7 @@ import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/duration_utils.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,7 +45,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
   final _noFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
 
   /// 唱片 ↔ 歌词切换（点按；仅当前轨带 lrc 时可切，切到无歌词轨自动回唱片）
-  bool _showLrc = false;
+  bool _showLrc = Pref.musicLyricDefaultShow;
 
   @override
   void initState() {

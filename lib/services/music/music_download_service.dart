@@ -1,10 +1,12 @@
 import 'dart:async' show unawaited;
 import 'dart:io' show Directory, File;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:ds_player/services/music/local_music_service.dart';
 import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -105,7 +107,7 @@ class MusicDownloadService extends GetxService {
   final tasks = RxMap<String, MusicDownloadTask>();
 
   final List<String> _queue = [];
-  bool _pumping = false;
+  int _running = 0;
 
   /// 独立 Dio：T4Request 全局实例带 responseDecoder（utf8 化响应体），
   /// 二进制音频落盘禁走（py 源下载同坑）
@@ -123,6 +125,15 @@ class MusicDownloadService extends GetxService {
     if (!track.canFavorite) {
       SmartDialog.showToast('仅已解析音频直链可下载');
       return;
+    }
+    // 仅 WiFi 下载：移动数据下不入队（设置页开关，Pref 持久化）
+    if (Pref.musicDownloadWifiOnly) {
+      final net = await Connectivity().checkConnectivity();
+      if (!net.contains(ConnectivityResult.wifi) &&
+          !net.contains(ConnectivityResult.ethernet)) {
+        SmartDialog.showToast('已开启仅 WiFi 下载，当前不是 WiFi，未加入下载');
+        return;
+      }
     }
     final err = await StoragePermission.ensureCompatible();
     if (err != null) {
@@ -180,19 +191,19 @@ class MusicDownloadService extends GetxService {
 
   void _mutate(String key, MusicDownloadTask task) => tasks[key] = task;
 
-  /// 串行泵（并发 1）：逐 key 取任务执行，队空即收
+  /// 下载泵：同时任务数取设置页 Pref.musicDownloadConcurrency（1~3，
+  /// 默认 1 = 旧串行语义）；改大后下次入队即按新并发补位
   Future<void> _pump() async {
-    if (_pumping) return;
-    _pumping = true;
-    try {
-      while (_queue.isNotEmpty) {
-        final key = _queue.removeAt(0);
-        final task = tasks[key];
-        if (task == null) continue; // 已被取消/移除
-        await _run(task);
-      }
-    } finally {
-      _pumping = false;
+    while (_queue.isNotEmpty &&
+        _running < Pref.musicDownloadConcurrency) {
+      final key = _queue.removeAt(0);
+      final task = tasks[key];
+      if (task == null) continue; // 已被取消/移除
+      _running++;
+      unawaited(_run(task).whenComplete(() {
+        _running--;
+        unawaited(_pump());
+      }));
     }
   }
 

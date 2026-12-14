@@ -1,6 +1,7 @@
 import 'package:ds_player/services/music/lrc.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
@@ -104,7 +105,7 @@ class _LrcViewState extends State<LrcView> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: active ? 15 : 13.5,
+                  fontSize: (active ? 15 : 13.5) * Pref.musicLyricFontScale,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w400,
                   color: active
                       ? AppColors.primary

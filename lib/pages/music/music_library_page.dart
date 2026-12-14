@@ -4,6 +4,7 @@ import 'dart:math' show Random;
 import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
+import 'package:ds_player/pages/music/music_settings_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/pages/music/widgets/play_mode_button.dart';
@@ -129,6 +130,15 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         toolbarHeight: 48,
         title: const Text('我的音乐'),
         actions: [
+          // 音乐设置入口（xu 2026-12-14：加到音乐「我的」里边，
+          // 音源/播放/外观/下载四板块）；本地入口不重复放
+          if (widget.initialTab == 0)
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, size: 20),
+              tooltip: '音乐设置',
+              onPressed: () =>
+                  Get.to<void>(() => const MusicSettingsPage()),
+            ),
           Obx(() {
             // 收藏分区：非空才显示清空（与收藏页/历史页「无内容不给清空」
             // 一致）；本地分区：扫描入口

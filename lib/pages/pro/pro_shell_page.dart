@@ -27,6 +27,11 @@ class ProShellPage extends StatefulWidget {
 
 class _ProShellPageState extends State<ProShellPage> {
   static const _labels = ['影视', '音乐', '书籍'];
+  static const _icons = [
+    Icons.play_circle_filled_rounded,
+    Icons.music_note_rounded,
+    Icons.menu_book_rounded,
+  ];
   static const _accents = [
     Color(0xFF2EA05A), // 影视绿
     Color(0xFF466EC8), // 音乐蓝
@@ -61,8 +66,9 @@ class _ProShellPageState extends State<ProShellPage> {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: _SegmentedBar(
+              child: _SectionButtons(
                 labels: _labels,
+                icons: _icons,
                 accents: _accents,
                 selected: section,
                 onSelected: (i) => ProSection.current.value = i,
@@ -92,15 +98,19 @@ class _ProShellPageState extends State<ProShellPage> {
   }
 }
 
-/// 顶部分段切换条：选中段填分区色，未选段灰字。
-class _SegmentedBar extends StatelessWidget {
+/// 顶部三区切换（xu 2026-12-14）：去掉白色胶囊底，三个独立圆形
+/// 图标钮（影视播放键/音乐音符/书籍书本），不写汉字；选中填分区色
+/// 白图标，未选无底灰图标。无障碍标签保留中文名。
+class _SectionButtons extends StatelessWidget {
   final List<String> labels;
+  final List<IconData> icons;
   final List<Color> accents;
   final int selected;
   final ValueChanged<int> onSelected;
 
-  const _SegmentedBar({
+  const _SectionButtons({
     required this.labels,
+    required this.icons,
     required this.accents,
     required this.selected,
     required this.onSelected,
@@ -109,45 +119,40 @@ class _SegmentedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).colorScheme.brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF24242C) : const Color(0xFFF0F2F4),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: BoxDecoration(
-                    color: i == selected ? accents[i] : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight:
-                          i == selected ? FontWeight.w600 : FontWeight.w400,
-                      color: i == selected
-                          ? Colors.white
-                          : (isDark
-                              ? const Color(0xFF9AA0AA)
-                              : const Color(0xFF8C919B)),
-                    ),
-                  ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0) const SizedBox(width: 18),
+          Semantics(
+            button: true,
+            selected: i == selected,
+            label: labels[i],
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelected(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 44,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: i == selected ? accents[i] : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Icon(
+                  icons[i],
+                  size: 24,
+                  color: i == selected
+                      ? Colors.white
+                      : (isDark
+                          ? const Color(0xFF9AA0AA)
+                          : const Color(0xFF8C919B)),
                 ),
               ),
             ),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

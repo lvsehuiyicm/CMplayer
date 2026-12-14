@@ -470,6 +470,16 @@ abstract final class SettingBoxKey {
   static const String musicUserPlaylists = 'musicUserPlaylists';
   /// 音乐播放历史 JSON 串（最近 100 首，去重，LX 轨存 LxMusicInfo）
   static const String musicPlayHistory = 'musicPlayHistory';
+  /// 歌词字号倍率（0.8~1.4，默认 1.0），LrcView 消费
+  static const String musicLyricFontScale = 'musicLyricFontScale';
+  /// 进播放页默认显示歌词（默认关 = 先看唱片）
+  static const String musicLyricDefaultShow = 'musicLyricDefaultShow';
+  /// 下载音质（'' = 跟随点播音质；128k/320k/flac）
+  static const String musicDownloadQuality = 'musicDownloadQuality';
+  /// 同时下载任务数（1~3，默认 1）
+  static const String musicDownloadConcurrency = 'musicDownloadConcurrency';
+  /// 仅 WiFi 下载（默认关）
+  static const String musicDownloadWifiOnly = 'musicDownloadWifiOnly';
 
   // ===== 备份与恢复（docs/infra/BACKUP-RESTORE-DESIGN.md §5）=====
   /// 每日自动快照开关（默认开：键不存在 = true）

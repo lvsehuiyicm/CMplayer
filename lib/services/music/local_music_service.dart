@@ -81,6 +81,16 @@ class LocalMusicService extends GetxService {
             .length;
   }
 
+  /// 改下载/本地主目录（音乐设置「下载目录」）：落 Pref + 生效目录
+  /// 立即切换 + 扫描新目录补录；旧目录已下载的歌登记保留（盒权威，
+  /// 文件还在就还能播），新下载落新目录
+  Future<void> setMainDir(String path) async {
+    if (path.isEmpty || path == dir.value) return;
+    Pref.musicLocalDir = path;
+    dir.value = path;
+    await scan();
+  }
+
   /// 写入单轨（导入/下载落盘登记共用），已存在覆盖更新
   Future<void> put(MusicTrack track) async {
     await GStorage.musicLocal.put(track.id, track.toJson());
