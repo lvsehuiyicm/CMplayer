@@ -34,6 +34,9 @@ abstract final class ShelfKind {
 
   /// 在线收藏联动条目（仅元数据，点击跳详情，下载后升级为 shelf）
   static const String online = 'online';
+
+  /// 「阅读」书源在线书（Pro）：目录已落盘，正文逐章抓取缓存
+  static const String legado = 'legado';
 }
 
 /// 书架条目/下载任务元数据（novelShelf box value，docs/reader/READER-DESIGN.md §5.1）。
@@ -518,6 +521,29 @@ class NovelDownloadService extends GetxService {
       debugPrint('[DSDEBUG] shelf checkUpdates ${item.vodName}: $e');
       return -1;
     }
+  }
+
+  /// 外部服务（书源）写入/更新书架条目
+  void upsertShelfItem(NovelShelfItem item) => _persist(item);
+
+  /// 章节正文已缓存落盘：逐章状态置 done 并同步 meta
+  void markChapterCached(String key, int index) {
+    final item = items[key];
+    if (item == null) return;
+    if (index >= item.chapterStatus.length) {
+      item.chapterStatus = [
+        ...item.chapterStatus,
+        for (var i = item.chapterStatus.length; i <= index; i++)
+          ChapterStatus.pending,
+      ];
+    }
+    item.chapterStatus[index] = ChapterStatus.done;
+    _persist(item);
+    unawaited(writeChapterMeta(
+      key,
+      loadChapterNames(key),
+      item.chapterStatus,
+    ));
   }
 
   /// 更新阅读进度记忆（书架副标/续读）

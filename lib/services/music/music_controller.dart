@@ -13,12 +13,15 @@ import 'package:ds_player/services/music/music_media_handler.dart';
 import 'package:ds_player/services/music/music_queue.dart';
 import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/music/island_overlay.dart';
+import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_source_service.dart';
 import 'package:ds_player/services/music/music_widget_spec.dart';
 import 'package:ds_player/services/t4/play_resolver.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
 import 'package:ds_player/services/media/traffic_stat.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -44,7 +47,9 @@ class MusicController extends GetxService {
   /// 当前轨懒解析中（选集点起播 → 音乐播放页 loading 态）
   final resolving = false.obs;
 
-  /// 循环模式 + 随机（四档复用 PlayRepeatMode 语义 + shuffle 叠加，设计 §三）
+  /// 播放方式（2026-12-14 xu 定四种：顺序播放/列表循环/单曲循环/
+  /// 随机播放）。mode 承载前三档，shuffle=true 即随机播放；
+  /// PlayRepeatMode.stop 音乐侧退役，仅作旧持久化迁移兼容
   final mode = PlayRepeatMode.listLoop.obs;
   final shuffle = false.obs;
 
@@ -93,9 +98,27 @@ class MusicController extends GetxService {
     return MusicFavoriteService.to.isFav(t.url);
   }
 
-  /// 循环模式 UI 文案（shuffle 覆盖显示「随机播放」）
-  String get modeTitle =>
-      shuffle.value ? '随机播放' : mode.value.title;
+  /// 播放方式 UI 文案（shuffle 即「随机播放」；oneLoop 音乐侧叫
+  /// 「单曲循环」，不用视频侧的「单集循环」）
+  String get modeTitle {
+    if (shuffle.value) return '随机播放';
+    return switch (mode.value) {
+      PlayRepeatMode.oneLoop => '单曲循环',
+      PlayRepeatMode.listLoop => '列表循环',
+      PlayRepeatMode.sequence || PlayRepeatMode.stop => '顺序播放',
+    };
+  }
+
+  /// 播放方式图标（播放页/队列 chip 与文案同源）
+  IconData get modeIcon {
+    if (shuffle.value) return Icons.shuffle_rounded;
+    return switch (mode.value) {
+      PlayRepeatMode.oneLoop => Icons.repeat_one_rounded,
+      PlayRepeatMode.listLoop => Icons.repeat_rounded,
+      PlayRepeatMode.sequence || PlayRepeatMode.stop =>
+        Icons.playlist_play_rounded,
+    };
+  }
 
   /// audio_service 处理器（Android 上由 main() AudioService.init 创建；
   /// 桌面恒 null——发布调用自然跳过）
@@ -107,6 +130,11 @@ class MusicController extends GetxService {
     mode.value = PlayRepeatMode
         .values[Pref.musicRepeatMode.clamp(0, PlayRepeatMode.values.length - 1)];
     shuffle.value = Pref.musicShuffle;
+    // 旧五态环的「播完停止」退役迁移：非随机且停在 stop → 顺序播放
+    if (!shuffle.value && mode.value == PlayRepeatMode.stop) {
+      mode.value = PlayRepeatMode.sequence;
+      Pref.musicRepeatMode = PlayRepeatMode.sequence.index;
+    }
     widgetForm.value = _loadWidgetForm();
   }
 
@@ -325,7 +353,9 @@ class MusicController extends GetxService {
         final deadTrack = track.asDead;
         _q.tracks[_q.index] = deadTrack;
         queue[_q.index] = deadTrack;
-        SmartDialog.showToast('「${track.title}」不是音频直链，已跳过');
+        SmartDialog.showToast(track.lxInfo != null
+            ? '「${track.title}」解析失败，已跳过'
+            : '「${track.title}」不是音频直链，已跳过');
         _errorStreak++;
         if (_errorStreak >= 3 || _errorStreak >= queue.length) {
           await _setStopped('连续 $_errorStreak 首播放失败，已停止播放');
@@ -377,6 +407,10 @@ class MusicController extends GetxService {
   /// 本地引擎源（py/qjs/dr3）改由「本地源限速」档位裁决（2026-10-17
   /// 全局生效）：无限制档下不再被 20s 偷偷截断；HTTP 源维持 20s
   Future<MusicTrack?> _resolvePending(MusicTrack track, int seq) async {
+    // 洛雪占位轨：播到本轨才用音源解析直链（搜歌整列入队，
+    // 顺序/循环/随机都作用在整列上）；失败返回 null 走置灰跳过
+    final lx = track.lxInfo;
+    if (lx != null) return _resolveLxPending(track, lx, seq);
     try {
       final site = T4Site(
         key: track.siteKey ?? '',
@@ -445,10 +479,76 @@ class MusicController extends GetxService {
     }
   }
 
-  /// 从 [from] 起找下一个活跃轨并起播（回绕一圈；全 dead/不存在 → 停止）
+  /// 洛雪占位轨懒解析：音质按曲降级（所选档该曲不支持取最高可用），
+  /// 歌词随产物回填、缺失时后台补（与搜歌页点播同口径）
+  Future<MusicTrack?> _resolveLxPending(
+      MusicTrack track, LxMusicInfo info, int seq) async {
+    try {
+      var quality = track.lxQuality;
+      if (info.qualitys.isNotEmpty && !info.qualitys.contains(quality)) {
+        quality = info.qualitys.last;
+      }
+      final resolved =
+          await LxSourceService.to.resolveMusicUrl(info, quality);
+      if (seq != _resolveSeq) return null;
+      final out = track.resolved(
+        url: resolved.url,
+        audioExt: musicAudioExtOf(resolved.url) ?? '',
+        lrc: resolved.lyric ?? '',
+        pic: resolved.pic ?? '',
+      );
+      if (out.lrc.isEmpty) {
+        unawaited(_backfillLxLyric(info, out));
+      }
+      return out;
+    } catch (e) {
+      debugPrint('[DSDEBUG] lx resolve error: $e');
+      if (seq == _resolveSeq) {
+        SmartDialog.showToast('「${track.title}」解析失败：$e');
+      }
+      return null;
+    }
+  }
+
+  /// 洛雪歌词后台补齐：拿到后若该轨仍在队列则回填（播放页读 current.lrc）
+  Future<void> _backfillLxLyric(LxMusicInfo info, MusicTrack track) async {
+    final lyric = await LxSourceService.to.fetchLyric(info);
+    if (lyric == null || lyric.isEmpty) return;
+    final i = _q.indexOfTrack(track);
+    if (i < 0) return;
+    final cur = _q.tracks[i];
+    if (cur.lrc.isNotEmpty) return;
+    final filled = cur.resolved(
+      url: cur.url,
+      headers: cur.headers,
+      audioExt: cur.audioExt,
+      durationMs: cur.durationMs,
+      lrc: lyric.lyric,
+    );
+    _q.tracks[i] = filled;
+    queue[i] = filled;
+    queue.refresh();
+  }
+
+  /// 从 [from] 起找下一个活跃轨并起播（全 dead/不存在 → 停止）。
+  /// 顺序播放不回绕：from 越过队尾或绕回队首一律视为播完停止，
+  /// 否则顺序模式末尾坏轨会跳回第一首变相列表循环
   Future<void> _skipDeadFrom(int from) async {
     if (queue.isEmpty) return;
+    if (!shuffle.value &&
+        mode.value == PlayRepeatMode.sequence &&
+        from >= queue.length) {
+      await _setStopped();
+      return;
+    }
     final target = _q.nextAliveFrom(from % queue.length);
+    if (!shuffle.value &&
+        mode.value == PlayRepeatMode.sequence &&
+        target != null &&
+        target < from) {
+      await _setStopped();
+      return;
+    }
     if (target == null) {
       await _setStopped();
       return;
@@ -536,7 +636,11 @@ class MusicController extends GetxService {
       return;
     }
     final target = _q.nextAliveFrom(next);
-    if (target == null) {
+    // 顺序播放：后续全是 dead 轨时 nextAliveFrom 会绕回队首，必须停
+    if (target == null ||
+        (!shuffle.value &&
+            mode.value == PlayRepeatMode.sequence &&
+            target < next)) {
       await _setStopped();
       return;
     }
@@ -614,33 +718,38 @@ class MusicController extends GetxService {
 
   // ============ 模式/开关 ============
 
-  /// 循环模式一键循环切（五态环：列表循环→单曲循环→顺序→播完停止→随机，
-  /// 随机退出重置回列表循环——状态机见 [musicCycleMode]）
+  /// 播放方式一键循环切（四档环：顺序播放→列表循环→单曲循环→
+  /// 随机播放，状态机见 [musicCycleMode]）
   void cycleMode() {
     final next = musicCycleMode(mode.value, shuffle.value);
-    if (next.shuffle != shuffle.value) {
-      setShuffle(next.shuffle); // shuffle 变更（含 _q 重洗/回复 + toast）
-    }
-    mode.value = next.mode;
-    _q.mode = next.mode;
-    Pref.musicRepeatMode = next.mode.index;
-    SmartDialog.showToast('播放模式：$modeTitle');
+    _applyMode(next.mode, next.shuffle);
   }
 
-  void selectMode(PlayRepeatMode m) {
-    shuffle.value = false;
-    Pref.musicShuffle = false;
-    mode.value = m;
-    _q.mode = m;
-    Pref.musicRepeatMode = m.index;
-    SmartDialog.showToast('播放模式：$modeTitle');
+  /// 直接选定播放方式（播放页长按菜单）：[shuffle] 为真即随机播放，
+  /// mode 落 sequence 保持状态对自洽；为假按 [m] 三档之一
+  void selectPlayMode(PlayRepeatMode m, {bool shuffle = false}) {
+    _applyMode(shuffle ? PlayRepeatMode.sequence : m, shuffle);
   }
+
+  void selectMode(PlayRepeatMode m) => selectPlayMode(m);
 
   void setShuffle(bool v) {
-    shuffle.value = v;
-    Pref.musicShuffle = v;
-    _q.setShuffle(v);
-    SmartDialog.showToast('播放模式：$modeTitle');
+    _applyMode(v ? PlayRepeatMode.sequence : mode.value, v);
+  }
+
+  /// 播放方式唯一写入口：Rx/队列/持久化三处同步 + 单次 toast。
+  /// 旧实现 cycleMode 借 setShuffle 顺带 toast，切换时连弹两次且
+  /// 第一弹还是旧模式名；且「播放全部」只对队列传 shuffle:false、
+  /// 不清全局随机位，chip 永远显示随机播放（2026-12-14 xu 实锤
+  /// 「只能随机播放」）——全局位与队列从此只经本入口变更
+  void _applyMode(PlayRepeatMode m, bool shuffleOn) {
+    mode.value = m;
+    shuffle.value = shuffleOn;
+    _q.mode = m;
+    _q.setShuffle(shuffleOn);
+    Pref.musicRepeatMode = m.index;
+    Pref.musicShuffle = shuffleOn;
+    SmartDialog.showToast('播放方式：$modeTitle');
   }
 
   void setWidgetForm(MusicWidgetForm f) {

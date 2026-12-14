@@ -2,6 +2,9 @@ import 'package:ds_player/common/widgets/lazy_indexed_stack.dart';
 import 'package:ds_player/pages/music/lx_search_page.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
+import 'package:ds_player/pages/book/book_explore_page.dart';
+import 'package:ds_player/pages/book/book_mine_page.dart';
+import 'package:ds_player/pages/book/book_search_page.dart';
 import 'package:ds_player/pages/shelf/shelf_page.dart';
 import 'package:ds_player/pages/shell/shell_page.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -193,8 +196,8 @@ class _MusicSectionState extends State<_MusicSection> {
 }
 
 /// 书籍分区：二级菜单 书架/发现/搜索/我的。
-/// 第一阶段：书架（本地 txt 导入 + 阅读）可用；
-/// 发现/搜索等书源引擎接入后开通，先占位。
+/// 书架（本地 txt + 书源在线书）、发现/搜索（「阅读」书源）、
+/// 我的（书源管理 + 阅读记录）全通。
 class _BookSection extends StatefulWidget {
   const _BookSection();
 
@@ -214,21 +217,9 @@ class _BookSectionState extends State<_BookSection> {
         index: _tab,
         children: const [
           ShelfPage(),
-          _ComingSoonPage(
-            icon: Icons.explore_outlined,
-            title: '发现',
-            message: '书源接入后，这里是分类和排行榜',
-          ),
-          _ComingSoonPage(
-            icon: Icons.search,
-            title: '搜索',
-            message: '书源接入后，这里可以搜书',
-          ),
-          _ComingSoonPage(
-            icon: Icons.person_outline,
-            title: '我的',
-            message: '阅读记录和书签在书架里看',
-          ),
+          BookExplorePage(),
+          BookSearchPage(),
+          BookMinePage(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

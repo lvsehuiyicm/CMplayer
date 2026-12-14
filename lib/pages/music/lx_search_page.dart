@@ -78,6 +78,10 @@ class _LxSearchPageState extends State<LxSearchPage> {
     }
   }
 
+  /// 点歌起播：**整列搜索结果入队**（2026-12-14 xu：播放方式要能
+  /// 用）——旧实现只入队点中这一首，顺序/列表循环/随机全无从生效，
+  /// 播完只能重播同一首。点中曲先实解析（失败当场报错不换队），
+  /// 其余为洛雪占位轨，播到才懒解析（MusicController 分流）。
   Future<void> _play(LxMusicInfo info) async {
     final key = '${info.source}:${info.songmid}';
     if (_resolvingKey.value.isNotEmpty) return;
@@ -90,11 +94,40 @@ class _LxSearchPageState extends State<LxSearchPage> {
         quality = info.qualitys.last;
       }
       final resolved = await svc.resolveMusicUrl(info, quality);
-      var cover = info.img;
-      if (cover.isEmpty && (resolved.pic?.isNotEmpty ?? false)) {
-        cover = resolved.pic!;
+      final results = List<LxMusicInfo>.of(_results);
+      var startIndex = results.indexWhere(
+          (e) => e.source == info.source && e.songmid == info.songmid);
+      if (startIndex < 0) {
+        results.insert(0, info);
+        startIndex = 0;
       }
-      final track = MusicTrack(
+      final tracks = [
+        for (var i = 0; i < results.length; i++)
+          _trackOf(results[i],
+              resolved: i == startIndex ? resolved : null),
+      ];
+      await MusicController.to
+          .openFromTracks(tracks, startIndex: startIndex);
+      SmartDialog.showToast('正在播放：${info.name}');
+      if (tracks[startIndex].lrc.isEmpty) {
+        unawaited(_backfillLyric(info, tracks[startIndex]));
+      }
+    } catch (e) {
+      SmartDialog.showToast('$e');
+    } finally {
+      _resolvingKey.value = '';
+    }
+  }
+
+  /// 搜索结果 → 轨道：[resolved] 非空为已解析直链轨，否则洛雪
+  /// 占位轨（pending + lxInfo，播到才解析；url 存平台标识仅作 id 种子）
+  MusicTrack _trackOf(LxMusicInfo info, {LxMusicUrlResult? resolved}) {
+    var cover = info.img;
+    if (cover.isEmpty && (resolved?.pic?.isNotEmpty ?? false)) {
+      cover = resolved!.pic!;
+    }
+    if (resolved != null) {
+      return MusicTrack(
         id: musicTrackId(resolved.url),
         url: resolved.url,
         title: info.name,
@@ -104,15 +137,23 @@ class _LxSearchPageState extends State<LxSearchPage> {
         audioExt: musicAudioExtOf(resolved.url) ?? '',
         siteName: LxPlatform.nameOf(info.source),
         lrc: resolved.lyric ?? '',
+        lxInfo: info,
+        lxQuality: _quality.value,
       );
-      await MusicController.to.openFromTracks([track]);
-      SmartDialog.showToast('正在播放：${info.name}');
-      if (track.lrc.isEmpty) unawaited(_backfillLyric(info, track));
-    } catch (e) {
-      SmartDialog.showToast('$e');
-    } finally {
-      _resolvingKey.value = '';
     }
+    final seed = 'lx://${info.source}/${info.songmid}';
+    return MusicTrack(
+      id: musicTrackId(seed),
+      url: seed,
+      title: info.name,
+      artist: info.singer,
+      cover: cover.isEmpty ? null : cover,
+      durationMs: info.durationSec * 1000,
+      siteName: LxPlatform.nameOf(info.source),
+      pending: PendingResolve(url: seed),
+      lxInfo: info,
+      lxQuality: _quality.value,
+    );
   }
 
   /// 歌词后补：不挡起播，拿到后若仍是当前轨则回填队列条目
@@ -124,16 +165,11 @@ class _LxSearchPageState extends State<LxSearchPage> {
     final idx = c.index.value;
     if (idx < 0 || idx >= c.queue.length) return;
     if (c.queue[idx].id != track.id) return;
-    c.queue[idx] = MusicTrack(
-      id: track.id,
+    c.queue[idx] = track.resolved(
       url: track.url,
       headers: track.headers,
-      title: track.title,
-      artist: track.artist,
-      cover: track.cover,
-      durationMs: track.durationMs,
       audioExt: track.audioExt,
-      siteName: track.siteName,
+      durationMs: track.durationMs,
       lrc: lyric.lyric,
     );
     c.queue.refresh();

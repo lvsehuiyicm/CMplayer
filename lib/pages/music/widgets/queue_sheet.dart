@@ -251,7 +251,7 @@ class _QueueSheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  c.shuffle.value ? Icons.shuffle_rounded : c.mode.value.icon,
+                  c.modeIcon,
                   size: 12,
                   color: AppColors.primary,
                 ),

@@ -2,7 +2,7 @@ name: ds_player
 description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 0.0.2+2
+version: 0.0.3+3
 
 environment:
   sdk: ">=3.13.0"
@@ -122,6 +122,7 @@ dependencies:
   collection: ^1.19.1
   vector_math: ^2.2.0
   charset: ^2.0.1
+  html: ^0.15.7 # 书源规则引擎 HTML 解析（原传递依赖提升为直依，lock 已有）
   share_plus: 13.3.0
   # 外链跳系统打开（关于页 TG 官方频道：Android 直接拉 Telegram app/浏览器，
   # 桌面走默认浏览器；t.me 邀请链在内嵌 WebView 里「View in Telegram」是死链，

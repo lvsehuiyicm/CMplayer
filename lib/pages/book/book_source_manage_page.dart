@@ -1,0 +1,305 @@
+import 'dart:async' show unawaited;
+
+import 'package:ds_player/common/widgets/clearable_text_field.dart';
+import 'package:ds_player/common/widgets/confirm.dart';
+import 'package:ds_player/services/book/legado_models.dart';
+import 'package:ds_player/services/book/legado_source_service.dart';
+import 'package:ds_player/utils/app_background.dart';
+import 'package:ds_player/utils/app_colors.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 书源管理：导入「阅读」书源包（本地 json / 在线链接）、
+/// 按分组筛选、启停、删除。书源全部由用户自己导入，不内置。
+class BookSourceManagePage extends StatefulWidget {
+  const BookSourceManagePage({super.key});
+
+  @override
+  State<BookSourceManagePage> createState() => _BookSourceManagePageState();
+}
+
+class _BookSourceManagePageState extends State<BookSourceManagePage> {
+  final _filter = TextEditingController();
+  final _keyword = ''.obs;
+  final _group = ''.obs;
+
+  LegadoSourceService get _svc => LegadoSourceService.to;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_svc.ensureLoaded());
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  Future<void> _importLocal() async {
+    final res = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json', 'txt'],
+    );
+    if (res.isEmpty) return;
+    SmartDialog.showLoading(msg: '正在导入书源…');
+    try {
+      var added = 0;
+      var updated = 0;
+      for (final f in res) {
+        final path = f.path;
+        if (path == null) continue;
+        final (a, u) = await _svc.importFile(path);
+        added += a;
+        updated += u;
+      }
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('导入完成：新增 $added 个，更新 $updated 个');
+    } catch (e) {
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('导入失败：$e');
+    }
+  }
+
+  Future<void> _importLink() async {
+    final controller = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('在线导入书源'),
+        content: ClearableTextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: '粘贴书源 json 链接（https://…）',
+          ),
+          onSubmitted: (v) => Get.back<String>(result: v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back<String>(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Get.back<String>(result: controller.text.trim()),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (url == null || url.isEmpty) return;
+    SmartDialog.showLoading(msg: '正在下载书源…');
+    try {
+      final (added, updated) = await _svc.importLink(url);
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('导入完成：新增 $added 个，更新 $updated 个');
+    } catch (e) {
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('导入失败：$e');
+    }
+  }
+
+  Future<void> _remove(LegadoSource source) async {
+    final ok = await confirmAction(
+      context,
+      content: '删除书源「${source.name}」？',
+    );
+    if (!ok) return;
+    await _svc.remove(source);
+    SmartDialog.showToast('已删除「${source.name}」');
+  }
+
+  List<LegadoSource> _visible() {
+    final kw = _keyword.value.trim();
+    final group = _group.value;
+    return _svc.sources.where((s) {
+      if (group.isNotEmpty &&
+          !s.group.split(',').map((g) => g.trim()).contains(group)) {
+        return false;
+      }
+      if (kw.isNotEmpty &&
+          !s.name.contains(kw) &&
+          !s.url.contains(kw) &&
+          !s.group.contains(kw)) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppBackground.scaffoldColor,
+      appBar: AppBar(
+        title: const Text('书源管理'),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              if (v == 'enableAll') unawaited(_svc.setAllEnabled(true));
+              if (v == 'disableAll') unawaited(_svc.setAllEnabled(false));
+              if (v == 'enableGroup' && _group.value.isNotEmpty) {
+                unawaited(_svc.setGroupEnabled(_group.value, true));
+              }
+              if (v == 'disableGroup' && _group.value.isNotEmpty) {
+                unawaited(_svc.setGroupEnabled(_group.value, false));
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'enableAll', child: Text('全部启用')),
+              PopupMenuItem(value: 'disableAll', child: Text('全部停用')),
+              PopupMenuItem(value: 'enableGroup', child: Text('启用当前分组')),
+              PopupMenuItem(value: 'disableGroup', child: Text('停用当前分组')),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _importLocal,
+                    icon: const Icon(Icons.folder_open_outlined, size: 18),
+                    label: const Text('导入本地书源'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _importLink,
+                    icon: const Icon(Icons.link, size: 18),
+                    label: const Text('在线链接导入'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: ClearableTextField(
+              controller: _filter,
+              decoration: const InputDecoration(
+                hintText: '筛选书源名称/分组/地址',
+                prefixIcon: Icon(Icons.search, size: 20),
+              ),
+              onChanged: (v) => _keyword.value = v,
+            ),
+          ),
+          Obx(() {
+            final total = _svc.sources.length;
+            final enabled = _svc.enabled.length;
+            final groups = _svc.groups;
+            final group = _group.value;
+            // 读 keyword 保证筛选变化时列表重建
+            final _ = _keyword.value;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                  child: Text(
+                    '共 $total 个书源，启用 $enabled 个',
+                    style: TextStyle(fontSize: 12, color: AppColors.text3),
+                  ),
+                ),
+                if (groups.isNotEmpty)
+                  SizedBox(
+                    height: 42,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: groups.length + 1,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) {
+                        if (i == 0) {
+                          return ChoiceChip(
+                            label: const Text('全部分组'),
+                            selected: group.isEmpty,
+                            onSelected: (_) => _group.value = '',
+                          );
+                        }
+                        final g = groups[i - 1];
+                        return ChoiceChip(
+                          label: Text(g),
+                          selected: group == g,
+                          onSelected: (_) => _group.value = g,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            );
+          }),
+          Expanded(
+            child: Obx(() {
+              final loaded = _svc.loaded.value;
+              final _ = _keyword.value;
+              final __ = _group.value;
+              final visible = _visible();
+              if (!loaded) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (_svc.sources.isEmpty) {
+                return Center(
+                  child: Text('还没有书源，点上边导入书源包',
+                      style: TextStyle(color: AppColors.text3)),
+                );
+              }
+              if (visible.isEmpty) {
+                return Center(
+                  child: Text('没有符合筛选的书源',
+                      style: TextStyle(color: AppColors.text3)),
+                );
+              }
+              return ListView.builder(
+                itemCount: visible.length,
+                itemBuilder: (_, i) {
+                  final s = visible[i];
+                  return ListTile(
+                    title: Text(s.name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      [
+                        if (s.group.isNotEmpty) s.group,
+                        if (s.searchable) '可搜索',
+                        if (s.explorable) '可发现',
+                        s.url,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: AppColors.text3),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Switch(
+                          value: s.enabled,
+                          onChanged: (v) => _svc.setEnabled(s, v),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: () => _remove(s),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}

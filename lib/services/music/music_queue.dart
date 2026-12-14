@@ -4,27 +4,29 @@ import 'package:ds_player/models/common/play_repeat_mode.dart';
 
 import 'package:ds_player/services/music/music_track.dart';
 
-/// 循环模式一键切换的纯状态机（五态环：列表循环→单曲循环→顺序→播完停止
-/// →随机→列表循环）。随机退出**必须重置回 listLoop 起环**——随机是从 stop
-/// 切进去的，mode 仍停留在 stop，不重置则 stop↔随机 卡死两态（真机实测实锤）
+/// 播放方式一键切换的纯状态机（四档环：顺序播放→列表循环→单曲循环
+/// →随机播放→顺序播放，2026-12-14 xu 定：音乐就这四种）。
+/// 旧五态环里的「播完停止」音乐侧退役：持久化里若还停在 stop，
+/// 一律按顺序播放起环（控制器 onInit 同步迁移）。进入随机时 mode
+/// 落 sequence，退出随机直接回顺序播放，状态对始终自洽。
 ({PlayRepeatMode mode, bool shuffle}) musicCycleMode(
     PlayRepeatMode mode, bool shuffle) {
   if (shuffle) {
-    return (mode: PlayRepeatMode.listLoop, shuffle: false);
+    return (mode: PlayRepeatMode.sequence, shuffle: false);
   }
   switch (mode) {
+    case PlayRepeatMode.sequence:
+    case PlayRepeatMode.stop:
+      return (mode: PlayRepeatMode.listLoop, shuffle: false);
     case PlayRepeatMode.listLoop:
       return (mode: PlayRepeatMode.oneLoop, shuffle: false);
     case PlayRepeatMode.oneLoop:
-      return (mode: PlayRepeatMode.sequence, shuffle: false);
-    case PlayRepeatMode.sequence:
-      return (mode: PlayRepeatMode.stop, shuffle: false);
-    case PlayRepeatMode.stop:
-      return (mode: PlayRepeatMode.stop, shuffle: true);
+      return (mode: PlayRepeatMode.sequence, shuffle: true);
   }
 }
 
-/// 队列推进状态机（纯逻辑，离线可测）：四档循环（复用 PlayRepeatMode 语义）
+/// 队列推进状态机（纯逻辑，离线可测）：顺序/列表循环/单曲循环（复用
+/// PlayRepeatMode 语义，stop 仅作旧持久化兼容）
 /// + 随机。随机实现为「洗牌序列」——保持当前位置重排后续顺序，prev 退回
 /// 刚才那首，与主流音乐 App 手感一致。
 class MusicQueue {

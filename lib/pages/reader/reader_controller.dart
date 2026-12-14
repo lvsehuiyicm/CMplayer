@@ -3,6 +3,7 @@ import 'dart:convert' show jsonEncode;
 
 import 'package:ds_player/models/t4/t4.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart';
+import 'package:ds_player/services/book/legado_book_service.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/site/local_source_limits.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
@@ -241,12 +242,16 @@ class ReaderController extends GetxController {
   final offlineChapter = 0.obs;
   List<String> offlineTitles = const [];
 
+  /// 当前离线书条目（书源在线书缺章抓取用）
+  NovelShelfItem? offlineItem;
+
   bool get isOffline => offlineKey.value.isNotEmpty;
 
   /// 离线入口（书架点开）：填充本地章节表后由调用方 Get.toNamed(Routes.reader)
   void enterOffline(NovelShelfItem item) {
     // 匿名统计埋点（DISCLAIMER.md §9.1）：离线阅读不经详情页，此处搭车
     TrafficStat.onFeatureUse('#reader');
+    offlineItem = item;
     offlineKey.value = item.key;
     offlineTitles = NovelDownloadService.loadChapterNames(item.key);
     offlineChapter.value =
@@ -259,6 +264,7 @@ class ReaderController extends GetxController {
   }
 
   void exitOffline() {
+    offlineItem = null;
     offlineKey.value = '';
     offlineTitles = const [];
     offlineChapter.value = 0;
@@ -472,13 +478,28 @@ class ReaderController extends GetxController {
         SmartDialog.showToast(index <= 0 ? '已经是第一章了' : '已是最后一章');
         return;
       }
-      if (!NovelDownloadService.hasChapter(offlineKey.value, index)) {
+      loading.value = true;
+      error.value = '';
+      String? content;
+      if (NovelDownloadService.hasChapter(offlineKey.value, index)) {
+        content =
+            await NovelDownloadService.readChapter(offlineKey.value, index);
+      } else if (offlineItem?.kind == ShelfKind.legado) {
+        // 书源在线书：缺章现抓并缓存
+        try {
+          content = await LegadoBookService.fetchAndCacheChapter(
+              offlineItem!, index);
+        } catch (e) {
+          loading.value = false;
+          error.value = '章节加载失败：$e';
+          SmartDialog.showToast('章节加载失败');
+          return;
+        }
+      } else {
+        loading.value = false;
         SmartDialog.showToast('该章节未下载，去下载管理续传');
         return;
       }
-      loading.value = true;
-      final content =
-          await NovelDownloadService.readChapter(offlineKey.value, index);
       loading.value = false;
       if (content == null) {
         error.value = '章节文件读取失败';

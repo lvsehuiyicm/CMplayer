@@ -11,6 +11,7 @@ import 'package:ds_player/common/widgets/vod_card.dart'
 import 'package:ds_player/common/widgets/vod_grid.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
+import 'package:ds_player/pages/book/book_info_page.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
@@ -745,6 +746,9 @@ class _ShelfPageState extends State<ShelfPage> {
     }
     if (item.failedCount > 0) return '失败 ${item.failedCount} 章';
     if (item.kind == ShelfKind.local) return '本地 · ${item.chapterTotal} 章';
+    if (item.kind == ShelfKind.legado) {
+      return '${item.site['sourceName'] ?? '书源'} · ${item.chapterTotal} 章';
+    }
     return '已下 ${item.doneCount}/${item.chapterTotal}';
   }
 
@@ -795,6 +799,8 @@ class _ShelfPageState extends State<ShelfPage> {
       if (item.kind == ShelfKind.online)
         ('download', Icons.download, '去下载（选章）'),
       if (item.kind == ShelfKind.shelf) ('update', Icons.update, '检查章节更新'),
+      if (item.kind == ShelfKind.legado)
+        ('switchSource', Icons.swap_horiz, '换源'),
       (
         'remove',
         Icons.delete_outline,
@@ -838,6 +844,8 @@ class _ShelfPageState extends State<ShelfPage> {
         await TxtExporter.export(item);
       case 'download':
         _openBook(item, autoReader: false); // 在线条目 → 详情页发起选章下载
+      case 'switchSource':
+        Get.to(() => SwitchSourcePage(item: item));
       case 'update':
         final n = await service.checkUpdates(item.key);
         SmartDialog.showToast(switch (n) {

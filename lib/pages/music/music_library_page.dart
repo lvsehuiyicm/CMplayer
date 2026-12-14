@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:math' show Random;
 
 import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
 import 'package:ds_player/pages/music/widgets/radar_sheet.dart';
@@ -62,9 +63,11 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     SmartDialog.showToast(added > 0 ? '扫描完成，新增 $added 首' : '扫描完成，目录无新增');
   }
 
-  /// 播放全部/随机（对当前分区生效，升级篇 §4.5）。
-  /// 语义对称（用户拍板 A）：「播放全部」固定按列表顺序建队且**不退出全局
-  /// 随机位**（下次起播仍尊重随机偏好）；「随机」= 进入全局随机 + 随机位起播。
+  /// 播放全部/随机（对当前分区生效）。
+  /// 「播放全部」= 顺序播放：切到顺序方式并清掉随机位再建队——旧语义
+  /// 只对队列传 shuffle:false、不清全局随机位，点过一次「随机」后
+  /// 全局位持久粘住，播放页永远显示随机播放（2026-12-14 xu 实锤
+  /// 「只能随机播放」）。「随机」= 随机播放 + 随机位起播。
   Future<void> _playAll({bool shuffle = false}) async {
     final c = MusicController.to;
     if (_tab.value == 1) {
@@ -77,7 +80,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           startIndex: Random().nextInt(tracks.length),
         );
       } else {
-        await c.openFromTracks(tracks, shuffle: false);
+        c.selectMode(PlayRepeatMode.sequence);
+        await c.openFromTracks(tracks);
       }
     } else {
       final tracks = MusicFavoriteService.to.favorites;
@@ -86,7 +90,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         c.setShuffle(true);
         await c.openFromFavorites(startIndex: Random().nextInt(tracks.length));
       } else {
-        await c.openFromFavorites(shuffle: false);
+        c.selectMode(PlayRepeatMode.sequence);
+        await c.openFromFavorites();
       }
     }
   }

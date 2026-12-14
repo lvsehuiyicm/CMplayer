@@ -4,6 +4,7 @@ import 'dart:async' show unawaited;
 import 'dart:ui' show ImageFilter;
 
 import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
@@ -350,14 +351,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // 循环模式 chip（四档+随机循环切）
-          Obx(
-            () => _chip(
-              Icons.repeat_rounded,
-              c.modeTitle,
+          // 播放方式 chip（点按四档循环切：顺序/列表循环/单曲循环/
+          // 随机；长按弹菜单直选，图标文案与当前方式同源）
+          Obx(() {
+            final icon = c.modeIcon;
+            final title = c.modeTitle;
+            return _chip(
+              icon,
+              title,
               () => c.cycleMode(),
-            ),
-          ),
+              onLongPress: () => _showModeMenu(context, c),
+            );
+          }),
           const SizedBox(width: 10),
           _chip(
             Icons.queue_music_rounded,
@@ -381,7 +386,62 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     );
   }
 
-  Widget _chip(IconData icon, String label, VoidCallback onTap) {
+  /// 播放方式直选菜单（长按 chip）：四种方式带图标与当前勾选
+  Future<void> _showModeMenu(BuildContext context, MusicController c) async {
+    final options = <(IconData, String, bool, VoidCallback)>[
+      (
+        Icons.playlist_play_rounded,
+        '顺序播放',
+        !c.shuffle.value && c.mode.value == PlayRepeatMode.sequence,
+        () => c.selectMode(PlayRepeatMode.sequence),
+      ),
+      (
+        Icons.repeat_rounded,
+        '列表循环',
+        !c.shuffle.value && c.mode.value == PlayRepeatMode.listLoop,
+        () => c.selectMode(PlayRepeatMode.listLoop),
+      ),
+      (
+        Icons.repeat_one_rounded,
+        '单曲循环',
+        !c.shuffle.value && c.mode.value == PlayRepeatMode.oneLoop,
+        () => c.selectMode(PlayRepeatMode.oneLoop),
+      ),
+      (
+        Icons.shuffle_rounded,
+        '随机播放',
+        c.shuffle.value,
+        () => c.setShuffle(true),
+      ),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('播放方式'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (icon, label, selected, action) in options)
+              ListTile(
+                leading: Icon(icon,
+                    color: selected ? AppColors.primary : AppColors.text2),
+                title: Text(label),
+                trailing: selected
+                    ? Icon(Icons.check_rounded, color: AppColors.primary)
+                    : null,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  action();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(IconData icon, String label, VoidCallback onTap,
+      {VoidCallback? onLongPress}) {
     // TV：快捷 chip（DsFocusable 紧凑预设补焦点视觉）
     return DsFocusable(
       onActivate: onTap,
@@ -389,6 +449,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
       borderRadius: 999,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(999),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),

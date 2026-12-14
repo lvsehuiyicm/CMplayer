@@ -1,0 +1,359 @@
+import 'dart:async' show unawaited;
+
+import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/pages/reader/reader_controller.dart';
+import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/book/legado_book_service.dart';
+import 'package:ds_player/services/book/legado_models.dart';
+import 'package:ds_player/services/media/novel_download_service.dart';
+import 'package:ds_player/utils/app_background.dart';
+import 'package:ds_player/utils/app_colors.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 书籍详情：信息 + 目录，加入书架/开始阅读/换源。
+class BookInfoPage extends StatefulWidget {
+  const BookInfoPage({super.key, required this.book, this.switchFrom});
+
+  final LegadoBook book;
+
+  /// 非空 = 从书架换源进来，选中后承接进度替换旧条目
+  final NovelShelfItem? switchFrom;
+
+  @override
+  State<BookInfoPage> createState() => _BookInfoPageState();
+}
+
+class _BookInfoPageState extends State<BookInfoPage> {
+  final _loading = true.obs;
+  final _error = ''.obs;
+  final _chapters = RxList<LegadoChapter>();
+  NovelShelfItem? _shelfItem;
+
+  LegadoBook get book => widget.book;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    _loading.value = true;
+    _error.value = '';
+    try {
+      await LegadoBookService.fetchInfo(book);
+      final chapters = await LegadoBookService.fetchToc(book);
+      _chapters.assignAll(chapters);
+      _shelfItem =
+          NovelDownloadService.to.items[LegadoBookService.shelfKeyOf(book)];
+    } catch (e) {
+      _error.value = '$e';
+    } finally {
+      _loading.value = false;
+    }
+  }
+
+  Future<NovelShelfItem?> _ensureShelf() async {
+    if (_chapters.isEmpty) return null;
+    if (widget.switchFrom != null) {
+      final item =
+          await LegadoBookService.switchSource(widget.switchFrom!, book);
+      SmartDialog.showToast('已换源到「${book.sourceName}」');
+      return item;
+    }
+    final item = await LegadoBookService.addToShelf(book, _chapters);
+    _shelfItem = item;
+    return item;
+  }
+
+  Future<void> _openReader(int chapter) async {
+    final item = await _ensureShelf();
+    if (item == null || !mounted) return;
+    NovelDownloadService.to.updateReadProgress(item.key, chapter, 0);
+    final fresh = NovelDownloadService.to.items[item.key] ?? item;
+    if (!Get.isRegistered<ReaderController>()) {
+      Get.put(ReaderController());
+    }
+    Get.find<ReaderController>().enterOffline(fresh);
+    await Get.toNamed(Routes.reader);
+  }
+
+  Future<void> _addShelf() async {
+    final item = await _ensureShelf();
+    if (item != null) {
+      SmartDialog.showToast(
+          widget.switchFrom != null ? '换源完成' : '已加入书架');
+      setState(() {});
+    }
+  }
+
+  void _switchSource() {
+    final item = _shelfItem ?? widget.switchFrom;
+    if (item == null) {
+      SmartDialog.showToast('先加入书架再换源');
+      return;
+    }
+    Get.to(() => SwitchSourcePage(item: item));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppBackground.scaffoldColor,
+      appBar: AppBar(
+        title: const Text('书籍详情'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.swap_horiz),
+            tooltip: '换源',
+            onPressed: _switchSource,
+          ),
+        ],
+      ),
+      body: Obx(() {
+        final loading = _loading.value;
+        final error = _error.value;
+        final chapters = List.of(_chapters);
+        if (loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (error.isNotEmpty && chapters.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(error,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.text2)),
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: _load, child: const Text('重试')),
+                ],
+              ),
+            ),
+          );
+        }
+        return ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 84,
+                      height: 114,
+                      child: book.coverUrl.isEmpty
+                          ? ColoredBox(
+                              color: AppColors.bgHover,
+                              child: Icon(Icons.menu_book_outlined,
+                                  size: 36, color: AppColors.text3),
+                            )
+                          : T4Image(book.coverUrl, fit: BoxFit.cover),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(book.name,
+                            style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.text1)),
+                        const SizedBox(height: 6),
+                        Text(
+                          [
+                            if (book.author.isNotEmpty) book.author,
+                            book.sourceName,
+                          ].join(' · '),
+                          style:
+                              TextStyle(fontSize: 13, color: AppColors.text3),
+                        ),
+                        if (book.kind.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(book.kind,
+                              style: TextStyle(
+                                  fontSize: 12, color: AppColors.text3)),
+                        ],
+                        if (book.lastChapter.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text('最新：${book.lastChapter}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 12, color: AppColors.text3)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (book.intro.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  book.intro,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13, height: 1.5, color: AppColors.text2),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: chapters.isEmpty
+                          ? null
+                          : () => _openReader(
+                                (_shelfItem?.lastReadChapter ?? 0)
+                                    .clamp(0, chapters.length - 1),
+                              ),
+                      child: Text(_shelfItem == null ? '开始阅读' : '继续阅读'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: chapters.isEmpty ? null : _addShelf,
+                      child: Text(widget.switchFrom != null
+                          ? '换到这个源'
+                          : (_shelfItem == null ? '加入书架' : '已在书架')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text('目录 · 共 ${chapters.length} 章',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1)),
+            ),
+            for (var i = 0; i < chapters.length; i++)
+              ListTile(
+                dense: true,
+                title: Text(
+                  chapters[i].title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: chapters[i].isVolume
+                        ? AppColors.text3
+                        : AppColors.text1,
+                    fontWeight: chapters[i].isVolume
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+                onTap: chapters[i].isVolume ? null : () => _openReader(i),
+              ),
+            const SizedBox(height: 24),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+/// 换源候选页：其它源同名书逐批出现，点选进详情确认。
+class SwitchSourcePage extends StatefulWidget {
+  const SwitchSourcePage({super.key, required this.item});
+
+  final NovelShelfItem item;
+
+  @override
+  State<SwitchSourcePage> createState() => _SwitchSourcePageState();
+}
+
+class _SwitchSourcePageState extends State<SwitchSourcePage> {
+  final _results = RxList<LegadoBook>();
+  final _searching = true.obs;
+  bool _cancelled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_run());
+  }
+
+  @override
+  void dispose() {
+    _cancelled = true;
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    try {
+      await LegadoBookService.switchCandidates(
+        widget.item,
+        isCancelled: () => _cancelled,
+        onBatch: (books) {
+          _results.addAll(books);
+          _results.refresh();
+        },
+      );
+    } catch (_) {}
+    _searching.value = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppBackground.scaffoldColor,
+      appBar: AppBar(title: Text('换源 · ${widget.item.vodName}')),
+      body: Obx(() {
+        final searching = _searching.value;
+        final results = List.of(_results);
+        if (results.isEmpty) {
+          return Center(
+            child: searching
+                ? const CircularProgressIndicator()
+                : Text('其它书源没找到这本书',
+                    style: TextStyle(color: AppColors.text3)),
+          );
+        }
+        return Column(
+          children: [
+            if (searching) const LinearProgressIndicator(),
+            Expanded(
+              child: ListView.builder(
+                itemCount: results.length,
+                itemBuilder: (_, i) => ListTile(
+                  title: Text(results[i].name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    [results[i].author, results[i].sourceName]
+                        .where((s) => s.isNotEmpty)
+                        .join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Get.to(
+                    () => BookInfoPage(
+                      book: results[i],
+                      switchFrom: widget.item,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+}

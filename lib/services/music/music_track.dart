@@ -1,6 +1,7 @@
 import 'dart:convert' show utf8;
 
 import 'package:crypto/crypto.dart' show md5;
+import 'package:ds_player/services/music/lx_models.dart';
 import 'package:ds_player/utils/local_path.dart';
 
 /// 音频直链后缀白名单（docs/music/MUSIC-PLAYER-DESIGN.md §六）。
@@ -141,6 +142,14 @@ class MusicTrack {
   /// 不出歌词入口）。随收藏持久化
   final String lrc;
 
+  /// 洛雪懒解析素材（Pro 搜歌整列入队）：pending 非空且本字段非空 =
+  /// 播到本轨才用洛雪音源解析直链（MusicController._resolvePending
+  /// 分流），不走 T4 resolver。不进 JSON：收藏轨恒为已解析直链
+  final LxMusicInfo? lxInfo;
+
+  /// 洛雪解析音质档（入队时用户所选 128k/320k/flac，解析时按曲降级）
+  final String lxQuality;
+
   MusicTrack({
     required this.id,
     required this.url,
@@ -166,6 +175,8 @@ class MusicTrack {
     this.mergeVodId,
     this.sourceType,
     this.lrc = '',
+    this.lxInfo,
+    this.lxQuality = '320k',
   }) : addedAt = addedAt ?? DateTime.now();
 
   /// 已解析音频直链（收藏判定链第 1+2 步：direct 产物在构造时已保证）
@@ -216,6 +227,8 @@ class MusicTrack {
         mergeVodId: mergeVodId,
         sourceType: sourceType,
         lrc: lrc,
+        lxInfo: lxInfo,
+        lxQuality: lxQuality,
       );
 
   /// 懒解析产物非音频 → 置灰副本（自动跳过）
@@ -242,6 +255,8 @@ class MusicTrack {
         lineName: lineName,
         mergeVodId: mergeVodId,
         sourceType: sourceType,
+        lxInfo: lxInfo,
+        lxQuality: lxQuality,
       );
 
   /// 起播失败置灰副本（失效检测，不自动删除）
@@ -269,6 +284,8 @@ class MusicTrack {
         lineName: lineName,
         mergeVodId: mergeVodId,
         sourceType: sourceType,
+        lxInfo: lxInfo,
+        lxQuality: lxQuality,
       );
 
   // ===== 序列化（收藏盒 JsonUtils.encode / parseStrict 消费）=====
