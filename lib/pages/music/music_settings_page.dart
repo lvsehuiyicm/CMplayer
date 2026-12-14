@@ -247,7 +247,7 @@ class _MusicSettingsPageState extends State<MusicSettingsPage> {
               ),
             ),
           ),
-          Container(
+          DecoratedBox(
             decoration: BoxDecoration(
               color: AppColors.bgSurface,
               borderRadius: BorderRadius.circular(16),
