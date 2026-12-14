@@ -63,8 +63,7 @@ class _BookSearchPageState extends State<BookSearchPage> {
         },
         onBatch: (books) {
           if (run != _runId) return;
-          _results.addAll(books);
-          _results.refresh();
+          _results..addAll(books)..refresh();
         },
       );
     } finally {

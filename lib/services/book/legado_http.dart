@@ -84,9 +84,10 @@ abstract final class LegadoHttp {
       for (final c in setCookie) {
         final pair = c.split(';').first.trim();
         if (pair.contains('=')) {
-          pairs.removeWhere(
-              (p) => p.split('=').first == pair.split('=').first);
-          pairs.add(pair);
+          pairs
+            ..removeWhere(
+                (p) => p.split('=').first == pair.split('=').first)
+            ..add(pair);
         }
       }
       _cookies[host] = pairs.join('; ');

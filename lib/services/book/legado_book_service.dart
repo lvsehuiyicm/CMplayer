@@ -43,8 +43,7 @@ abstract final class LegadoBookService {
       final ctx = RuleContext(
         baseUrl: source.url,
         jsVars: {'key': key, 'page': page},
-      );
-      ctx.jsEval = LegadoJs.evaluator(source: source, content: '');
+      )..jsEval = LegadoJs.evaluator(source: source, content: '');
       url = await LegadoRule.getString('', url, ctx);
     }
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -66,9 +65,8 @@ abstract final class LegadoBookService {
     Map<String, Object?> jsVars = const {},
     Map<String, String>? vars,
   }) {
-    final ctx = RuleContext(baseUrl: baseUrl, jsVars: jsVars, vars: vars);
-    ctx.jsEval = LegadoJs.evaluator(source: source, content: content);
-    return ctx;
+    return RuleContext(baseUrl: baseUrl, jsVars: jsVars, vars: vars)
+      ..jsEval = LegadoJs.evaluator(source: source, content: content);
   }
 
   // ===== 搜索 =====

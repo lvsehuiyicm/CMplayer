@@ -302,8 +302,7 @@ class _SwitchSourcePageState extends State<SwitchSourcePage> {
         widget.item,
         isCancelled: () => _cancelled,
         onBatch: (books) {
-          _results.addAll(books);
-          _results.refresh();
+          _results..addAll(books)..refresh();
         },
       );
     } catch (_) {}

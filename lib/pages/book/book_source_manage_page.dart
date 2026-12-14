@@ -244,8 +244,8 @@ class _BookSourceManagePageState extends State<BookSourceManagePage> {
           Expanded(
             child: Obx(() {
               final loaded = _svc.loaded.value;
-              final _ = _keyword.value;
-              final __ = _group.value;
+              _keyword.value;
+              _group.value;
               final visible = _visible();
               if (!loaded) {
                 return const Center(child: CircularProgressIndicator());
