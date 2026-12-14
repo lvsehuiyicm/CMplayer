@@ -30,6 +30,11 @@ on:
         description: 'Commit message'
         required: true
         type: string
+      branch:
+        description: 'Target branch'
+        required: false
+        type: string
+        default: 'master'
 
 permissions:
   contents: write
@@ -43,7 +48,7 @@ jobs:
       - name: Check out master
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ inputs.branch }}
           fetch-depth: 0
 
       - name: Download and verify staged tarball
@@ -92,12 +97,13 @@ jobs:
       - name: Commit and push
         env:
           COMMIT_MESSAGE: ${{ inputs.commit_message }}
+          BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
           git config user.name "lvsehuiyicm"
           git config user.email "20523906@qq.com"
           git commit -m "$COMMIT_MESSAGE"
-          git push origin master
+          git push origin "$BRANCH"
           echo "--- new HEAD ---"
           git log -1 --format="%H %s"
           echo "NEW_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
@@ -105,7 +111,8 @@ jobs:
       - name: Trigger build workflow
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
-          gh api -X POST "repos/lvsehuiyicm/OpenDsPlayer/actions/workflows/build.yml/dispatches" -f ref=master
+          gh api -X POST "repos/lvsehuiyicm/OpenDsPlayer/actions/workflows/build.yml/dispatches" -f ref="$BRANCH"
           echo "Build workflow dispatched for commit $NEW_SHA"
