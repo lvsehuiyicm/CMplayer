@@ -147,7 +147,7 @@ abstract final class LxChartService {
   /// special/info 2026-12-15 curl 实测）；咪咕歌单端点实测
   /// 无可用（路由不支持/301），如实抛「暂不支持」不造假。
   static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
-      fetchNetworkPlaylist(String platform, String input) async {
+      fetchNetworkPlaylist(String platform, String input) {
     if (platform == LxPlatform.mg) {
       throw const LxException('咪咕歌单暂时不支持导入，可先在咪咕里收藏单曲');
     }
