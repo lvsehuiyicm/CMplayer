@@ -175,6 +175,24 @@ class MusicQueue {
     return null;
   }
 
+  /// 移除下标 [i] 的轨道（播放列表行尾 ×）。返回是否移除了当前轨；
+  /// 移除当前轨时 index 停在原位（下一首顶上来），到队尾则回退一格。
+  /// 随机序下标会整体错位，移除后按新 index 重洗（当前曲仍首位）。
+  bool removeAt(int i) {
+    if (i < 0 || i >= tracks.length) return false;
+    final wasCurrent = i == index;
+    tracks.removeAt(i);
+    if (tracks.isEmpty) {
+      index = 0;
+      _order = const [];
+      return wasCurrent;
+    }
+    if (i < index) index--;
+    if (index >= tracks.length) index = tracks.length - 1;
+    if (shuffle) _reshuffle();
+    return wasCurrent;
+  }
+
   /// 出错轨归因定位：对象身份优先（起播轮从队列取出的就是该对象），
   /// id 兜底（对象可能已被 resolved/asBroken 副本替换）。找不到返回 -1——
   /// 调用方按「无推进基准」处理，**不得用当前 index 顶替**：起播失败链

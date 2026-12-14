@@ -1,6 +1,7 @@
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/pages/music/widgets/island_capsule.dart';
 import 'package:ds_player/pages/music/widgets/widget_morph.dart';
+import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/plugin/mpv_kernel/utils/fullscreen.dart'
     show systemBarHidden;
 import 'package:ds_player/router/app_pages.dart';
@@ -100,12 +101,25 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
   @override
   void initState() {
     super.initState();
+    // 音乐分区内已有底栏上方迷你播放条（0.0.8），悬浮挂件让位防重复；
+    // 切到影视/书籍恢复挂件。分区是 ValueNotifier，订阅重建宿主
+    ProSection.current.addListener(_onSectionChanged);
     UiActions.bindScope('music', {
       // DebugAutomation music_* 之外的语义补充（控件级）
       'music.player.open': () => MusicController.to.openPlayerPage(),
       'music.library.open': () => Get.toNamed(Routes.musicLib),
       'music.widget.restore': () => MusicController.to.restoreWidget(),
     });
+  }
+
+  void _onSectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    ProSection.current.removeListener(_onSectionChanged);
+    super.dispose();
   }
 
   @override
@@ -126,6 +140,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
       // widgetVisible：stopped（播完/熔断停）队列不显示挂件——队列保留但
       // 没在播，常驻挂件会在视频起播前闪现（2026-09-22 用户实锤）
       final baseVisible = c.widgetVisible &&
+          ProSection.current.value != 1 &&
           !inPlayerPage &&
           !fsHidden &&
           !popupHidden &&

@@ -4,14 +4,30 @@ import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart' show InkWell;
 
 /// 歌词滚动视图（docs/music/MUSIC-PLAYER-DESIGN.md 歌词适配）：全屏播放页点按
 /// 唱片切换显示。当前行朱红加粗并滚动居中，其余灰字；无歌词/未起播由
 /// 调用方门控（本视图假定 lines 非空）。
 class LrcView extends StatefulWidget {
-  const LrcView({super.key, required this.lines});
+  const LrcView({
+    super.key,
+    required this.lines,
+    this.onTapLine,
+    this.onDark = false,
+    this.leftAligned = false,
+  });
 
   final List<LrcLine> lines;
+
+  /// 点按歌词行跳到该行时间（全屏播放页歌词页）；null = 不可点
+  final ValueChanged<int>? onTapLine;
+
+  /// 深色模糊封面底（全屏播放页）：白字 + 当前行提亮
+  final bool onDark;
+
+  /// 左对齐大字（录屏歌词页样式）；默认居中
+  final bool leftAligned;
 
   @override
   State<LrcView> createState() => _LrcViewState();
@@ -46,6 +62,19 @@ class _LrcViewState extends State<LrcView> {
   }
 
   @override
+  void didUpdateWidget(LrcView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.lines, widget.lines)) {
+      // 切歌换歌词：行号/滚动目标重置并对齐当前进度
+      _lastIndex = -1;
+      _index = lrcIndexAt(
+          widget.lines, MusicController.to.positionMs.value);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _sync(_index));
+    }
+  }
+
+  @override
   void dispose() {
     _worker?.dispose();
     _controller.dispose();
@@ -66,7 +95,7 @@ class _LrcViewState extends State<LrcView> {
     );
   }
 
-  double get _rowExtent => 44;
+  double get _rowExtent => widget.leftAligned ? 52 : 44;
   double get _viewport =>
       _controller.hasClients ? _controller.position.viewportDimension : 0;
   bool get hasClients => _controller.hasClients;
@@ -97,21 +126,42 @@ class _LrcViewState extends State<LrcView> {
           itemExtent: _rowExtent,
           itemBuilder: (context, i) {
             final active = i == index;
-            return Container(
-              alignment: Alignment.center,
-              child: Text(
-                widget.lines[i].text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: (active ? 15 : 13.5) * Pref.musicLyricFontScale,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                  color: active
-                      ? AppColors.primary
-                      : AppColors.text2.withValues(alpha: 0.75),
-                ),
+            final scale = Pref.musicLyricFontScale;
+            final text = Text(
+              widget.lines[i].text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign:
+                  widget.leftAligned ? TextAlign.left : TextAlign.center,
+              style: TextStyle(
+                fontSize: (widget.leftAligned
+                        ? (active ? 19 : 17)
+                        : (active ? 15 : 13.5)) *
+                    scale,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                color: widget.onDark
+                    ? (active
+                        ? const Color(0xFFFFFFFF)
+                        : const Color(0xFFFFFFFF).withValues(alpha: 0.55))
+                    : active
+                        ? AppColors.primary
+                        : AppColors.text2.withValues(alpha: 0.75),
               ),
+            );
+            final row = Container(
+              alignment: widget.leftAligned
+                  ? Alignment.centerLeft
+                  : Alignment.center,
+              padding: widget.leftAligned
+                  ? const EdgeInsets.symmetric(horizontal: 28)
+                  : EdgeInsets.zero,
+              child: text,
+            );
+            final onTap = widget.onTapLine;
+            if (onTap == null) return row;
+            return InkWell(
+              onTap: () => onTap(widget.lines[i].timeMs),
+              child: row,
             );
           },
         ),

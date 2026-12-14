@@ -4,6 +4,7 @@ import 'package:ds_player/pages/music/music_playlist_page.dart';
 import 'package:ds_player/pages/music/music_recommend_page.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/music_settings_page.dart';
+import 'package:ds_player/pages/music/widgets/music_mini_bar.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/pages/book/book_explore_page.dart';
 import 'package:ds_player/pages/book/book_mine_page.dart';
@@ -202,14 +203,22 @@ class _MusicSectionState extends State<_MusicSection> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       resizeToAvoidBottomInset: false,
-      body: LazyIndexedStack(
-        index: _tab,
-        children: const [
-          MusicRecommendPage(),
-          LxSearchPage(),
-          MusicPlaylistPage(),
-          MusicLibraryPage(initialTab: 1, embedded: true),
-          MusicSettingsPage(),
+      body: Column(
+        children: [
+          Expanded(
+            child: LazyIndexedStack(
+              index: _tab,
+              children: const [
+                MusicRecommendPage(),
+                LxSearchPage(),
+                MusicPlaylistPage(),
+                MusicLibraryPage(initialTab: 1, embedded: true),
+                MusicSettingsPage(),
+              ],
+            ),
+          ),
+          // 迷你播放条（xu 录屏样式）：底栏菜单上方，跨音乐五 tab 常驻
+          const MusicMiniBar(),
         ],
       ),
       bottomNavigationBar: _sectionBarTheme(

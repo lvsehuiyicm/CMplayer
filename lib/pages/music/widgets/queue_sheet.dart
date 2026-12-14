@@ -1,13 +1,18 @@
+import 'dart:async' show unawaited;
+import 'dart:math' show sin;
+
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
+import 'package:ds_player/pages/music/widgets/quality_badge.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 播放列表面板（docs/music/MUSIC-PLAYER-DESIGN.md §七，原型屏3）：底部抽屉，
-/// 头部（当前播放 n/m + 循环模式切换 + 清空）+ 曲目列表（当前朱红高亮 +
-/// 音频后缀徽标 + dead 置灰「跳过」徽标），点选跳播。
+/// 默认播放列表面板（xu 2026-12-14 录屏样式）：底部抽屉，标题
+/// 「默认播放列表」+ 右上关闭 ×；编号队列行（序号 + 歌名 +
+/// 音质徽标/歌手），当前曲主题色高亮、行尾是跳动均衡器图标，
+/// 其余行尾 × 移出队列；点行跳播，打开时滚到当前曲。
 // 审计 A：函数体守卫覆盖三通道（UI 手势/UiActions/adb）防重复弹出
 bool _showing = false;
 
@@ -22,8 +27,31 @@ Future<void> showQueueSheet(BuildContext context) {
   ).whenComplete(() => _showing = false);
 }
 
-class _QueueSheet extends StatelessWidget {
+class _QueueSheet extends StatefulWidget {
   const _QueueSheet();
+
+  @override
+  State<_QueueSheet> createState() => _QueueSheetState();
+}
+
+class _QueueSheetState extends State<_QueueSheet> {
+  static const _rowExtent = 56.0;
+  late final ScrollController _scroll;
+
+  @override
+  void initState() {
+    super.initState();
+    // 打开即滚到当前曲（当前曲上方留两行上下文）
+    final cur = MusicController.to.index.value;
+    final offset = cur > 2 ? (cur - 2) * _rowExtent : 0.0;
+    _scroll = ScrollController(initialScrollOffset: offset);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,76 +60,54 @@ class _QueueSheet extends StatelessWidget {
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.62,
+          maxHeight: MediaQuery.of(context).size.height * 0.68,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 顶部抓取条
-            Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(top: 10, bottom: 6),
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            // 头部：当前播放 n/m + 模式 + 清空
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Obx(() {
-                final alive = [
-                  for (final t in c.queue)
-                    if (!t.dead) t,
-                ];
-                // 当前序号按 index.value 取（Rx 同步段读取注册依赖——只读
-                // 非 Rx 的 current 时切歌头部 n/m 不刷新实锤）
-                final idx = c.index.value;
-                final q = c.queue;
-                final curId = (idx >= 0 && idx < q.length) ? q[idx].id : null;
-                final pos = curId == null
-                    ? 0
-                    : alive.indexWhere((t) => t.id == curId) + 1;
-                return Row(
-                  children: [
-                    Text(
-                      '当前播放 ${pos < 1 ? 1 : pos}/${alive.length}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text1,
-                      ),
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 6),
+              child: Row(
+                children: [
+                  Text(
+                    '默认播放列表',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text1,
                     ),
-                    const Spacer(),
-                    _modeChip(c),
-                    const SizedBox(width: 12),
-                    // TV：清空钮（DsFocusBox 补焦点，2026-10-07 审计）
-                    DsFocusBox(
-                      onActivate: () {
-                        Navigator.pop(context);
-                        c.stopAndClear();
-                      },
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.pop(context);
-                          c.stopAndClear();
-                        },
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: AppColors.text2,
-                        ),
-                      ),
+                  ),
+                  const Spacer(),
+                  _modeChip(c),
+                  IconButton(
+                    tooltip: '清空播放列表',
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: AppColors.text2,
                     ),
-                  ],
-                );
-              }),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      unawaited(c.stopAndClear());
+                    },
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 22,
+                      color: AppColors.text1,
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
             ),
             Flexible(
               child: Obx(() {
                 final q = c.queue;
                 final cur = c.index.value;
+                final playing = c.playState.value == MusicPlayState.playing;
                 if (q.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.all(24),
@@ -112,44 +118,34 @@ class _QueueSheet extends StatelessWidget {
                   );
                 }
                 return ListView.builder(
+                  controller: _scroll,
                   shrinkWrap: true,
+                  itemExtent: _rowExtent,
                   itemCount: q.length,
                   padding: const EdgeInsets.only(bottom: 12),
                   itemBuilder: (context, i) {
                     final t = q[i];
                     final isCur = i == cur;
+                    final accent = AppColors.primary;
                     return InkWell(
-                      onTap: t.dead ? null : () => c.playTrackAt(i),
-                      child: Container(
-                        color: isCur
-                            ? AppColors.primary.withValues(alpha: 0.08)
-                            : null,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 9,
-                        ),
+                      onTap: t.dead ? null : () => unawaited(c.playTrackAt(i)),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 8, 6),
                         child: Row(
                           children: [
                             SizedBox(
-                              width: 24,
-                              child: isCur
-                                  ? Icon(
-                                      Icons.graphic_eq_rounded,
-                                      size: 16,
-                                      color: AppColors.primary,
-                                    )
-                                  : Text(
-                                      '${i + 1}',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.text3,
-                                      ),
-                                    ),
+                              width: 26,
+                              child: Text(
+                                '${i + 1}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: isCur ? accent : AppColors.text3,
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 10),
                             Expanded(
                               child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
@@ -157,65 +153,60 @@ class _QueueSheet extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: isCur
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
+                                      fontSize: 15,
                                       color: isCur
-                                          ? AppColors.primary
+                                          ? accent
                                           : t.dead
-                                          ? AppColors.text3
-                                          : AppColors.text1,
+                                              ? AppColors.text3
+                                              : AppColors.text1,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    t.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: AppColors.text3,
-                                    ),
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    children: [
+                                      QualityBadge(track: t),
+                                      if (musicQualityLabel(t) != null)
+                                        const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          t.dead
+                                              ? '${t.artist} · 已跳过'
+                                              : t.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: isCur
+                                                ? accent.withValues(alpha: 0.8)
+                                                : AppColors.text3,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
-                            if (t.audioExt.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
+                            if (isCur)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                child: _EqualizerIcon(
+                                  color: accent,
+                                  animated: playing,
                                 ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: AppColors.success.withValues(
-                                      alpha: 0.45,
-                                    ),
-                                  ),
-                                  color: AppColors.success.withValues(
-                                    alpha: 0.08,
-                                  ),
-                                ),
-                                child: Text(
-                                  '.${t.audioExt}',
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    color: AppColors.success,
-                                  ),
-                                ),
-                              ),
-                            if (t.dead) ...[
-                              const SizedBox(width: 6),
-                              Text(
-                                '跳过',
-                                style: TextStyle(
-                                  fontSize: 10,
+                              )
+                            else
+                              IconButton(
+                                tooltip: '移出播放列表',
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 19,
                                   color: AppColors.text3,
                                 ),
+                                onPressed: () =>
+                                    unawaited(c.removeTrackAt(i)),
                               ),
-                            ],
                           ],
                         ),
                       ),
@@ -265,6 +256,75 @@ class _QueueSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 当前曲行尾的均衡器小图标：四根竖条错相跳动（暂停时静止）
+class _EqualizerIcon extends StatefulWidget {
+  const _EqualizerIcon({required this.color, required this.animated});
+
+  final Color color;
+  final bool animated;
+
+  @override
+  State<_EqualizerIcon> createState() => _EqualizerIconState();
+}
+
+class _EqualizerIconState extends State<_EqualizerIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animated) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_EqualizerIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.animated && !_ctrl.isAnimating) {
+      _ctrl.repeat();
+    } else if (!widget.animated && _ctrl.isAnimating) {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < 4; i++) ...[
+              if (i > 0) const SizedBox(width: 2.5),
+              Container(
+                width: 3,
+                height: widget.animated
+                    ? 6 + 9 * (0.5 + 0.5 * sin((_ctrl.value * 6.283) + i * 1.7))
+                    : 6.0 + i * 2.5,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  borderRadius: BorderRadius.circular(1.5),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

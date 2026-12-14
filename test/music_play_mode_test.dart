@@ -83,4 +83,38 @@ void main() {
       expect(q.prevManual(), inInclusiveRange(0, 2));
     });
   });
+
+  group('MusicQueue 移除轨道（播放列表行尾 ×）', () {
+    final tracks = [_t('a'), _t('b'), _t('c')];
+
+    test('移除当前之前的轨，index 跟随前移且当前不变', () {
+      final q = MusicQueue(tracks: List.of(tracks), index: 2);
+      expect(q.removeAt(0), isFalse);
+      expect(q.index, 1);
+      expect(q.current?.id, 'c');
+    });
+
+    test('移除当前轨，下一首顶上来', () {
+      final q = MusicQueue(tracks: List.of(tracks), index: 1);
+      expect(q.removeAt(1), isTrue);
+      expect(q.current?.id, 'c');
+    });
+
+    test('移除队尾当前轨，回退到新队尾；删空返回当前已移除', () {
+      final q = MusicQueue(tracks: List.of(tracks), index: 2);
+      expect(q.removeAt(2), isTrue);
+      expect(q.current?.id, 'b');
+      expect(q.removeAt(5), isFalse);
+      q
+        ..removeAt(0)
+        ..removeAt(0);
+      expect(q.tracks, isEmpty);
+    });
+
+    test('随机下移除后推进不越界', () {
+      final q = MusicQueue(tracks: List.of(tracks), index: 0, shuffle: true);
+      q.removeAt(1);
+      expect(q.nextAfterComplete(), inInclusiveRange(0, 1));
+    });
+  });
 }

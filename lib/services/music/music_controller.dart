@@ -770,6 +770,29 @@ class MusicController extends GetxService {
   /// 播放列表点选跳播
   Future<void> playTrackAt(int i) => _playAt(i);
 
+  /// 下一首（播放页底部 pill 展示）：按当前方式的播完推进口径，
+  /// 顺序到队尾回绕展示队首（手动下一首同口径）
+  MusicTrack? get nextTrack {
+    if (queue.length < 2) return null;
+    final next = _q.nextAfterComplete() ?? _q.nextManual();
+    if (next == null || next == _q.index) return null;
+    return queue[next.clamp(0, queue.length - 1)];
+  }
+
+  /// 播放列表移除一首（行尾 ×）：移除非当前轨只更新队列；
+  /// 移除当前轨自动播顶上来的下一首，队列空则停播清队列
+  Future<void> removeTrackAt(int i) async {
+    if (i < 0 || i >= queue.length) return;
+    final wasCurrent = _q.removeAt(i);
+    queue.assignAll(_q.tracks);
+    index.value = queue.isEmpty ? -1 : _q.index;
+    if (queue.isEmpty) {
+      await stopAndClear();
+      return;
+    }
+    if (wasCurrent) await _playAt(_q.index);
+  }
+
   Future<void> seek(Duration pos) async {
     positionMs.value = pos.inMilliseconds;
     await _ensureCore.seek(pos);
