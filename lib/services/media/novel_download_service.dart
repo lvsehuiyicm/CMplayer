@@ -48,6 +48,12 @@ class NovelShelfItem {
   final String vodPic;
   final String author;
 
+  /// 本地导入源文件物理路径（文件夹导入去重依据；单文件导入经
+  /// file_picker 拿的是 cache 拷贝路径不稳定，故不记，恒 ''；
+  /// 下载书/在线条目亦 ''）。正文已切章落盘，此路径只作身份标记，
+  /// 源文件移走/删除不影响已导入书的阅读。
+  final String localPath;
+
   /// 条目类型：shelf 下载书 / local 本地导入 / online 在线收藏（§BOOKSHELF）
   String kind;
 
@@ -79,6 +85,7 @@ class NovelShelfItem {
     required this.vodName,
     required this.vodPic,
     required this.author,
+    this.localPath = '',
     this.kind = ShelfKind.shelf,
     this.sourceKind = 'novel',
     this.favMark = false,
@@ -111,6 +118,7 @@ class NovelShelfItem {
         vodName: json['vodName'] as String? ?? '',
         vodPic: json['vodPic'] as String? ?? '',
         author: json['author'] as String? ?? '',
+        localPath: json['localPath'] as String? ?? '',
         kind: json['kind'] as String? ?? ShelfKind.shelf,
         sourceKind: json['sourceKind'] as String? ?? 'novel',
         favMark: json['favMark'] as bool? ?? false,
@@ -133,6 +141,7 @@ class NovelShelfItem {
         'vodName': vodName,
         'vodPic': vodPic,
         'author': author,
+        'localPath': localPath,
         'kind': kind,
         'sourceKind': sourceKind,
         'favMark': favMark,
@@ -576,12 +585,21 @@ class NovelDownloadService extends GetxService {
 
   /// 本地 TXT 导入：按章切文件落盘（与下载书同一目录约定），条目入库。
   /// [chapters] 为断章结果；阅读/进度/删除零改动复用离线管线。
+  /// [localPath] 文件夹导入时传源文件物理路径（去重身份，见
+  /// [NovelShelfItem.localPath]）；去重判定在调用方（扫前比对存量
+  /// localPath 集合），此处只负责落盘记录。
   Future<NovelShelfItem> importLocalBook({
     required String title,
     required List<({String title, String content})> chapters,
+    String localPath = '',
   }) async {
+    // key 唯一性：文件夹批量导入小书连发，同毫秒 + 同章数会撞 key
+    // 互相覆盖——微秒时间戳 + 源路径哈希后缀双保险
+    final suffix = localPath.isEmpty
+        ? ''
+        : '_${sha1.convert(utf8.encode(localPath)).toString().substring(0, 8)}';
     final key =
-        'local_${DateTime.now().millisecondsSinceEpoch}_${chapters.length}';
+        'local_${DateTime.now().microsecondsSinceEpoch}_${chapters.length}$suffix';
     final item = NovelShelfItem(
       key: key,
       site: const {},
@@ -589,6 +607,7 @@ class NovelDownloadService extends GetxService {
       vodName: title,
       vodPic: '',
       author: '',
+      localPath: localPath,
       kind: ShelfKind.local,
       chapterTotal: chapters.length,
       lineIndex: 0,

@@ -1,4 +1,5 @@
 import 'package:ds_player/common/widgets/lazy_indexed_stack.dart';
+import 'package:ds_player/pages/music/lx_search_page.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/pages/shelf/shelf_page.dart';
@@ -140,8 +141,9 @@ class _SegmentedBar extends StatelessWidget {
 }
 
 /// 音乐分区：二级菜单 推荐/搜索/歌单/本地/我的。
-/// 第一阶段：本地（扫描/添加/播放）与我的（收藏）可用；
-/// 推荐/搜索/歌单等洛雪音源接入后开通，先占位。默认停在本地。
+/// 本地（自选文件夹/扫描/播放）、我的（收藏）、搜索（洛雪音源搜歌
+/// 点播，音源管理入口在搜索页右上）可用；推荐/歌单先占位。
+/// 默认停在本地。
 class _MusicSection extends StatefulWidget {
   const _MusicSection();
 
@@ -165,11 +167,7 @@ class _MusicSectionState extends State<_MusicSection> {
             title: '推荐',
             message: '音源接入后，这里是排行榜和推荐歌单',
           ),
-          _ComingSoonPage(
-            icon: Icons.search,
-            title: '搜索',
-            message: '音源接入后，这里可以搜歌',
-          ),
+          LxSearchPage(),
           _ComingSoonPage(
             icon: Icons.queue_music,
             title: '歌单',

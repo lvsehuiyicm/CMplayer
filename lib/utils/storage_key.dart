@@ -71,6 +71,9 @@ abstract final class SettingBoxKey {
   static const String favCardLayout = 'favCardLayout';
   /// 书架布局（独立于点播全局，docs/reader/READER-DESIGN.md §八 P2）
   static const String shelfCardLayout = 'shelfCardLayout';
+  /// 本地书自选导入文件夹（2026-12-14 xu：书籍导入自己选本地文件夹）：
+  /// 物理路径，'' = 未选；书架递归扫 .txt 导入，可重新扫描补新书
+  static const String bookImportFolder = 'bookImportFolder';
   /// 选集面板每行列数（1=单列列表形态，默认 4）
   static const String episodeColumns = 'episodeColumns';
   /// 选集按钮高度（逻辑像素 28-72，默认 32；详情面板与播放器弹层共用）
@@ -454,6 +457,13 @@ abstract final class SettingBoxKey {
   static const String musicRadarPresets = 'musicRadarPresets';
   /// 音乐雷达自定义扫描目录（升级篇 §9.7「管理扫描位置」，JSON 字符串列表）
   static const String musicRadarCustomDirs = 'musicRadarCustomDirs';
+  /// 本地音乐自选文件夹（2026-12-14 xu：音乐导入自己选本地文件夹）：
+  /// 物理路径，'' = 未选；递归扫描登记进 musicLocal 盒，只登记不搬运
+  static const String musicPickedFolder = 'musicPickedFolder';
+  /// 洛雪音源元数据列表 JSON 串（js 原文在 appSupport/lx_sources/）
+  static const String lxMusicSources = 'lxMusicSources';
+  /// 洛雪点播默认音质（128k/320k/flac）
+  static const String lxMusicQuality = 'lxMusicQuality';
 
   // ===== 备份与恢复（docs/infra/BACKUP-RESTORE-DESIGN.md §5）=====
   /// 每日自动快照开关（默认开：键不存在 = true）

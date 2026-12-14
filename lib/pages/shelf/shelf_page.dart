@@ -1,4 +1,4 @@
-import 'dart:io' show File;
+import 'dart:io' show Directory, File;
 
 import 'package:collection/collection.dart';
 import 'package:ds_player/common/density.dart';
@@ -13,6 +13,8 @@ import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/reader/reader_controller.dart';
 import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/infra/path_picker.dart';
+import 'package:ds_player/services/infra/storage_permission.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/media/txt_export.dart';
@@ -54,6 +56,16 @@ class _ShelfPageState extends State<ShelfPage> {
   bool _searching = false;
   final _searchCtrl = TextEditingController();
 
+  // ===== 本地书文件夹导入（xu 2026-12-14：自己选本地文件夹）=====
+  /// 已选导入文件夹物理路径（Pref 持久化，'' = 未选；页内镜像驱动行显隐）
+  String _bookFolder = Pref.bookImportFolder;
+
+  /// 导入忙碌态（单文件/文件夹共用互斥，防两路并发导入交错）
+  bool _importBusy = false;
+
+  /// 文件夹扫描/导入进度文案（忙碌行展示，'' = 无进度只转圈）
+  String _importStatus = '';
+
   static const _kindLabels = ['全部', '小说', '漫画'];
   static const _sourceLabels = ['全部', '离线', '在线', '本地导入'];
 
@@ -62,6 +74,8 @@ class _ShelfPageState extends State<ShelfPage> {
     'shelf.layout': _pickLayout,
     'shelf.clear': _clearAll,
     'shelf.import': _importLocal,
+    'shelf.importFolder': _pickBookFolder,
+    'shelf.rescanFolder': _rescanBookFolder,
     'shelf.search': _toggleSearch,
     'shelf.stat': _showStorageStat,
     'shelf.open.online': _openFirstOnline,
@@ -110,38 +124,212 @@ class _ShelfPageState extends State<ShelfPage> {
     }
   }
 
-  /// 本地 TXT 导入（BOOKSHELF-DESIGN §3.1）：多选 → 编码检测 → 智能断章
-  /// → 按章切文件落盘（复用离线管线）。
+  /// 单本 TXT 导入共用路：读文件 → 编码检测（GBK 等）→ 智能断章
+  /// → 按章切文件落盘（复用离线管线）。空文件/纯空白/断不出正文
+  /// 返回 false（调用方计数跳过）；读不了/解码失败抛异常。
+  /// [localPath] 文件夹导入传源文件物理路径作去重身份；单文件导入
+  /// 经 file_picker 拿的是 cache 拷贝路径，不传（不记、不去重）。
+  Future<bool> _importTxtPath(String path, {String localPath = ''}) async {
+    final bytes = await File(path).readAsBytes();
+    if (bytes.isEmpty) return false;
+    final text = decodeTxtBytes(bytes);
+    if (text.trim().isEmpty) return false;
+    final chapters = ChapterParser.parse(text);
+    if (chapters.isEmpty ||
+        chapters.every((c) => c.content.trim().isEmpty)) {
+      return false;
+    }
+    await NovelDownloadService.to.importLocalBook(
+      title: p.basenameWithoutExtension(path),
+      chapters: [
+        for (final c in chapters) (title: c.title, content: c.content),
+      ],
+      localPath: localPath,
+    );
+    return true;
+  }
+
+  /// 本地 TXT 导入（BOOKSHELF-DESIGN §3.1）：多选文件逐本导入。
   /// file_picker 12：取消返回空列表；默认不带 data 只给路径（大文件防 OOM）
   Future<void> _importLocal() async {
-    final picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['txt'],
-    );
-    if (picked.isEmpty) return;
-    var ok = 0;
-    for (final f in picked) {
-      final path = f.path;
-      if (path == null) continue;
-      try {
-        final bytes = await File(path).readAsBytes();
-        final text = decodeTxtBytes(bytes);
-        final chapters = ChapterParser.parse(text);
-        final title = p.basenameWithoutExtension(path);
-        await NovelDownloadService.to.importLocalBook(
-          title: title,
-          chapters: [
-            for (final c in chapters) (title: c.title, content: c.content),
-          ],
-        );
-        ok++;
-      } catch (e) {
-        SmartDialog.showToast('《${p.basename(path)}》导入失败：$e');
+    if (_importBusy) return;
+    setState(() => _importBusy = true);
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['txt'],
+      );
+      if (picked.isEmpty) return;
+      var ok = 0;
+      for (final f in picked) {
+        final path = f.path;
+        if (path == null) continue;
+        try {
+          if (await _importTxtPath(path)) {
+            ok++;
+          } else {
+            SmartDialog.showToast('《${p.basename(path)}》是空文件，已跳过');
+          }
+        } catch (e) {
+          SmartDialog.showToast('《${p.basename(path)}》导入失败：$e');
+        }
+      }
+      if (ok > 0) {
+        SmartDialog.showToast('已导入 $ok 本到书架');
+      }
+    } finally {
+      if (mounted) setState(() => _importBusy = false);
+    }
+  }
+
+  // ===== 文件夹导入（xu 2026-12-14：书籍导入自己选本地文件夹）=====
+
+  /// 存储权限前置（照 py 文件夹导入 FolderImport 同款）：没「所有文件
+  /// 访问」时 dart:io 列不出目录，先走授权流程再进选择器/扫描，
+  /// 免得用户选完文件夹扫出 0 本。false = 已 toast，调用方终止。
+  Future<bool> _ensureStorageForFolder() async {
+    if (await StoragePermission.has()) return true;
+    final err = await StoragePermission.ensureCompatible();
+    if (err != null) {
+      SmartDialog.showToast(err);
+      return false;
+    }
+    return true;
+  }
+
+  /// 选择文件夹导入：系统目录选择器（PathPicker，Android 走 SAF
+  /// 持久化授权 + 物理路径解析，与源文件夹导入同一通道）→ 递归扫
+  /// .txt 逐本导入。取消静默返回。
+  Future<void> _pickBookFolder() async {
+    if (_importBusy) return;
+    setState(() => _importBusy = true);
+    try {
+      if (!await _ensureStorageForFolder()) return;
+      final dirPath = await PathPicker.pickDirectory();
+      if (dirPath == null || dirPath.isEmpty) return;
+      await _scanBookFolder(dirPath);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _importBusy = false;
+          _importStatus = '';
+        });
       }
     }
-    if (ok > 0) {
-      SmartDialog.showToast('已导入 $ok 本到书架');
+  }
+
+  /// 重新扫描已选文件夹：补导入后来放进去的新书（已导入的按源路径
+  /// 去重跳过）。还没选过文件夹时等同「选择文件夹导入」。
+  Future<void> _rescanBookFolder() async {
+    if (_importBusy) return;
+    if (_bookFolder.isEmpty) {
+      await _pickBookFolder();
+      return;
     }
+    setState(() => _importBusy = true);
+    try {
+      if (!await _ensureStorageForFolder()) return;
+      await _scanBookFolder(_bookFolder);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _importBusy = false;
+          _importStatus = '';
+        });
+      }
+    }
+  }
+
+  /// 递归枚举文件夹下全部 .txt（异步逐目录走，不跟符号链接防环；
+  /// 隐藏目录/隐藏文件跳过——多为回收站/缓存，扫进来只会出假书；
+  /// 子目录读不了跳过该子目录不整体失败）。返回文件列表与顶层
+  /// 是否可读（顶层列不出 = 没权限，不能当空文件夹报 0 本）。
+  Future<({List<File> files, bool topReadable})> _collectTxtFiles(
+    Directory root,
+  ) async {
+    final files = <File>[];
+    var topReadable = true;
+    final queue = <Directory>[root];
+    for (var head = 0; head < queue.length; head++) {
+      final dir = queue[head];
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          final name = p.basename(entity.path);
+          if (name.startsWith('.')) continue;
+          if (entity is Directory) {
+            queue.add(entity);
+          } else if (entity is File &&
+              p.extension(name).toLowerCase() == '.txt') {
+            files.add(entity);
+          }
+        }
+      } catch (_) {
+        if (dir.path == root.path) topReadable = false;
+      }
+    }
+    files.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+    return (files: files, topReadable: topReadable);
+  }
+
+  /// 扫描 + 导入一个文件夹（调用方已置 _importBusy）：文件夹可读即
+  /// 持久化（Pref + 页内镜像），之后「重新扫描」免再选；逐本按源
+  /// 文件路径去重（存量条目 localPath 集合），空/读不了的跳过计数，
+  /// 末尾一并报数：新增 N 本 / 已存在 M 本（/ 跳过 K 本）。
+  Future<void> _scanBookFolder(String dirPath) async {
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) {
+      SmartDialog.showToast('文件夹不存在或无法访问');
+      return;
+    }
+    if (mounted) setState(() => _importStatus = '正在扫描文件夹…');
+    final collected = await _collectTxtFiles(dir);
+    if (!collected.topReadable) {
+      SmartDialog.showToast('文件夹无法读取：请先给 CMplayer 开「所有文件访问」权限');
+      return;
+    }
+    // 可读即记住这个文件夹（哪怕这次没扫到书，以后放新书可重新扫描）
+    Pref.setBookImportFolder(dirPath);
+    if (mounted) setState(() => _bookFolder = dirPath);
+    final files = collected.files;
+    if (files.isEmpty) {
+      SmartDialog.showToast('文件夹里没有 txt 书');
+      return;
+    }
+    final existing = <String>{
+      for (final item in NovelDownloadService.to.items.values)
+        if (item.localPath.isNotEmpty) p.normalize(item.localPath),
+    };
+    var added = 0, existed = 0, skipped = 0;
+    for (var i = 0; i < files.length; i++) {
+      final filePath = p.normalize(files[i].path);
+      if (existing.contains(filePath)) {
+        existed++;
+        continue;
+      }
+      if (mounted && (i % 5 == 0 || i == files.length - 1)) {
+        setState(
+          () => _importStatus =
+              '正在导入 ${i + 1}/${files.length}：《${p.basenameWithoutExtension(filePath)}》',
+        );
+      }
+      // 每本之间让一帧给 UI（进度行/转圈能动）；单本解码+断章仍在
+      // 主 isolate（与单文件导入同路），超大单本会短暂卡一下
+      await Future<void>.delayed(Duration.zero);
+      try {
+        if (await _importTxtPath(filePath, localPath: filePath)) {
+          added++;
+          existing.add(filePath);
+        } else {
+          skipped++; // 空文件/纯空白
+        }
+      } catch (_) {
+        skipped++; // 读不了/解码失败：跳过不中断整批，末尾计数报数
+      }
+    }
+    SmartDialog.showToast(
+      '新增 $added 本，已存在 $existed 本'
+      '${skipped > 0 ? '，跳过 $skipped 本（空文件或读不了）' : ''}',
+    );
   }
 
   /// 存储统计弹层（正文目录 + 图片缓存 + 清理入口）
@@ -247,7 +435,7 @@ class _ShelfPageState extends State<ShelfPage> {
           IconButton(
             icon: const Icon(Icons.upload_file_outlined, size: 20),
             tooltip: '导入本地txt',
-            onPressed: _importLocal,
+            onPressed: _importBusy ? null : _importLocal,
           ),
           IconButton(
             icon: const Icon(Icons.storage_outlined, size: 20),
@@ -276,10 +464,76 @@ class _ShelfPageState extends State<ShelfPage> {
         top: false,
         child: Column(
           children: [
+            _bookFolderBar(),
             _filterBar(),
             Expanded(child: _grid(service)),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 本地书文件夹行：未选 = 「选择文件夹导入」入口；已选 = 文件夹名
+  /// +「重新扫描」（补新书）+「选择文件夹导入」（换文件夹）；导入中
+  /// 显示转圈 + 进度文案，按钮收起防重复触发。
+  Widget _bookFolderBar() {
+    final folderName = _bookFolder.isEmpty
+        ? ''
+        : (p.basename(_bookFolder).isEmpty
+              ? _bookFolder
+              : p.basename(_bookFolder));
+    final compact = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
+      child: Row(
+        children: [
+          Icon(
+            Icons.folder_outlined,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 6),
+          if (_importBusy) ...[
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _importStatus.isEmpty ? '正在导入…' : _importStatus,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: AppColors.text2),
+              ),
+            ),
+          ] else ...[
+            Expanded(
+              child: Text(
+                _bookFolder.isEmpty ? '本地书文件夹：未选择' : '本地书文件夹：$folderName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: AppColors.text2),
+              ),
+            ),
+            if (_bookFolder.isNotEmpty)
+              TextButton(
+                style: compact,
+                onPressed: _rescanBookFolder,
+                child: const Text('重新扫描', style: TextStyle(fontSize: 12.5)),
+              ),
+            TextButton(
+              style: compact,
+              onPressed: _pickBookFolder,
+              child: const Text('选择文件夹导入', style: TextStyle(fontSize: 12.5)),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -382,7 +636,7 @@ class _ShelfPageState extends State<ShelfPage> {
 
       if (books.isEmpty && all.isEmpty) {
         return const EmptyState(
-          '书架还是空的——在小说源详情页点「下载」，或点上方「导入本地txt」收书进来',
+          '书架还是空的——在小说源详情页点「下载」，或点上方「导入本地txt」/「选择文件夹导入」收书进来',
           icon: Icons.menu_book_outlined,
         );
       }

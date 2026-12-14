@@ -1,0 +1,155 @@
+/// 洛雪（LX）音源数据模型（CMplayer Pro 音乐）。
+///
+/// 平台键与 LX Music 自定义源协议一致：kw 酷我 / tx QQ / wy 网易云 /
+/// kg 酷狗 / mg 咪咕 / local 本地。搜索侧先做 kw/tx/wy 三平台
+/// （lx_search_service.dart），音源声明可含全部平台。
+abstract final class LxPlatform {
+  static const kw = 'kw';
+  static const tx = 'tx';
+  static const wy = 'wy';
+  static const kg = 'kg';
+  static const mg = 'mg';
+  static const local = 'local';
+
+  static const names = <String, String>{
+    kw: '酷我',
+    tx: 'QQ音乐',
+    wy: '网易云',
+    kg: '酷狗',
+    mg: '咪咕',
+    local: '本地',
+  };
+
+  static String nameOf(String key) => names[key] ?? key;
+}
+
+/// LX 协议 musicInfo：搜索结果归一化形态，字段名对齐 LX Music 内部
+/// musicInfo（音源 handler 里 `info.musicInfo.songmid/name/singer/...`
+/// 直接读）。[raw] 保留平台原始附加字段（strMediaMid/hash 等），
+/// 序列化时平铺合并，音源拿到的是完整对象。
+class LxMusicInfo {
+  const LxMusicInfo({
+    required this.source,
+    required this.songmid,
+    required this.name,
+    required this.singer,
+    this.albumName = '',
+    this.albumId = '',
+    this.albumMid = '',
+    this.interval = '',
+    this.durationSec = 0,
+    this.img = '',
+    this.qualitys = const [],
+    this.raw = const {},
+  });
+
+  /// 平台键（kw/tx/wy/...）
+  final String source;
+
+  /// 平台歌曲 id（kw=rid 数字串，tx=mid，wy=id 数字串）
+  final String songmid;
+  final String name;
+  final String singer;
+  final String albumName;
+  final String albumId;
+  final String albumMid;
+
+  /// 时长文本 mm:ss（LX 内部形态）
+  final String interval;
+  final int durationSec;
+
+  /// 封面图 URL（可空，pic action 兜底）
+  final String img;
+
+  /// 该曲可用音质（平台搜索侧探得，如 ['128k','320k','flac']）
+  final List<String> qualitys;
+
+  /// 平台附加字段（songId/strMediaMid/hash/types/_types 等）
+  final Map<String, Object?> raw;
+
+  /// 发给音源 handler 的 musicInfo 对象（LX 内部字段全量）。
+  Map<String, Object?> toMusicInfoJson() {
+    final types = qualitys
+        .map((q) => <String, Object?>{'type': q, 'size': null})
+        .toList();
+    return <String, Object?>{
+      ...raw,
+      'source': source,
+      'songmid': songmid,
+      'name': name,
+      'singer': singer,
+      'albumName': albumName,
+      'albumId': albumId,
+      if (albumMid.isNotEmpty) 'albumMid': albumMid,
+      'interval': interval,
+      'img': img.isEmpty ? null : img,
+      'types': types,
+      '_types': <String, Object?>{
+        for (final q in qualitys) q: <String, Object?>{'size': null},
+      },
+      'typeUrl': <String, Object?>{},
+    };
+  }
+}
+
+/// 音源 inited 时声明的单个平台能力（sources[平台键]）。
+class LxDeclaredSource {
+  const LxDeclaredSource({
+    required this.key,
+    required this.name,
+    required this.actions,
+    required this.qualitys,
+  });
+
+  final String key;
+  final String name;
+
+  /// musicUrl / lyric / pic 子集
+  final List<String> actions;
+
+  /// 128k/320k/flac/flac24bit/...（样本里有字符串与 {type,label}
+  /// 两种形态，解析时统一成字符串）
+  final List<String> qualitys;
+
+  bool supports(String action) => actions.contains(action);
+
+  Map<String, Object?> toJson() => {
+        'key': key,
+        'name': name,
+        'actions': actions,
+        'qualitys': qualitys,
+      };
+
+  static LxDeclaredSource fromJson(Map<dynamic, dynamic> j) =>
+      LxDeclaredSource(
+        key: j['key']?.toString() ?? '',
+        name: j['name']?.toString() ?? '',
+        actions: _strList(j['actions']),
+        qualitys: _strList(j['qualitys']),
+      );
+
+  static List<String> _strList(Object? v) =>
+      v is List ? v.map((e) => e.toString()).toList() : const [];
+}
+
+/// lyric action 返回（字符串形态已归一到 [lyric]）。
+class LxLyric {
+  const LxLyric({required this.lyric, this.tlyric, this.rlyric, this.lxlyric});
+
+  final String lyric;
+  final String? tlyric;
+  final String? rlyric;
+  final String? lxlyric;
+
+  bool get isEmpty => lyric.trim().isEmpty;
+}
+
+/// musicUrl action 解析产物：直链 + 可选附带歌词/封面
+/// （部分聚合源返回 {url, lyric, cover} 对象形态，见星海样本）。
+class LxMusicUrlResult {
+  const LxMusicUrlResult({required this.url, this.lyric, this.pic});
+
+  final String url;
+  final String? lyric;
+  final String? pic;
+}

@@ -44,6 +44,10 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       'music_lib.play_shuffle': () => unawaited(_playAll(shuffle: true)),
       'music_lib.download_sheet': () => unawaited(showDownloadSheet(context)),
       'music_lib.radar': () => unawaited(showRadarSheet(context)),
+      'music_lib.pick_folder': () =>
+          unawaited(LocalMusicService.to.pickFolder()),
+      'music_lib.rescan_folder': () =>
+          unawaited(LocalMusicService.to.rescanPickedFolder()),
     });
   }
 
@@ -111,6 +115,14 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // 自选文件夹导入（2026-12-14 xu：自己选本地文件夹）
+                          IconButton(
+                            icon: const Icon(Icons.folder_open_rounded,
+                                size: 20),
+                            tooltip: '选择文件夹',
+                            onPressed: () => unawaited(
+                                LocalMusicService.to.pickFolder()),
+                          ),
                           // 音乐雷达（升级篇 §9.7：本地分区入口）
                           IconButton(
                             icon: const Icon(Icons.radar_rounded, size: 20),
@@ -364,6 +376,11 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                 style: TextStyle(fontSize: 11, color: AppColors.text3),
               ),
               const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _pickedFolderCard(local),
+              ),
+              const SizedBox(height: 12),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -395,6 +412,10 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       }
       return Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _pickedFolderCard(local),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: Align(
@@ -432,6 +453,120 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         ],
       );
     });
+  }
+
+  /// 自选文件夹卡（2026-12-14 xu）：未选 = 「选择文件夹」入口；
+  /// 已选 = 文件夹名 + 歌数 + 重新扫描/更换文件夹。
+  /// 在 _localBody 的 Obx 同步段内构建，pickedFolder/Count/scanning
+  /// 读取即注册依赖，选完/扫完自动刷新
+  Widget _pickedFolderCard(LocalMusicService local) {
+    final folder = local.pickedFolder.value;
+    final count = local.pickedFolderCount.value;
+    final busy = local.scanning.value;
+    if (folder.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.bgHover.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(12),
+          border: AppColors.cardBorder,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.folder_open_rounded,
+                size: 22, color: AppColors.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '导入本地文件夹的歌',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '自己选一个文件夹，里面的歌全部加进来',
+                    style: TextStyle(fontSize: 11, color: AppColors.text3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.bgSurface,
+              ),
+              onPressed:
+                  busy ? null : () => unawaited(local.pickFolder()),
+              child: const Text('选择文件夹'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.bgHover.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: AppColors.cardBorder,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.folder_rounded, size: 20, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${local.pickedFolderName} · $count 首',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            folder,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: AppColors.text3),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.sync_rounded, size: 16),
+                label: const Text('重新扫描'),
+                onPressed: busy
+                    ? null
+                    : () => unawaited(local.rescanPickedFolder()),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.folder_open_rounded, size: 16),
+                label: const Text('更换文件夹'),
+                onPressed:
+                    busy ? null : () => unawaited(local.pickFolder()),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _localCard(MusicTrack t, bool isCur) {

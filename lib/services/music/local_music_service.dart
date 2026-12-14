@@ -1,7 +1,9 @@
 import 'dart:io' show Directory, File, Platform;
 
 import 'package:ds_player/services/music/music_track.dart';
+import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/utils/recursive_list.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -26,11 +28,19 @@ class LocalMusicService extends GetxService {
   /// 生效目录（Pref 未设置时 onInit 异步解析平台默认；UI 空态说明用）
   final dir = ''.obs;
 
+  /// 自选文件夹（2026-12-14 xu：音乐导入自己选本地文件夹）：物理路径，
+  /// '' = 未选；持久化在 Pref.musicPickedFolder，递归扫描登记进盒
+  final pickedFolder = ''.obs;
+
+  /// 自选文件夹内已登记的歌数（_load 按路径归属现算，重启不丢口径）
+  final pickedFolderCount = 0.obs;
+
   DateTime? lastScanAt;
 
   @override
   void onInit() {
     super.onInit();
+    pickedFolder.value = Pref.musicPickedFolder;
     _resolveDir();
     _load();
   }
@@ -63,6 +73,12 @@ class LocalMusicService extends GetxService {
       ..clear()
       ..addAll(entries)
       ..refresh();
+    final folder = pickedFolder.value;
+    pickedFolderCount.value = folder.isEmpty
+        ? 0
+        : entries
+            .where((t) => t.isLocal && p.isWithin(folder, pathOf(t)))
+            .length;
   }
 
   /// 写入单轨（导入/下载落盘登记共用），已存在覆盖更新
@@ -157,6 +173,133 @@ class LocalMusicService extends GetxService {
       debugPrint('[DSDEBUG] local_music scan error: $e');
       SmartDialog.showToast('本地扫描失败：$e');
       return (0, 0);
+    } finally {
+      scanning.value = false;
+    }
+  }
+
+  /// 自选文件夹显示名（路径尾段；根目录等取不到尾段时回落全路径）
+  String get pickedFolderName {
+    final folder = pickedFolder.value;
+    if (folder.isEmpty) return '';
+    final name = p.basename(folder);
+    return name.isEmpty ? folder : name;
+  }
+
+  /// 选择文件夹导入（2026-12-14 xu）：权限 → 系统目录选择器
+  /// （PathPicker 与文件夹导入源同通道，Android SAF 拿物理路径）→
+  /// 递归扫描登记。取消/无权限/不可读均中文 toast、不动已选文件夹。
+  Future<void> pickFolder() async {
+    if (scanning.value) return;
+    // 没权限先走授权流程再进选择器（folder_import 同款：否则选完
+    // dart:io 列不出文件，误报空文件夹）
+    if (!await StoragePermission.has()) {
+      final err = await StoragePermission.ensureCompatible();
+      if (err != null) {
+        SmartDialog.showToast(err);
+        return;
+      }
+    }
+    final folderPath = await PathPicker.pickDirectory();
+    if (folderPath == null || folderPath.isEmpty) {
+      // PathPicker 解析失败已 toast 引导，此处补取消提示
+      SmartDialog.showToast('已取消，未选择文件夹');
+      return;
+    }
+    await _scanPickedFolder(folderPath, isNewPick: true);
+  }
+
+  /// 重新扫描已选文件夹（新增补录 + 文件已删的登记剔除）
+  Future<void> rescanPickedFolder() async {
+    if (scanning.value) return;
+    final folder = pickedFolder.value;
+    if (folder.isEmpty) {
+      SmartDialog.showToast('还没选择文件夹，先选一个吧');
+      return;
+    }
+    await _scanPickedFolder(folder, isNewPick: false);
+  }
+
+  /// 递归扫描自选文件夹并登记（只登记不搬运、按路径 md5 去重；
+  /// 同目录同名 .lrc 随轨读入，与 scan() 同约定）。
+  /// 不可读/不存在 → toast 且不落盘（保留旧选择）；空文件夹 → 落盘
+  /// 并 toast（之后往里放歌可重新扫描）。
+  Future<void> _scanPickedFolder(String folderPath,
+      {required bool isNewPick}) async {
+    if (scanning.value) return;
+    scanning.value = true;
+    try {
+      final d = Directory(folderPath);
+      if (!d.existsSync()) {
+        SmartDialog.showToast('文件夹不存在或无法访问');
+        return;
+      }
+      // 可读性探测：列不出 = 没权限，别当成空文件夹报 0 首
+      try {
+        d.listSync();
+      } catch (_) {
+        SmartDialog.showToast(
+            '文件夹无法读取：请先在系统设置里给 CMplayer 开「所有文件访问」权限');
+        return;
+      }
+      final folderName = p.basename(folderPath);
+      var found = 0;
+      var added = 0;
+      for (final e in listFilesDeep(d, maxDepth: 8)) {
+        final ext =
+            p.extension(e.path).replaceFirst('.', '').toLowerCase();
+        if (!kMusicAudioExt.contains(ext)) continue;
+        found++;
+        final url = Uri.file(p.normalize(e.path)).toString();
+        final id = musicTrackId(url);
+        if (GStorage.musicLocal.containsKey(id)) continue;
+        final (title, artist) = parseLocalMusicName(p.basename(e.path));
+        await GStorage.musicLocal.put(
+          id,
+          MusicTrack(
+            id: id,
+            url: url,
+            title: title,
+            artist: artist,
+            audioExt: ext,
+            siteName: folderName.isEmpty ? '本地' : folderName,
+            lrc: _readSiblingLrc(e.path),
+          ).toJson(),
+        );
+        added++;
+      }
+      // 重新扫描时剔除该文件夹下文件已删的登记（新选不剔旧文件夹的，
+      // 换文件夹不删歌，只登记不搬运）
+      var removed = 0;
+      if (!isNewPick) {
+        for (final t in List<MusicTrack>.of(tracks)) {
+          final path = pathOf(t);
+          if (t.isLocal &&
+              p.isWithin(folderPath, path) &&
+              !File(path).existsSync()) {
+            await GStorage.musicLocal.delete(t.id);
+            removed++;
+          }
+        }
+      }
+      // 扫通了才落盘选择（空文件夹也落盘，UI 显示 0 首可重新扫描）
+      Pref.musicPickedFolder = folderPath;
+      pickedFolder.value = folderPath;
+      _load();
+      lastScanAt = DateTime.now();
+      debugPrint('[DSDEBUG] local_music folder: $folderPath '
+          'found=$found +$added -$removed total=${tracks.length}');
+      if (found == 0) {
+        SmartDialog.showToast('这个文件夹里没有找到音乐文件');
+      } else if (added > 0) {
+        SmartDialog.showToast('已添加 $added 首，共找到 $found 首');
+      } else {
+        SmartDialog.showToast(
+            removed > 0 ? '扫描完成，移除失效 $removed 首' : '扫描完成，没有新增歌曲');
+      }
+    } catch (e) {
+      debugPrint('[DSDEBUG] local_music folder error: $e');
+      SmartDialog.showToast('文件夹扫描失败：$e');
     } finally {
       scanning.value = false;
     }

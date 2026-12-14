@@ -235,6 +235,13 @@ abstract final class Pref {
   static void setShelfCardLayout(String v) =>
       _setting.put(SettingBoxKey.shelfCardLayout, v);
 
+  /// 本地书自选导入文件夹物理路径（'' = 未选），书架页消费
+  static String get bookImportFolder =>
+      _setting.get(SettingBoxKey.bookImportFolder, defaultValue: '');
+
+  static void setBookImportFolder(String v) =>
+      _setting.put(SettingBoxKey.bookImportFolder, v);
+
   /// 选集面板每行列数（1=单列列表形态，默认 4）
   static int get episodeColumns =>
       _setting.get(SettingBoxKey.episodeColumns, defaultValue: 4);
@@ -1040,6 +1047,28 @@ abstract final class Pref {
 
   static set radarCustomDirs(String v) =>
       _setting.put(SettingBoxKey.musicRadarCustomDirs, v);
+
+  /// 本地音乐自选文件夹物理路径（'' = 未选），LocalMusicService 消费
+  static String get musicPickedFolder =>
+      _setting.get(SettingBoxKey.musicPickedFolder, defaultValue: '');
+
+  static set musicPickedFolder(String v) =>
+      _setting.put(SettingBoxKey.musicPickedFolder, v);
+
+  // 洛雪音源：元数据列表 JSON 串（js 原文在 appSupport/lx_sources/），
+  // LxSourceService 消费
+  static String get lxMusicSources =>
+      _setting.get(SettingBoxKey.lxMusicSources, defaultValue: '');
+
+  static set lxMusicSources(String v) =>
+      _setting.put(SettingBoxKey.lxMusicSources, v);
+
+  /// 洛雪点播默认音质（128k/320k/flac，默认 320k）
+  static String get lxMusicQuality =>
+      _setting.get(SettingBoxKey.lxMusicQuality, defaultValue: '320k');
+
+  static set lxMusicQuality(String v) =>
+      _setting.put(SettingBoxKey.lxMusicQuality, v);
 
   static bool get pipNoDanmaku =>
       _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);

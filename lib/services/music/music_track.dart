@@ -11,6 +11,10 @@ import 'package:ds_player/utils/local_path.dart';
 /// 判真走兜底接管（DetailController 单点，不在此判定）
 const Set<String> kMusicAudioExt = {
   'mp3', 'aac', 'm4a', 'flac', 'wav', 'ogg', 'opus', 'wma',
+  // 本地文件夹导入补齐（2026-12-14 xu：自己选文件夹导音乐，格式全要）：
+  // ape 无损 / dsf·dff DSD / mka Matroska 音频 / aiff·aif / amr 录音，
+  // 均为纯音频后缀，纳入 URL 判定不会误伤影视直链
+  'ape', 'dsf', 'dff', 'mka', 'aiff', 'aif', 'amr',
 };
 
 /// URL 音频后缀判定（设计 §六 判定链第 2 步）：剥 query、小写、取 path
