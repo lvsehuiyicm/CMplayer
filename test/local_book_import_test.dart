@@ -84,8 +84,7 @@ List<int> _mobiBytes({int compression = 1}) {
   const mobiHeaderLength = 264;
   final rec0Length = 16 + mobiHeaderLength + exth.length + titleBytes.length;
   final rec0 = Uint8List(rec0Length);
-  final view = ByteData.sublistView(rec0);
-  view
+  ByteData.sublistView(rec0)
     ..setUint16(0, compression) // 压缩方式
     ..setUint32(4, html.length) // 正文总长
     ..setUint16(8, 1) // 正文记录数

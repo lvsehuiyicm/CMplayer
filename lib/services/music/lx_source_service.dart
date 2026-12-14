@@ -207,7 +207,7 @@ class LxSourceService extends GetxService {
   Future<LxSourceEntry> importFromLink(String url) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
-      throw LxException('链接无效，请输入 http/https 开头的音源地址');
+      throw const LxException('链接无效，请输入 http/https 开头的音源地址');
     }
     importing.value = true;
     try {
@@ -225,7 +225,7 @@ class LxSourceService extends GetxService {
         await for (final chunk in resp) {
           bytes.addAll(chunk);
           if (bytes.length > 4 * 1024 * 1024) {
-            throw LxException('音源文件过大（超过 4MB）');
+            throw const LxException('音源文件过大（超过 4MB）');
           }
         }
         final script = utf8.decode(bytes, allowMalformed: true);
@@ -250,7 +250,7 @@ class LxSourceService extends GetxService {
     final text = script.replaceFirst('\uFEFF', '');
     if (!text.contains('lx') ||
         !(text.contains('EVENT_NAMES') || text.contains('inited'))) {
-      throw LxException('不是洛雪音源脚本（未找到 lx 协议标记）');
+      throw const LxException('不是洛雪音源脚本（未找到 lx 协议标记）');
     }
     final head = parseHeader(text);
     final id = md5.convert(utf8.encode(text)).toString();
@@ -374,7 +374,7 @@ class LxSourceService extends GetxService {
     for (final entry in candidates) {
       try {
         final script = await readScript(entry);
-        if (script == null) throw LxException('音源文件丢失');
+        if (script == null) throw const LxException('音源文件丢失');
         final outcome = await LxHost.request(
           script: script,
           scriptInfo: _scriptInfo(entry, script),
