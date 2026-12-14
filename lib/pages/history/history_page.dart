@@ -41,19 +41,14 @@ class _HistoryPageState extends State<HistoryPage> with ScopeArgsMixin {
     });
   }
 
-  /// 当前接口的源 key 集（3.0.8：历史只显示当前接口的——sites 正是
-  /// 当前接口/文件夹/不使用接口三种形态下的源全集，_rebuildSites
-  /// 严格单选重建）。读 sites 的 Rx 值，Obx 内调用可随切接口刷新
-  Set<String> get _currentSiteKeys =>
-      SiteController.to.sites.map((s) => s.key).toSet();
-
-  /// 按当前接口过滤（与特化 tab 的 scope 过滤叠加，互不影响）
+  /// 按当前接口过滤（3.0.8 只显示当前接口；3.0.9 认记录的接口标识，
+  /// 同名源跨接口不串，老记录按源 key+api 对）。与特化 tab 的 scope
+  /// 过滤叠加，互不影响。Obx 内调用随切接口刷新
   List<MapEntry<String, dynamic>> get _visibleEntries {
-    final keys = _currentSiteKeys;
-    return filterByScope(service.sortedEntries).where((e) {
-      final site = e.value['site'];
-      return site is Map && keys.contains(site['key']?.toString());
-    }).toList();
+    SiteController.to.sites.length; // 注册切接口依赖
+    return filterByScope(service.sortedEntries)
+        .where((e) => service.entryInCurrentScope(e.value))
+        .toList();
   }
 
   /// 清空当前接口的历史（只清看得见的，不动其他接口的记录）

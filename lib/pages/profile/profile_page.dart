@@ -376,7 +376,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
     return Obx(() {
       final favCount = FavoriteService.to.favorites.length;
-      final hisCount = HistoryService.to.histories.length;
+      // 历史只显示当前接口（3.0.8），数字同口径只数当前接口（3.0.9）
+      final hisCount = HistoryService.to.currentCount;
       final counts = SiteController.to.siteCounts;
       return Row(
         children: [

@@ -41,7 +41,10 @@ void _migrateBoxSiteKey(
     if (!byPrefix && siteKey != oldKey) continue;
     final vodId =
         byPrefix ? k.substring(prefix.length) : (v['vodId']?.toString() ?? '');
-    final targetKey = _boxKey(newKey, vodId);
+    // 历史条目带接口标识（3.0.9）：box key 含 profileId 前缀，迁移保留
+    final pid = v['profileId']?.toString() ?? '';
+    final targetKey =
+        _boxKey(pid.isEmpty ? newKey : '$pid|$newKey', vodId);
     // 目标已有条目（旧同名源的孤儿）：跳过，不覆盖
     if (targetKey != k && box.containsKey(targetKey)) continue;
     final newValue = Map<String, dynamic>.from(v);
@@ -179,6 +182,37 @@ class HistoryService extends GetxService {
 
   final histories = RxMap<String, dynamic>();
 
+  /// 当前接口标识（3.0.9）：文件夹模式用文件夹路径，接口用 profile id，
+  /// 不使用接口用哨兵。历史按此归属，同名源跨接口不串
+  static String get currentScopeId {
+    final sc = SiteController.to;
+    if (sc.isFolderMode) return 'folder:${sc.activeFolder.value}';
+    final id = sc.activeProfileId.value;
+    return id.isEmpty ? SiteController.noneProfileId : id;
+  }
+
+  /// 条目是否属于当前接口：新记录认 profileId；老记录（无此字段）按
+  /// 源 key+api 与当前接口源集对（同名不同地址不串；同名同地址的老
+  /// 记录无法区分，重看一次即带上 profileId）
+  bool entryInCurrentScope(Map entry) {
+    final pid = entry['profileId']?.toString() ?? '';
+    if (pid.isNotEmpty) return pid == currentScopeId;
+    final site = entry['site'];
+    if (site is! Map) return false;
+    final key = site['key']?.toString() ?? '';
+    final api = site['api']?.toString() ?? '';
+    return SiteController.to.sites.any((s) => s.key == key && s.api == api);
+  }
+
+  /// 当前接口历史条数（「我的」页数字与历史页一致，Obx 内读双 Rx）
+  int get currentCount {
+    // ignore: invalid_use_of_protected_member
+    final all = histories.value.values;
+    // 读 sites 注册切接口依赖（entryInCurrentScope 老记录分支也读）
+    SiteController.to.sites.length;
+    return all.where((e) => e is Map && entryInCurrentScope(e)).length;
+  }
+
   /// 播放中用户删除的条目墓碑：DetailController 播放期间每 5 秒 record()
   /// 写回历史，不拦的话删除后条目立刻复活（「删两次才生效」实锤根因）。
   /// 重新进详情页观看时 [revive] 解除
@@ -234,14 +268,27 @@ class HistoryService extends GetxService {
     if (vod.vodId.isEmpty || tuple.key.isEmpty) return;
     // historyKey：merge 模式传入口条目 id——部分源 detail 回显的 vod_id
     // 与列表条目 id 不一致，回显 id 做 key 恢复时查不到历史
-    final key = _boxKey(tuple.key, historyKey ?? vod.vodId);
-    // 播放中已被用户删除的条目不写回（墓碑拦截，防复活）
-    if (_removedTombstones.contains(key)) return;
-    // 未显式传跳过设置时沿用该片已有记忆（docs/player/PLAYER-ENHANCE.md §一）
-    final existing = GStorage.history.get(key) is Map
-        ? Map<String, dynamic>.from(GStorage.history.get(key) as Map)
-        : null;
+    // 3.0.9：box key 带接口标识，同名源跨接口各记各的、不互相覆盖
+    final scopeId = currentScopeId;
+    final key = _boxKey('$scopeId|${tuple.key}', historyKey ?? vod.vodId);
+    final legacyKey = _boxKey(tuple.key, historyKey ?? vod.vodId);
+    // 播放中已被用户删除的条目不写回（墓碑拦截，防复活；新旧 key 都认）
+    if (_removedTombstones.contains(key) ||
+        _removedTombstones.contains(legacyKey)) {
+      return;
+    }
+    // 未显式传跳过设置时沿用该片已有记忆（docs/player/PLAYER-ENHANCE.md §一；
+    // 老记录在旧 key 下，迁移读它，写完删旧 key 防双份）
+    final existingRaw =
+        GStorage.history.get(key) ?? GStorage.history.get(legacyKey);
+    final existing =
+        existingRaw is Map ? Map<String, dynamic>.from(existingRaw) : null;
+    if (legacyKey != key && GStorage.history.containsKey(legacyKey)) {
+      GStorage.history.delete(legacyKey);
+      histories.remove(legacyKey);
+    }
     GStorage.history.put(key, {
+      'profileId': scopeId,
       'site': tuple.toMap(),
       'vodId': vod.vodId,
       'vodName': vod.vodName,
@@ -315,12 +362,13 @@ class HistoryService extends GetxService {
     histories.refresh();
   }
 
-  Map<String, dynamic>? get(String siteKey, String vodId) =>
-      GStorage.history.get(_boxKey(siteKey, vodId)) is Map
-          ? Map<String, dynamic>.from(
-              GStorage.history.get(_boxKey(siteKey, vodId)) as Map,
-            )
-          : null;
+  Map<String, dynamic>? get(String siteKey, String vodId) {
+    // 先认当前接口的记录，老记录回落旧 key（3.0.9）
+    final raw =
+        GStorage.history.get(_boxKey('$currentScopeId|$siteKey', vodId)) ??
+            GStorage.history.get(_boxKey(siteKey, vodId));
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
+  }
 
   void remove(String key) {
     GStorage.history.delete(key);
@@ -337,8 +385,10 @@ class HistoryService extends GetxService {
   }
 
   /// 重新观看已删除的影片（进详情页）时解除墓碑，恢复历史记录
-  void revive(String siteKey, String vodId) =>
-      _removedTombstones.remove(_boxKey(siteKey, vodId));
+  void revive(String siteKey, String vodId) {
+    _removedTombstones.remove(_boxKey(siteKey, vodId));
+    _removedTombstones.remove(_boxKey('$currentScopeId|$siteKey', vodId));
+  }
 
   /// 条目 box key（详情页/外部对齐墓碑用）
   static String keyOf(String siteKey, String vodId) => _boxKey(siteKey, vodId);
