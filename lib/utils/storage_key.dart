@@ -84,6 +84,8 @@ abstract final class SettingBoxKey {
   static const String readerNovelSettings = 'readerNovelSettings';
   /// 漫画阅读器设置（JSON：方向/适应/预加载张数，docs/reader/READER-DESIGN.md §4.4）
   static const String readerComicSettings = 'readerComicSettings';
+  /// 听书语速倍率（0.5–2.0，Pro）
+  static const String readerTtsRate = 'readerTtsRate';
   /// 小说/漫画详情页自动全屏阅读（2026-10-13 用户需求：书架直点的丝滑
   /// 全屏体验推广到所有详情入口；关闭 = 进详情先看选集，手动点章阅读）
   static const String readerAutoFullscreen = 'readerAutoFullscreen';
@@ -464,6 +466,10 @@ abstract final class SettingBoxKey {
   static const String lxMusicSources = 'lxMusicSources';
   /// 洛雪点播默认音质（128k/320k/flac）
   static const String lxMusicQuality = 'lxMusicQuality';
+  /// 自建歌单 JSON 串（歌单列表，歌曲存 LxMusicInfo 形态可再解析重播）
+  static const String musicUserPlaylists = 'musicUserPlaylists';
+  /// 音乐播放历史 JSON 串（最近 100 首，去重，LX 轨存 LxMusicInfo）
+  static const String musicPlayHistory = 'musicPlayHistory';
 
   // ===== 备份与恢复（docs/infra/BACKUP-RESTORE-DESIGN.md §5）=====
   /// 每日自动快照开关（默认开：键不存在 = true）

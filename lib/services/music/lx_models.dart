@@ -90,6 +90,60 @@ class LxMusicInfo {
       'typeUrl': <String, Object?>{},
     };
   }
+
+  /// 去重键（自建歌单/播放历史同曲判定）
+  String get dedupeKey => '$source:$songmid';
+
+  /// 持久化形态（自建歌单/播放历史存 Pref JSON）：重播所需字段全量，
+  /// 含 [raw]（strMediaMid/hash 等音源解析素材），回来即可再解析。
+  Map<String, Object?> toJson() => {
+        'source': source,
+        'songmid': songmid,
+        'name': name,
+        'singer': singer,
+        'albumName': albumName,
+        'albumId': albumId,
+        'albumMid': albumMid,
+        'interval': interval,
+        'durationSec': durationSec,
+        'img': img,
+        'qualitys': qualitys,
+        'raw': raw,
+      };
+
+  static LxMusicInfo fromJson(Map<dynamic, dynamic> j) {
+    String s(String k) => j[k]?.toString() ?? '';
+    final rawQualitys = j['qualitys'];
+    final rawExtra = j['raw'];
+    return LxMusicInfo(
+      source: s('source'),
+      songmid: s('songmid'),
+      name: s('name'),
+      singer: s('singer'),
+      albumName: s('albumName'),
+      albumId: s('albumId'),
+      albumMid: s('albumMid'),
+      interval: s('interval'),
+      durationSec: (j['durationSec'] as num?)?.toInt() ?? 0,
+      img: s('img'),
+      qualitys: rawQualitys is List
+          ? rawQualitys.map((e) => e.toString()).toList()
+          : const [],
+      raw: rawExtra is Map ? _deepMap(rawExtra) : const {},
+    );
+  }
+
+  /// Hive/JSON 回来的嵌套 Map 是 Map<dynamic, dynamic>，深转成
+  /// Map<String, Object?>，音源 handler 拿到与搜索侧同构的对象。
+  static Map<String, Object?> _deepMap(Map<dynamic, dynamic> m) => {
+        for (final e in m.entries) e.key.toString(): _deepValue(e.value),
+      };
+
+  static Object? _deepValue(Object? v) {
+    if (v is Map) return _deepMap(v);
+    if (v is List) return v.map(_deepValue).toList();
+    return v;
+  }
 }
 
 /// 音源 inited 时声明的单个平台能力（sources[平台键]）。

@@ -36,6 +36,11 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
   Future<void> seek(Duration position) async =>
       unawaited(MusicController.to.seek(position));
 
+  /// 锁屏/穿戴队列点选跳播（此前未实现，点队列无反应）
+  @override
+  Future<void> skipToQueueItem(int index) async =>
+      unawaited(MusicController.to.playTrackAt(index));
+
   @override
   Future<void> stop() async => unawaited(MusicController.to.stopAndClear());
 
@@ -46,6 +51,7 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
   /// 系统通知不拉网络图）；null = 无封面
   void publishTrack({
     required MusicTrack? track,
+    int queueIndex = -1,
     required bool playing,
     required bool buffering,
     required int positionMs,
@@ -53,25 +59,32 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
     String? artPath,
   }) {
     if (track == null || track.url.isEmpty) return;
+    // id 用轨道 id + 队列下标：直链/本地路径含中文空格不是合法 URI，
+    // 且同曲在队列出现两次时 id 重复会让 MediaSession 队列错乱；
+    // 当前项 id 与 queue 同下标项一致，锁屏高亮才对得上
     mediaItem.add(mas.MediaItem(
-      // id 必填且需 URI 形态：音频直链
-      id: track.url,
+      id: _itemId(track, queueIndex),
       title: track.title,
-      artist: track.artist.isEmpty ? 'DsPlayer' : track.artist,
-      album: 'DsPlayer',
+      artist: track.artist.isEmpty ? 'CMplayer' : track.artist,
+      album: _albumOf(track),
       duration: durationMs > 0 ? Duration(milliseconds: durationMs) : null,
+      // Uri.file 正确转义中文/空格路径（裸拼 file:// 会断）
       artUri: (artPath != null && artPath.isNotEmpty)
-          ? Uri.tryParse('file://$artPath')
+          ? Uri.file(artPath)
           : null,
     ));
-    // queue 元数据：锁屏/穿戴设备队列预览
+    // queue 元数据：锁屏/穿戴设备队列预览 + 点选跳播
+    final tracks = MusicController.to.queue;
     queue.add([
-      for (final t in MusicController.to.queue)
+      for (var i = 0; i < tracks.length; i++)
         mas.MediaItem(
-          id: t.url,
-          title: t.title,
-          artist: t.artist.isEmpty ? 'DsPlayer' : t.artist,
-          album: 'DsPlayer',
+          id: _itemId(tracks[i], i),
+          title: tracks[i].title,
+          artist: tracks[i].artist.isEmpty ? 'CMplayer' : tracks[i].artist,
+          album: _albumOf(tracks[i]),
+          duration: tracks[i].durationMs > 0
+              ? Duration(milliseconds: tracks[i].durationMs)
+              : null,
         ),
     ]);
     publishProgress(
@@ -86,6 +99,7 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
   void publishProgress({
     required bool playing,
     required bool buffering,
+    bool stopped = false,
     required int positionMs,
     required int durationMs,
   }) {
@@ -96,15 +110,38 @@ class MusicMediaHandler extends mas.BaseAudioHandler with mas.SeekHandler {
         mas.MediaControl.skipToNext,
         mas.MediaControl.stop,
       ],
-      systemActions: const {mas.MediaAction.seek},
-      processingState: buffering
-          ? mas.AudioProcessingState.buffering
-          : mas.AudioProcessingState.ready,
+      // 锁屏/耳机/蓝牙动作全集：只声明 seek 时部分机型锁屏
+      // 只出进度条不出上下首
+      systemActions: const {
+        mas.MediaAction.seek,
+        mas.MediaAction.play,
+        mas.MediaAction.pause,
+        mas.MediaAction.skipToNext,
+        mas.MediaAction.skipToPrevious,
+        mas.MediaAction.stop,
+      },
+      // 已停止（顺序播完/定时关闭）报 completed，锁屏按钮回落
+      // 为播放态且进度归零语义正确；此前恒报 ready
+      processingState: stopped
+          ? mas.AudioProcessingState.completed
+          : buffering
+              ? mas.AudioProcessingState.buffering
+              : mas.AudioProcessingState.ready,
       playing: playing,
       updatePosition: Duration(milliseconds: positionMs),
       bufferedPosition: Duration(milliseconds: positionMs),
       speed: 1.0,
     ));
+  }
+
+  String _itemId(MusicTrack track, int index) =>
+      index >= 0 ? '${track.id}#$index' : track.id;
+
+  String _albumOf(MusicTrack track) {
+    final album = track.lxInfo?.albumName ?? '';
+    if (album.isNotEmpty) return album;
+    final site = track.siteName ?? '';
+    return site.isNotEmpty ? site : 'CMplayer';
   }
 
   /// 队列清空/退出：撤通知

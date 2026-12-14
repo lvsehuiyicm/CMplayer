@@ -12,7 +12,10 @@ import 'package:ds_player/common/widgets/vod_grid.dart';
 import 'package:ds_player/pages/shared/vod_layout_sheet.dart';
 import 'package:ds_player/pages/detail/detail_controller.dart' show DetailArgs;
 import 'package:ds_player/pages/book/book_info_page.dart';
+import 'package:ds_player/pages/reader/pdf_reader_page.dart';
 import 'package:ds_player/pages/reader/reader_controller.dart';
+import 'package:ds_player/services/book/epub_import.dart';
+import 'package:ds_player/services/book/mobi_import.dart';
 import 'package:ds_player/router/app_pages.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
@@ -125,11 +128,56 @@ class _ShelfPageState extends State<ShelfPage> {
     }
   }
 
-  /// 单本 TXT 导入共用路：读文件 → 编码检测（GBK 等）→ 智能断章
-  /// → 按章切文件落盘（复用离线管线）。空文件/纯空白/断不出正文
-  /// 返回 false（调用方计数跳过）；读不了/解码失败抛异常。
-  /// [localPath] 文件夹导入传源文件物理路径作去重身份；单文件导入
-  /// 经 file_picker 拿的是 cache 拷贝路径，不传（不记、不去重）。
+  /// 本地书支持格式（单文件/文件夹导入共用）
+  static const _bookExtensions = ['txt', 'epub', 'mobi', 'azw3', 'pdf'];
+
+  /// 单本导入分发：按扩展名走 txt/epub/mobi/azw3/pdf 各自解析，
+  /// 统一落书架管线。空文件/无正文返回 false（调用方计数跳过）；
+  /// 解析失败抛中文异常。[localPath] 文件夹导入传源文件物理路径
+  /// 作去重身份；单文件导入经 file_picker 拿的是 cache 拷贝路径，
+  /// 不传（不记、不去重）。
+  Future<bool> _importBookPath(String path, {String localPath = ''}) async {
+    final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
+    final fallbackTitle = p.basenameWithoutExtension(path);
+    switch (ext) {
+      case 'txt':
+        return _importTxtPath(path, localPath: localPath);
+      case 'pdf':
+        await NovelDownloadService.to.importPdfBook(
+          title: fallbackTitle,
+          sourcePath: path,
+          localPath: localPath,
+        );
+        return true;
+      case 'epub':
+      case 'mobi':
+      case 'azw3':
+        final bytes = await File(path).readAsBytes();
+        if (bytes.isEmpty) return false;
+        final parsed = ext == 'epub'
+            ? EpubImport.parse(bytes, fallbackTitle: fallbackTitle)
+            : MobiImport.parse(
+                bytes,
+                fallbackTitle: fallbackTitle,
+                isAzw3: ext == 'azw3',
+              );
+        await NovelDownloadService.to.importLocalBook(
+          title: parsed.title,
+          author: parsed.author,
+          format: ext,
+          chapters: parsed.chapters,
+          coverBytes: parsed.coverBytes,
+          coverExt: parsed.coverExt,
+          localPath: localPath,
+        );
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// 单本 TXT 导入：读文件 → 编码检测（GBK 等）→ 智能断章
+  /// → 按章切文件落盘（复用离线管线）。
   Future<bool> _importTxtPath(String path, {String localPath = ''}) async {
     final bytes = await File(path).readAsBytes();
     if (bytes.isEmpty) return false;
@@ -150,7 +198,7 @@ class _ShelfPageState extends State<ShelfPage> {
     return true;
   }
 
-  /// 本地 TXT 导入（BOOKSHELF-DESIGN §3.1）：多选文件逐本导入。
+  /// 本地书导入：多选文件逐本导入（txt/epub/mobi/azw3/pdf）。
   /// file_picker 12：取消返回空列表；默认不带 data 只给路径（大文件防 OOM）
   Future<void> _importLocal() async {
     if (_importBusy) return;
@@ -158,16 +206,18 @@ class _ShelfPageState extends State<ShelfPage> {
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['txt'],
+        allowedExtensions: _bookExtensions,
       );
       if (picked.isEmpty) return;
-      var ok = 0;
+      final okByFormat = <String, int>{};
       for (final f in picked) {
         final path = f.path;
         if (path == null) continue;
         try {
-          if (await _importTxtPath(path)) {
-            ok++;
+          if (await _importBookPath(path)) {
+            final ext =
+                p.extension(path).toLowerCase().replaceFirst('.', '');
+            okByFormat[ext] = (okByFormat[ext] ?? 0) + 1;
           } else {
             SmartDialog.showToast('《${p.basename(path)}》是空文件，已跳过');
           }
@@ -175,13 +225,20 @@ class _ShelfPageState extends State<ShelfPage> {
           SmartDialog.showToast('《${p.basename(path)}》导入失败：$e');
         }
       }
-      if (ok > 0) {
-        SmartDialog.showToast('已导入 $ok 本到书架');
+      if (okByFormat.isNotEmpty) {
+        final total = okByFormat.values.fold(0, (a, b) => a + b);
+        SmartDialog.showToast('已导入 $total 本到书架（${_formatCounts(okByFormat)}）');
       }
     } finally {
       if (mounted) setState(() => _importBusy = false);
     }
   }
+
+  /// 按格式计数文案（如 txt 2 本 · epub 1 本）
+  String _formatCounts(Map<String, int> counts) => [
+        for (final ext in _bookExtensions)
+          if ((counts[ext] ?? 0) > 0) '$ext ${counts[ext]} 本',
+      ].join(' · ');
 
   // ===== 文件夹导入（xu 2026-12-14：书籍导入自己选本地文件夹）=====
 
@@ -241,11 +298,11 @@ class _ShelfPageState extends State<ShelfPage> {
     }
   }
 
-  /// 递归枚举文件夹下全部 .txt（异步逐目录走，不跟符号链接防环；
+  /// 递归枚举文件夹下全部本地书（txt/epub/mobi/azw3/pdf；异步逐目录走，不跟符号链接防环；
   /// 隐藏目录/隐藏文件跳过——多为回收站/缓存，扫进来只会出假书；
   /// 子目录读不了跳过该子目录不整体失败）。返回文件列表与顶层
   /// 是否可读（顶层列不出 = 没权限，不能当空文件夹报 0 本）。
-  Future<({List<File> files, bool topReadable})> _collectTxtFiles(
+  Future<({List<File> files, bool topReadable})> _collectBookFiles(
     Directory root,
   ) async {
     final files = <File>[];
@@ -260,7 +317,8 @@ class _ShelfPageState extends State<ShelfPage> {
           if (entity is Directory) {
             queue.add(entity);
           } else if (entity is File &&
-              p.extension(name).toLowerCase() == '.txt') {
+              _bookExtensions.contains(
+                  p.extension(name).toLowerCase().replaceFirst('.', ''))) {
             files.add(entity);
           }
         }
@@ -283,7 +341,7 @@ class _ShelfPageState extends State<ShelfPage> {
       return;
     }
     if (mounted) setState(() => _importStatus = '正在扫描文件夹…');
-    final collected = await _collectTxtFiles(dir);
+    final collected = await _collectBookFiles(dir);
     if (!collected.topReadable) {
       SmartDialog.showToast('文件夹无法读取：请先给 CMplayer 开「所有文件访问」权限');
       return;
@@ -293,7 +351,7 @@ class _ShelfPageState extends State<ShelfPage> {
     if (mounted) setState(() => _bookFolder = dirPath);
     final files = collected.files;
     if (files.isEmpty) {
-      SmartDialog.showToast('文件夹里没有 txt 书');
+      SmartDialog.showToast('文件夹里没有 txt/epub/mobi/azw3/pdf 书');
       return;
     }
     final existing = <String>{
@@ -301,6 +359,7 @@ class _ShelfPageState extends State<ShelfPage> {
         if (item.localPath.isNotEmpty) p.normalize(item.localPath),
     };
     var added = 0, existed = 0, skipped = 0;
+    final addedByFormat = <String, int>{};
     for (var i = 0; i < files.length; i++) {
       final filePath = p.normalize(files[i].path);
       if (existing.contains(filePath)) {
@@ -317,8 +376,11 @@ class _ShelfPageState extends State<ShelfPage> {
       // 主 isolate（与单文件导入同路），超大单本会短暂卡一下
       await Future<void>.delayed(Duration.zero);
       try {
-        if (await _importTxtPath(filePath, localPath: filePath)) {
+        if (await _importBookPath(filePath, localPath: filePath)) {
           added++;
+          final ext =
+              p.extension(filePath).toLowerCase().replaceFirst('.', '');
+          addedByFormat[ext] = (addedByFormat[ext] ?? 0) + 1;
           existing.add(filePath);
         } else {
           skipped++; // 空文件/纯空白
@@ -328,7 +390,9 @@ class _ShelfPageState extends State<ShelfPage> {
       }
     }
     SmartDialog.showToast(
-      '新增 $added 本，已存在 $existed 本'
+      '新增 $added 本'
+      '${added > 0 ? '（${_formatCounts(addedByFormat)}）' : ''}'
+      '，已存在 $existed 本'
       '${skipped > 0 ? '，跳过 $skipped 本（空文件或读不了）' : ''}',
     );
   }
@@ -436,7 +500,7 @@ class _ShelfPageState extends State<ShelfPage> {
           ),
           IconButton(
             icon: const Icon(Icons.upload_file_outlined, size: 20),
-            tooltip: '导入本地txt',
+            tooltip: '导入本地书（txt/epub/mobi/azw3/pdf）',
             onPressed: _importBusy ? null : _importLocal,
           ),
           IconButton(
@@ -638,7 +702,7 @@ class _ShelfPageState extends State<ShelfPage> {
 
       if (books.isEmpty && all.isEmpty) {
         return const EmptyState(
-          '书架还是空的——在小说源详情页点「下载」，或点上方「导入本地txt」/「选择文件夹导入」收书进来',
+          '书架还是空的——在小说源详情页点「下载」，或点上方「导入本地书」/「选择文件夹导入」收书进来（txt/epub/mobi/azw3/pdf）',
           icon: Icons.menu_book_outlined,
         );
       }
@@ -746,7 +810,13 @@ class _ShelfPageState extends State<ShelfPage> {
       return '下载中 ${item.doneCount}/${item.chapterTotal}';
     }
     if (item.failedCount > 0) return '失败 ${item.failedCount} 章';
-    if (item.kind == ShelfKind.local) return '本地 · ${item.chapterTotal} 章';
+    if (item.format == 'pdf') {
+      return item.chapterTotal > 0 ? 'PDF · ${item.chapterTotal} 页' : 'PDF';
+    }
+    if (item.kind == ShelfKind.local) {
+      final fmt = item.format.isEmpty ? '本地' : item.format.toUpperCase();
+      return '$fmt · ${item.chapterTotal} 章';
+    }
     if (item.kind == ShelfKind.legado) {
       return '${item.site['sourceName'] ?? '书源'} · ${item.chapterTotal} 章';
     }
@@ -755,6 +825,13 @@ class _ShelfPageState extends State<ShelfPage> {
 
   /// 副标题：续读位置 + 百分比
   String _subtitleOf(NovelShelfItem item) {
+    if (item.format == 'pdf') {
+      if (item.chapterTotal == 0) return 'PDF · 点击阅读';
+      final pct = ((item.lastReadChapter + 1) / item.chapterTotal * 100)
+          .clamp(0, 100)
+          .toStringAsFixed(0);
+      return '读到 ${item.lastReadChapter + 1}/${item.chapterTotal} 页 · $pct%';
+    }
     if (item.chapterTotal == 0) {
       return item.author.isEmpty ? '在线书 · 点击阅读' : item.author;
     }
@@ -867,8 +944,13 @@ class _ShelfPageState extends State<ShelfPage> {
     }
   }
 
-  /// 离线阅读：无 T4 请求，章节表来自 novelShelf meta + 已下文件
+  /// 离线阅读：PDF 走逐页渲染页；其余无 T4 请求，章节表来自
+  /// novelShelf meta + 已下文件
   void _openOffline(NovelShelfItem item) {
+    if (item.format == 'pdf') {
+      Get.to(() => PdfReaderPage(item: item));
+      return;
+    }
     if (!Get.isRegistered<ReaderController>()) {
       Get.put(ReaderController());
     }

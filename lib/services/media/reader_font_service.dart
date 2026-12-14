@@ -61,7 +61,7 @@ abstract final class ReaderFontService {
   static const List<ReaderFontDescriptor> fonts = [
     ReaderFontDescriptor(
       family: 'LXGW WenKai',
-      displayName: '霞鹜文楷',
+      displayName: '霞鹜文楷（楷体）',
       fileName: 'lxgw-wenkai.ttf',
       url:
           'https://github.com/lxgw/LxgwWenKai/releases/download/v1.520/LXGWWenKai-Regular.ttf',

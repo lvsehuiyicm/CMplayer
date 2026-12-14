@@ -269,6 +269,20 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
           selected: s.fontFamily.isEmpty,
           onTap: () => reader.updateNovelSettings(s.copyWith(fontFamily: '')),
         ),
+        // 系统通用字体族（Android serif=衬线/宋体类、sans-serif=黑体类，
+        // 免下载即时生效；楷体系统无内置，走下方可下载霞鹜文楷）
+        _GenericFontCard(
+          reader: reader,
+          s: s,
+          title: '宋体（系统）',
+          family: 'serif',
+        ),
+        _GenericFontCard(
+          reader: reader,
+          s: s,
+          title: '黑体（系统）',
+          family: 'sans-serif',
+        ),
         // 可下载字体清单（楷/宋/黑，注册表驱动，追加条目自动出现）
         for (final f in ReaderFontService.fonts)
           _DownloadableFontCard(
@@ -836,6 +850,33 @@ class _SystemFontCard extends StatelessWidget {
       title: '系统默认',
       selectedMark: selected,
       sampleStyle: const TextStyle(fontSize: 13),
+    );
+  }
+}
+
+/// 系统通用字体族卡（serif/sans-serif，免下载）
+class _GenericFontCard extends StatelessWidget {
+  const _GenericFontCard({
+    required this.reader,
+    required this.s,
+    required this.title,
+    required this.family,
+  });
+
+  final ReaderController reader;
+  final NovelReaderSettings s;
+  final String title;
+  final String family;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = s.fontFamily == family;
+    return _FontCardShell(
+      selected: selected,
+      onTap: () => reader.updateNovelSettings(s.copyWith(fontFamily: family)),
+      title: title,
+      selectedMark: selected,
+      sampleStyle: TextStyle(fontSize: 13, fontFamily: family),
     );
   }
 }

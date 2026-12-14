@@ -12,6 +12,8 @@ import 'package:ds_player/pages/reader/widgets/reader_chapter_sheet.dart';
 import 'package:ds_player/pages/reader/widgets/reader_footer.dart';
 import 'package:ds_player/pages/reader/widgets/reader_settings_sheet.dart';
 import 'package:ds_player/pages/reader/widgets/reader_top_bar.dart';
+import 'package:ds_player/pages/reader/widgets/tts_bar.dart';
+import 'package:ds_player/services/book/reader_tts_service.dart';
 import 'package:ds_player/services/media/novel_download_service.dart';
 import 'package:ds_player/services/site/site_service.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
@@ -169,6 +171,8 @@ class _NovelReaderViewState extends State<NovelReaderView>
 
   @override
   void dispose() {
+    // 退出阅读停听书（Pro）
+    unawaited(ReaderTtsService.instance.stop());
     _autoWorker?.dispose();
     _closeTickWorker?.dispose();
     _autoTimer?.cancel();
@@ -988,9 +992,26 @@ class _NovelReaderViewState extends State<NovelReaderView>
                           ? null
                           : () => Get.toNamed('/reader'),
                       onDownload: reader.isOffline ? null : _download,
+                      onTts: () {
+                        final tts = ReaderTtsService.instance;
+                        if (tts.active.value) {
+                          unawaited(tts.stop());
+                        } else {
+                          unawaited(tts.start(reader));
+                        }
+                      },
                     ),
                   ),
                 ),
+              ),
+              // 听书控制条（chrome 收起时贴底，展开时让出底栏高度）
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                left: 0,
+                right: 0,
+                bottom: _chromeVisible ? 48 : 0,
+                child: const ReaderTtsBar(),
               ),
               // chrome：底栏
               Align(

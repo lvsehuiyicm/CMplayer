@@ -1070,6 +1070,20 @@ abstract final class Pref {
   static set lxMusicQuality(String v) =>
       _setting.put(SettingBoxKey.lxMusicQuality, v);
 
+  /// 自建歌单 JSON 串，MusicUserLibraryService 消费
+  static String get musicUserPlaylists =>
+      _setting.get(SettingBoxKey.musicUserPlaylists, defaultValue: '');
+
+  static set musicUserPlaylists(String v) =>
+      _setting.put(SettingBoxKey.musicUserPlaylists, v);
+
+  /// 音乐播放历史 JSON 串，MusicUserLibraryService 消费
+  static String get musicPlayHistory =>
+      _setting.get(SettingBoxKey.musicPlayHistory, defaultValue: '');
+
+  static set musicPlayHistory(String v) =>
+      _setting.put(SettingBoxKey.musicPlayHistory, v);
+
   static bool get pipNoDanmaku =>
       _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);
 

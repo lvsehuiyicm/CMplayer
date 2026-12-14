@@ -2,7 +2,7 @@ name: ds_player
 description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 0.0.4+4
+version: 0.0.5+5
 
 environment:
   sdk: ">=3.13.0"
@@ -151,6 +151,9 @@ dependencies:
   # desktop_tray.dart 消费；0.5.3 与既有工程实证，0.8.x 换 nativeapi
   # 基座未验证勿贸然升——popUpContextMenu(bringAppToFront) 兼容面见桌面托盘注释）
   tray_manager: 0.5.3
+  # Pro 书籍：听书系统 TTS + PDF 逐页渲染（0.0.5）
+  flutter_tts: ^4.2.5
+  pdfx: ^2.11.1
 dependency_overrides:
   # D4 鸿蒙/华为系 Exo 软解回退（docs/player/HARMONY-EXO-COMPAT-DESIGN.md §3）：本地 fork
   # vendor 2.12.1（third_party/，补丁面=华为系门控 setEnableDecoderFallback）。

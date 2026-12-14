@@ -1,5 +1,7 @@
 import 'package:ds_player/common/widgets/lazy_indexed_stack.dart';
 import 'package:ds_player/pages/music/lx_search_page.dart';
+import 'package:ds_player/pages/music/music_playlist_page.dart';
+import 'package:ds_player/pages/music/music_recommend_page.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/pages/book/book_explore_page.dart';
@@ -151,8 +153,9 @@ class _SegmentedBar extends StatelessWidget {
 }
 
 /// 音乐分区：二级菜单 推荐/搜索/歌单/本地/我的。
-/// 本地（自选文件夹/扫描/播放）、我的（收藏）、搜索（洛雪音源搜歌
-/// 点播，音源管理入口在搜索页右上）可用；推荐/歌单先占位。
+/// 推荐（酷我/QQ/网易云排行榜+推荐歌单）、搜索（洛雪音源搜歌
+/// 点播，音源管理入口在搜索页右上）、歌单（自建歌单+平台浏览）、
+/// 本地（自选文件夹/扫描/播放）、我的（收藏/历史）全通。
 /// 默认停在本地。
 class _MusicSection extends StatefulWidget {
   const _MusicSection();
@@ -172,17 +175,9 @@ class _MusicSectionState extends State<_MusicSection> {
       body: LazyIndexedStack(
         index: _tab,
         children: const [
-          _ComingSoonPage(
-            icon: Icons.star_outline,
-            title: '推荐',
-            message: '音源接入后，这里是排行榜和推荐歌单',
-          ),
+          MusicRecommendPage(),
           LxSearchPage(),
-          _ComingSoonPage(
-            icon: Icons.queue_music,
-            title: '歌单',
-            message: '音源接入后，这里是歌单',
-          ),
+          MusicPlaylistPage(),
           MusicLibraryPage(initialTab: 1),
           MusicLibraryPage(initialTab: 0),
         ],
@@ -238,56 +233,6 @@ class _BookSectionState extends State<_BookSection> {
           NavigationDestination(icon: Icon(Icons.search), label: '搜索'),
           NavigationDestination(icon: Icon(Icons.person_outline), label: '我的'),
         ],
-      ),
-    );
-  }
-}
-
-/// 占位页：功能下一版开通，先把菜单位置占住。
-class _ComingSoonPage extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-
-  const _ComingSoonPage({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).colorScheme.brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 56,
-                color: isDark
-                    ? const Color(0xFF5A6068)
-                    : const Color(0xFFB8BDC4),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: isDark
-                      ? const Color(0xFF9AA0AA)
-                      : const Color(0xFF8C919B),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

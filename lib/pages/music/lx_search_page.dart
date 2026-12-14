@@ -1,14 +1,12 @@
 import 'dart:async' show unawaited;
 
-import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/lx_source_manage_page.dart';
+import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/services/music/lx_models.dart';
 import 'package:ds_player/services/music/lx_search_service.dart';
 import 'package:ds_player/services/music/lx_source_service.dart';
-import 'package:ds_player/services/music/music_controller.dart';
-import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -79,100 +77,27 @@ class _LxSearchPageState extends State<LxSearchPage> {
   }
 
   /// 点歌起播：**整列搜索结果入队**（2026-12-14 xu：播放方式要能
-  /// 用）——旧实现只入队点中这一首，顺序/列表循环/随机全无从生效，
-  /// 播完只能重播同一首。点中曲先实解析（失败当场报错不换队），
-  /// 其余为洛雪占位轨，播到才懒解析（MusicController 分流）。
+  /// 用）——点中曲先实解析（失败当场报错不换队），其余为洛雪占位轨
+  /// 播到才懒解析。共享实现见 lx_song_actions.playLxList，
+  /// 榜单/歌单/历史同口径；歌词由 MusicController 起播后后台补。
   Future<void> _play(LxMusicInfo info) async {
-    final key = '${info.source}:${info.songmid}';
+    final key = info.dedupeKey;
     if (_resolvingKey.value.isNotEmpty) return;
     _resolvingKey.value = key;
     try {
-      final svc = LxSourceService.to;
-      // 音质降级：所选音质该曲不支持时取其最高可用档
-      var quality = _quality.value;
-      if (info.qualitys.isNotEmpty && !info.qualitys.contains(quality)) {
-        quality = info.qualitys.last;
-      }
-      final resolved = await svc.resolveMusicUrl(info, quality);
       final results = List<LxMusicInfo>.of(_results);
-      var startIndex = results.indexWhere(
-          (e) => e.source == info.source && e.songmid == info.songmid);
+      var startIndex =
+          results.indexWhere((e) => e.dedupeKey == info.dedupeKey);
       if (startIndex < 0) {
         results.insert(0, info);
         startIndex = 0;
       }
-      final tracks = [
-        for (var i = 0; i < results.length; i++)
-          _trackOf(results[i],
-              resolved: i == startIndex ? resolved : null),
-      ];
-      await MusicController.to
-          .openFromTracks(tracks, startIndex: startIndex);
-      SmartDialog.showToast('正在播放：${info.name}');
-      if (tracks[startIndex].lrc.isEmpty) {
-        unawaited(_backfillLyric(info, tracks[startIndex]));
-      }
+      await playLxList(results, startIndex);
     } catch (e) {
       SmartDialog.showToast('$e');
     } finally {
       _resolvingKey.value = '';
     }
-  }
-
-  /// 搜索结果 → 轨道：[resolved] 非空为已解析直链轨，否则洛雪
-  /// 占位轨（pending + lxInfo，播到才解析；url 存平台标识仅作 id 种子）
-  MusicTrack _trackOf(LxMusicInfo info, {LxMusicUrlResult? resolved}) {
-    var cover = info.img;
-    if (cover.isEmpty && (resolved?.pic?.isNotEmpty ?? false)) {
-      cover = resolved!.pic!;
-    }
-    if (resolved != null) {
-      return MusicTrack(
-        id: musicTrackId(resolved.url),
-        url: resolved.url,
-        title: info.name,
-        artist: info.singer,
-        cover: cover.isEmpty ? null : cover,
-        durationMs: info.durationSec * 1000,
-        audioExt: musicAudioExtOf(resolved.url) ?? '',
-        siteName: LxPlatform.nameOf(info.source),
-        lrc: resolved.lyric ?? '',
-        lxInfo: info,
-        lxQuality: _quality.value,
-      );
-    }
-    final seed = 'lx://${info.source}/${info.songmid}';
-    return MusicTrack(
-      id: musicTrackId(seed),
-      url: seed,
-      title: info.name,
-      artist: info.singer,
-      cover: cover.isEmpty ? null : cover,
-      durationMs: info.durationSec * 1000,
-      siteName: LxPlatform.nameOf(info.source),
-      pending: PendingResolve(url: seed),
-      lxInfo: info,
-      lxQuality: _quality.value,
-    );
-  }
-
-  /// 歌词后补：不挡起播，拿到后若仍是当前轨则回填队列条目
-  /// （播放页读 current.lrc）。
-  Future<void> _backfillLyric(LxMusicInfo info, MusicTrack track) async {
-    final lyric = await LxSourceService.to.fetchLyric(info);
-    if (lyric == null || lyric.isEmpty) return;
-    final c = MusicController.to;
-    final idx = c.index.value;
-    if (idx < 0 || idx >= c.queue.length) return;
-    if (c.queue[idx].id != track.id) return;
-    c.queue[idx] = track.resolved(
-      url: track.url,
-      headers: track.headers,
-      audioExt: track.audioExt,
-      durationMs: track.durationMs,
-      lrc: lyric.lyric,
-    );
-    c.queue.refresh();
   }
 
   @override
@@ -387,99 +312,13 @@ class _LxSearchPageState extends State<LxSearchPage> {
             );
           }
           final info = results[i];
-          final key = '${info.source}:${info.songmid}';
-          return _resultCard(info, resolvingKey == key);
+          return LxSongTile(
+            info: info,
+            resolving: resolvingKey == info.dedupeKey,
+            onTap: () => unawaited(_play(info)),
+          );
         },
       );
     });
-  }
-
-  Widget _resultCard(LxMusicInfo info, bool resolving) {
-    final subtitle = [
-      if (info.singer.isNotEmpty) info.singer,
-      if (info.albumName.isNotEmpty) info.albumName,
-      if (info.interval.isNotEmpty) info.interval,
-    ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: DsFocusable(
-        showBadge: false,
-        borderRadius: 12,
-        onActivate: () => unawaited(_play(info)),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(_play(info)),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.bgSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: AppColors.cardBorder,
-              boxShadow: AppColors.cardShadow,
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: info.img.isEmpty
-                        ? ColoredBox(
-                            color: AppColors.bgHover,
-                            child: Icon(Icons.music_note_outlined,
-                                color: AppColors.text3),
-                          )
-                        : T4Image(info.img,
-                            width: 48, height: 48, cacheWidth: 144),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        info.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.text1,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            TextStyle(fontSize: 12, color: AppColors.text2),
-                      ),
-                    ],
-                  ),
-                ),
-                if (info.qualitys.contains('flac'))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text('无损',
-                        style: TextStyle(
-                            fontSize: 11, color: AppColors.gold)),
-                  ),
-                resolving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(Icons.play_circle_outline_rounded,
-                        size: 26, color: AppColors.text2),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

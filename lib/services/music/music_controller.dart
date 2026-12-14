@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, TimeoutException, unawaited;
+import 'dart:async' show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:ds_player/models/common/play_repeat_mode.dart';
@@ -14,7 +14,9 @@ import 'package:ds_player/services/music/music_queue.dart';
 import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/music/island_overlay.dart';
 import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_chart_service.dart';
 import 'package:ds_player/services/music/lx_source_service.dart';
+import 'package:ds_player/services/music/music_user_library_service.dart';
 import 'package:ds_player/services/music/music_widget_spec.dart';
 import 'package:ds_player/services/t4/play_resolver.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
@@ -65,6 +67,20 @@ class MusicController extends GetxService {
 
   /// 通知栏封面（本地缓存文件路径，切轨异步回填后重发布）
   final _artPath = ''.obs;
+
+  /// 定时关闭剩余秒数（0=未开启；播放页倒计时展示）
+  final sleepRemainingSec = 0.obs;
+
+  /// 定时关闭「播完当前歌曲」：当前轨播完即停，不进下一首
+  /// （与播放方式无关，单曲循环亦停）
+  final sleepAfterCurrent = false.obs;
+
+  Timer? _sleepTimer;
+  DateTime? _sleepEndsAt;
+  bool _sleepFading = false;
+
+  /// 歌词后台补齐在途轨 id（防同轨重复请求）
+  final _lyricFetching = <String>{};
 
   MusicQueue _q = MusicQueue();
   MusicCore? _core;
@@ -394,6 +410,18 @@ class MusicController extends GetxService {
       // 才可信并归因到当前轨（_engineReady）
       _engineReady = true;
       _errorStreak = 0;
+      _restoreVolumeIfFaded();
+      // 播放历史（本地+洛雪+收藏等全部起播路径唯一汇聚点）；
+      // 记录失败绝不能连累起播（本段在 load 的 try 内）
+      try {
+        MusicUserLibraryService.to.recordPlayed(track);
+      } catch (_) {}
+      // 洛雪轨歌词缺失后台补：音源 lyric 优先，平台歌词兜底
+      // （搜索点播首曲/榜单歌单首曲/历史重播都在此覆盖）
+      final lxInfo = track.lxInfo;
+      if (lxInfo != null && track.lrc.isEmpty) {
+        unawaited(_backfillLxLyric(lxInfo, track));
+      }
     } on TimeoutException {
       unawaited(_ensureCore.stop()); // 超时轮的装载可能仍挂在后台，掐掉防串音
       _onLoadError(track, '起播超时');
@@ -510,9 +538,18 @@ class MusicController extends GetxService {
     }
   }
 
-  /// 洛雪歌词后台补齐：拿到后若该轨仍在队列则回填（播放页读 current.lrc）
+  /// 洛雪歌词后台补齐：音源 lyric action 优先，拿不到走平台歌词
+  /// 接口兜底（酷我/QQ/网易云直连）；拿到后若该轨仍在队列则回填
+  /// （播放页读 current.lrc）
   Future<void> _backfillLxLyric(LxMusicInfo info, MusicTrack track) async {
-    final lyric = await LxSourceService.to.fetchLyric(info);
+    if (!_lyricFetching.add(track.id)) return;
+    final LxLyric? lyric;
+    try {
+      lyric = await LxSourceService.to.fetchLyric(info) ??
+          await LxChartService.fetchPlatformLyric(info);
+    } finally {
+      _lyricFetching.remove(track.id);
+    }
     if (lyric == null || lyric.isEmpty) return;
     final i = _q.indexOfTrack(track);
     if (i < 0) return;
@@ -623,6 +660,12 @@ class MusicController extends GetxService {
 
   /// 单曲播完 → 循环模式状态机（设计 §三：四档复用 + 随机）
   Future<void> _onCompleted() async {
+    // 定时关闭「播完当前歌曲」：不进下一首（单曲循环亦停）
+    if (sleepAfterCurrent.value) {
+      sleepAfterCurrent.value = false;
+      await _setStopped('定时关闭：已播完当前歌曲');
+      return;
+    }
     final next = _q.nextAfterComplete();
     if (next == null) {
       await _setStopped();
@@ -671,11 +714,28 @@ class MusicController extends GetxService {
     }
   }
 
-  /// 从暂停/缓冲恢复（通知栏 play 键同源）
+  /// 从暂停/缓冲恢复（通知栏 play 键同源）。已停止（顺序播完/
+  /// 定时关闭）时引擎停在 completed 态，裸 play 不起播——必须
+  /// 走 _startCurrent 重新装载当前轨（锁屏点播放无反应的根因）
   Future<void> resumeFromSystem() async {
     if (queue.isEmpty) return;
+    if (playState.value == MusicPlayState.stopped ||
+        playState.value == MusicPlayState.idle) {
+      await _startCurrent(
+          resumePos: Duration(milliseconds: positionMs.value));
+      return;
+    }
+    _restoreVolumeIfFaded();
     await _ensureCore.play();
     playState.value = MusicPlayState.playing;
+    _publishProgress(force: true);
+  }
+
+  /// 定时关闭淡出后音量被压低，任何恢复播放先恢复满音量
+  void _restoreVolumeIfFaded() {
+    if (!_sleepFading) return;
+    _sleepFading = false;
+    unawaited(_ensureCore.setVolume(1));
   }
 
   Future<void> pause() async {
@@ -714,6 +774,65 @@ class MusicController extends GetxService {
     positionMs.value = pos.inMilliseconds;
     await _ensureCore.seek(pos);
     _publishProgress(force: true);
+  }
+
+  // ============ 定时关闭 ============
+
+  /// 设置定时关闭：[minutes] 非空 = 到点淡出暂停；
+  /// [afterCurrent] = 播完当前歌曲停；两者皆空/false = 关闭。
+  void setSleepTimer({int? minutes, bool afterCurrent = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepEndsAt = null;
+    sleepRemainingSec.value = 0;
+    sleepAfterCurrent.value = afterCurrent;
+    if (minutes != null && minutes > 0) {
+      _sleepEndsAt = DateTime.now().add(Duration(minutes: minutes));
+      sleepRemainingSec.value = minutes * 60;
+      _sleepTimer =
+          Timer.periodic(const Duration(seconds: 1), _onSleepTick);
+      SmartDialog.showToast('定时关闭：$minutes 分钟后停止播放');
+    } else if (afterCurrent) {
+      SmartDialog.showToast('定时关闭：播完当前歌曲后停止');
+    } else {
+      SmartDialog.showToast('定时关闭已取消');
+    }
+  }
+
+  void _onSleepTick(Timer timer) {
+    final endsAt = _sleepEndsAt;
+    if (endsAt == null) {
+      timer.cancel();
+      return;
+    }
+    final remain = endsAt.difference(DateTime.now()).inSeconds;
+    if (remain > 0) {
+      sleepRemainingSec.value = remain;
+      return;
+    }
+    timer.cancel();
+    _sleepTimer = null;
+    _sleepEndsAt = null;
+    sleepRemainingSec.value = 0;
+    unawaited(_sleepStop());
+  }
+
+  /// 到点停止：3 秒淡出后暂停（睡前不惊醒），音量在下次起播恢复
+  Future<void> _sleepStop() async {
+    if (playState.value != MusicPlayState.playing &&
+        playState.value != MusicPlayState.buffering) {
+      SmartDialog.showToast('定时关闭：已停止播放');
+      return;
+    }
+    _sleepFading = true;
+    final core = _ensureCore;
+    for (var step = 9; step >= 0; step--) {
+      if (!_sleepFading) return; // 淡出中用户已重新起播
+      await core.setVolume(step / 10);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    await pause();
+    SmartDialog.showToast('定时关闭：已停止播放');
   }
 
   // ============ 模式/开关 ============
@@ -801,6 +920,11 @@ class MusicController extends GetxService {
   /// 必须随主体显式销毁；下次起播 _ensureCore 重建引擎，无副作用
   Future<void> stopAndClear() async {
     _resolveSeq++; // 在途解析过期
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepEndsAt = null;
+    sleepRemainingSec.value = 0;
+    sleepAfterCurrent.value = false;
     final core = _core;
     _core = null;
     await core?.stop(); // 先停出声（退出竞态下 dispose 异步完成，原生侧兜底）
@@ -865,6 +989,7 @@ class MusicController extends GetxService {
       unawaited(MediaNotif.ensureOnPublish());
     }
     _handler?.publishTrack(
+      queueIndex: index.value,
       track: track,
       playing: playState.value == MusicPlayState.playing,
       buffering: playState.value == MusicPlayState.buffering,
@@ -888,6 +1013,8 @@ class MusicController extends GetxService {
     _handler?.publishProgress(
       playing: playState.value == MusicPlayState.playing,
       buffering: playState.value == MusicPlayState.buffering,
+      stopped: playState.value == MusicPlayState.stopped ||
+          playState.value == MusicPlayState.idle,
       positionMs: positionMs.value,
       durationMs: durationMs.value,
     );
@@ -921,6 +1048,7 @@ class MusicController extends GetxService {
   @override
   void onClose() {
     _resolveSeq++;
+    _sleepTimer?.cancel();
     _coreSubs?.cancel();
     unawaited(_core?.dispose());
     super.onClose();

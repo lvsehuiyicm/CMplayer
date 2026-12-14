@@ -8,6 +8,7 @@ import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
+import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/pages/music/widgets/lrc_view.dart';
 import 'package:ds_player/pages/music/widgets/queue_sheet.dart';
 import 'package:ds_player/pages/music/widgets/rotating_disc.dart';
@@ -128,7 +129,7 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                   _topBar(context, c, track),
                   Expanded(child: _discArea(c, track)),
                   _meta(c, track),
-                  _chips(context, c),
+                  _chips(context, c, track),
                   _progress(c),
                   _controls(c),
                 ],
@@ -345,12 +346,18 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
     );
   }
 
-  Widget _chips(BuildContext context, MusicController c) {
+  Widget _chips(BuildContext context, MusicController c, MusicTrack? track) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              minWidth: MediaQuery.sizeOf(context).width - 32),
+          child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
           // 播放方式 chip（点按四档循环切：顺序/列表循环/单曲循环/
           // 随机；长按弹菜单直选，图标文案与当前方式同源）
           Obx(() {
@@ -381,7 +388,91 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             '我的音乐',
             () => Get.to<void>(() => const MusicLibraryPage()),
           ),
-        ],
+          const SizedBox(width: 10),
+          // 定时关闭：倒计时/播完当前直接显在 chip 上
+          Obx(() {
+            final remain = c.sleepRemainingSec.value;
+            final afterCurrent = c.sleepAfterCurrent.value;
+            final label = remain > 0
+                ? '定时 ${_clockText(remain)}'
+                : afterCurrent
+                    ? '播完当前停'
+                    : '定时关闭';
+            return _chip(
+              Icons.timer_outlined,
+              label,
+              () => unawaited(_showSleepMenu(context, c)),
+            );
+          }),
+          // 加入自建歌单（洛雪轨存平台信息可再解析重播；
+          // 本地/影视轨不在此入口，见歌单页说明）
+          if (track?.lxInfo != null) ...[
+            const SizedBox(width: 10),
+            _chip(
+              Icons.playlist_add_rounded,
+              '加入歌单',
+              () => unawaited(
+                  showAddToPlaylistSheet(context, track!.lxInfo!)),
+            ),
+          ],
+          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _clockText(int sec) {
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  /// 定时关闭菜单：不开启/15/30/45/60 分钟/播完当前歌曲
+  Future<void> _showSleepMenu(BuildContext context, MusicController c) async {
+    final remain = c.sleepRemainingSec.value;
+    final options = <(String, bool, VoidCallback)>[
+      (
+        '不开启',
+        remain == 0 && !c.sleepAfterCurrent.value,
+        () => c.setSleepTimer(),
+      ),
+      for (final minutes in const [15, 30, 45, 60])
+        (
+          '$minutes 分钟后',
+          remain > (minutes - 1) * 60 && remain <= minutes * 60,
+          () => c.setSleepTimer(minutes: minutes),
+        ),
+      (
+        '播完当前歌曲',
+        c.sleepAfterCurrent.value,
+        () => c.setSleepTimer(afterCurrent: true),
+      ),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('定时关闭'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (label, selected, action) in options)
+              ListTile(
+                leading: Icon(
+                  Icons.timer_outlined,
+                  color: selected ? AppColors.primary : AppColors.text2,
+                ),
+                title: Text(label),
+                trailing: selected
+                    ? Icon(Icons.check_rounded, color: AppColors.primary)
+                    : null,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  action();
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

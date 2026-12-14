@@ -66,6 +66,9 @@ abstract class MusicCore {
 
   Future<void> seek(Duration position);
 
+  /// 软音量 0~1（定时关闭淡出用；不碰系统媒体音量）
+  Future<void> setVolume(double volume);
+
   /// 释放当前轨道（清引擎），保留 core 实例
   Future<void> stop();
 
@@ -195,6 +198,10 @@ class AndroidMusicCore extends MusicCore {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
+  Future<void> setVolume(double volume) =>
+      _player.setVolume(volume.clamp(0.0, 1.0));
+
+  @override
   Future<void> stop() {
     _loadSeq++; // 作废在途 load 轮：挂着的 setAudioSource 完成后不得再 play
     return _player.stop();
@@ -297,6 +304,13 @@ class DesktopMusicCore extends MusicCore {
 
   @override
   Future<void> seek(Duration position) async => (await _p).seek(position);
+
+  @override
+  Future<void> setVolume(double volume) async {
+    // media_kit 软音量走 mpv volume 属性（0~100，同 mpv 内核桌面口径）
+    (await _p).setProperty(
+        'volume', (volume.clamp(0.0, 1.0) * 100).toString());
+  }
 
   @override
   Future<void> stop() async {

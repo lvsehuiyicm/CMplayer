@@ -13,6 +13,7 @@ class ReaderTopBar extends StatelessWidget {
     this.onBack,
     this.onFullscreen,
     this.onDownload,
+    this.onTts,
     this.seedNode,
   });
 
@@ -29,6 +30,9 @@ class ReaderTopBar extends StatelessWidget {
 
   /// 下载整本（仅小说在线模式；离线书不显示）
   final VoidCallback? onDownload;
+
+  /// 听书（系统 TTS，Pro）
+  final VoidCallback? onTts;
 
   /// chrome 焦点移交种子（升级稿 §8.2）：OK 唤出 chrome 时焦点落
   /// 第一个可见按钮，方向键自然落入 SDK 默认遍历（修 TV 不可达实锤）
@@ -79,6 +83,13 @@ class ReaderTopBar extends StatelessWidget {
                 tooltip: '阅读设置',
                 onPressed: onSettings,
               ),
+              if (onTts != null)
+                IconButton(
+                  icon: const Icon(Icons.headphones_outlined),
+                  color: AppColors.text1,
+                  tooltip: '听书',
+                  onPressed: onTts,
+                ),
               if (onDownload != null)
                 IconButton(
                   icon: const Icon(Icons.download_outlined),

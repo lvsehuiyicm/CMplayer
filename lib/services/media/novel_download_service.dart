@@ -48,8 +48,13 @@ class NovelShelfItem {
   final Map site;
   final String vodId;
   final String vodName;
-  final String vodPic;
-  final String author;
+  String vodPic;
+  String author;
+
+  /// 本地导入格式：''（下载/在线/txt 旧数据）/ txt / epub / mobi /
+  /// azw3 / pdf。pdf 条目正文不切章，文件存 bookDir/book.pdf，
+  /// chapterTotal = 总页数、lastReadChapter = 当前页（0 起）。
+  String format;
 
   /// 本地导入源文件物理路径（文件夹导入去重依据；单文件导入经
   /// file_picker 拿的是 cache 拷贝路径不稳定，故不记，恒 ''；
@@ -89,6 +94,7 @@ class NovelShelfItem {
     required this.vodPic,
     required this.author,
     this.localPath = '',
+    this.format = '',
     this.kind = ShelfKind.shelf,
     this.sourceKind = 'novel',
     this.favMark = false,
@@ -122,6 +128,7 @@ class NovelShelfItem {
         vodPic: json['vodPic'] as String? ?? '',
         author: json['author'] as String? ?? '',
         localPath: json['localPath'] as String? ?? '',
+        format: json['format'] as String? ?? '',
         kind: json['kind'] as String? ?? ShelfKind.shelf,
         sourceKind: json['sourceKind'] as String? ?? 'novel',
         favMark: json['favMark'] as bool? ?? false,
@@ -145,6 +152,7 @@ class NovelShelfItem {
         'vodPic': vodPic,
         'author': author,
         'localPath': localPath,
+        'format': format,
         'kind': kind,
         'sourceKind': sourceKind,
         'favMark': favMark,
@@ -341,7 +349,9 @@ class NovelDownloadService extends GetxService {
       });
     // 旧前缀模型迁移：chapterStatus 空 → 按 downloadedUpTo 前缀生成并落盘
     for (final item in items.values) {
-      if (item.chapterStatus.isEmpty && item.chapterTotal > 0) {
+      if (item.format != 'pdf' &&
+          item.chapterStatus.isEmpty &&
+          item.chapterTotal > 0) {
         item.chapterStatus = migrateChapterStatus(
           total: item.chapterTotal,
           downloadedUpTo: item.downloadedUpTo,
@@ -618,6 +628,10 @@ class NovelDownloadService extends GetxService {
     required String title,
     required List<({String title, String content})> chapters,
     String localPath = '',
+    String author = '',
+    String format = 'txt',
+    List<int>? coverBytes,
+    String coverExt = 'jpg',
   }) async {
     // key 唯一性：文件夹批量导入小书连发，同毫秒 + 同章数会撞 key
     // 互相覆盖——微秒时间戳 + 源路径哈希后缀双保险
@@ -632,8 +646,9 @@ class NovelDownloadService extends GetxService {
       vodId: key,
       vodName: title,
       vodPic: '',
-      author: '',
+      author: author,
       localPath: localPath,
+      format: format,
       kind: ShelfKind.local,
       chapterTotal: chapters.length,
       lineIndex: 0,
@@ -652,8 +667,63 @@ class NovelDownloadService extends GetxService {
       [for (final c in chapters) c.title],
       item.chapterStatus,
     );
+    if (coverBytes != null && coverBytes.isNotEmpty) {
+      // 封面落 bookDir，vodPic 走 file:// 管线（T4Image 网关代理本地图）
+      final coverFile =
+          File(path.join(bookDir(key).path, 'cover.$coverExt'));
+      await coverFile.writeAsBytes(coverBytes, flush: true);
+      item.vodPic = 'file://${coverFile.path}';
+    }
     _persist(item);
     return item;
+  }
+
+  /// PDF 本地导入：原文件拷进 bookDir/book.pdf（单文件导入的 cache
+  /// 路径不稳定、文件夹源文件可能被移走，拷一份保证能读；删除书时
+  /// 随 bookDir 一并清掉）。总页数打开时由阅读页回填。
+  Future<NovelShelfItem> importPdfBook({
+    required String title,
+    required String sourcePath,
+    String localPath = '',
+  }) async {
+    final suffix = localPath.isEmpty
+        ? ''
+        : '_${sha1.convert(utf8.encode(localPath)).toString().substring(0, 8)}';
+    final key =
+        'local_${DateTime.now().microsecondsSinceEpoch}_pdf$suffix';
+    final item = NovelShelfItem(
+      key: key,
+      site: const {},
+      vodId: key,
+      vodName: title,
+      vodPic: '',
+      author: '',
+      localPath: localPath,
+      format: 'pdf',
+      kind: ShelfKind.local,
+      chapterTotal: 0,
+      lineIndex: 0,
+      status: 'done',
+      shelfTime: DateTime.now().millisecondsSinceEpoch,
+    );
+    await File(sourcePath)
+        .copy(path.join(bookDir(key).path, 'book.pdf'));
+    _persist(item);
+    return item;
+  }
+
+  /// PDF 条目文件路径（bookDir/book.pdf）
+  static String pdfFilePath(String key) =>
+      path.join(bookDir(key).path, 'book.pdf');
+
+  /// PDF 阅读进度回填：总页数 + 当前页（书架副标/续读共用字段）
+  void updatePdfProgress(String key, int page, int totalPages) {
+    final item = items[key];
+    if (item == null) return;
+    item
+      ..chapterTotal = totalPages
+      ..lastReadChapter = page;
+    _persist(item);
   }
 
   /// 导出 TXT 内容拼接（DrPlayer 同款格式：书名头 + 章节名/正文/--- 分隔）。

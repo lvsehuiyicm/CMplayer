@@ -5,11 +5,15 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
+import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/pages/music/widgets/play_mode_button.dart';
 import 'package:ds_player/pages/music/widgets/radar_sheet.dart';
 import 'package:ds_player/services/music/local_music_service.dart';
 import 'package:ds_player/services/music/music_controller.dart';
+import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_source_service.dart';
 import 'package:ds_player/services/music/music_favorite_service.dart';
+import 'package:ds_player/services/music/music_user_library_service.dart';
 import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/automation/ui_actions.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -19,11 +23,13 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 「我的音乐」（docs/music/MUSIC-PLAYER-DESIGN.md §六 + 升级篇 §4.5）：
-/// 「收藏 | 本地」两分区（页内态不进 Pref）。
+/// 「收藏 | 本地 | 历史」三分区（页内态不进 Pref；Pro「我的」与
+/// 「本地」两个入口共用本页，initialTab 决定落点）。
 /// 收藏：addedAt 倒序 + 播放全部/随机 + 失效置灰 + 长按删除（现状全保留）。
 /// 本地：LocalMusicService 平铺目录轨 + 扫描 + 行尾播放（无收藏/下载交互）。
+/// 历史：最近播放 100 首（洛雪轨重播重新解析，本地轨原样重播）。
 class MusicLibraryPage extends StatefulWidget {
-  /// Pro 二级菜单直达分区：0=收藏（我的） 1=本地
+  /// Pro 二级菜单直达分区：0=收藏（我的） 1=本地 2=历史
   final int initialTab;
   const MusicLibraryPage({super.key, this.initialTab = 0});
 
@@ -32,7 +38,7 @@ class MusicLibraryPage extends StatefulWidget {
 }
 
 class _MusicLibraryPageState extends State<MusicLibraryPage> {
-  /// 分区页内态：0=收藏 1=本地
+  /// 分区页内态：0=收藏 1=本地 2=历史
   late final _tab = widget.initialTab.obs;
 
   @override
@@ -41,6 +47,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     UiActions.bindScope('music_lib', {
       'music_lib.tab.fav': () => _tab.value = 0,
       'music_lib.tab.local': () => _tab.value = 1,
+      'music_lib.tab.history': () => _tab.value = 2,
       'music_lib.scan': () => unawaited(_scan()),
       'music_lib.play_all': () => unawaited(_playAll()),
       'music_lib.play_shuffle': () => unawaited(_playAll(shuffle: true)),
@@ -78,7 +85,17 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       c.selectMode(PlayRepeatMode.sequence);
       return;
     }
-    if (_tab.value == 1) {
+    if (_tab.value == 2) {
+      final entries = MusicUserLibraryService.to.history;
+      if (entries.isEmpty) return;
+      if (shuffle) {
+        c.setShuffle(true);
+        await _playHistory(Random().nextInt(entries.length));
+      } else {
+        c.selectMode(PlayRepeatMode.sequence);
+        await _playHistory(0);
+      }
+    } else if (_tab.value == 1) {
       final tracks = List<MusicTrack>.of(LocalMusicService.to.tracks);
       if (tracks.isEmpty) return;
       if (shuffle) {
@@ -152,6 +169,18 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                       ),
               );
             }
+            if (_tab.value == 2) {
+              return Obx(() {
+                if (MusicUserLibraryService.to.history.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return IconButton(
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                  tooltip: '清空历史',
+                  onPressed: () => _confirmClearHistory(context),
+                );
+              });
+            }
             return Obx(() {
               final children = <Widget>[
                 // 下载管理入口（升级篇 §5.4 入口3）
@@ -181,7 +210,11 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           children: [
             _segBar(tab),
             Expanded(
-              child: tab == 1 ? _localBody(context) : _favBody(context),
+              child: tab == 1
+                  ? _localBody(context)
+                  : tab == 2
+                      ? _historyBody(context)
+                      : _favBody(context),
             ),
           ],
         );
@@ -232,7 +265,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           color: AppColors.bgHover.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Row(children: [seg('♥ 收藏', 0), seg('♪ 本地', 1)]),
+        child: Row(children: [seg('♥ 收藏', 0), seg('♪ 本地', 1), seg('历史', 2)]),
       ),
     );
   }
@@ -350,6 +383,158 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ============ 历史分区（Pro 播放历史）============
+
+  /// 历史整列入队播放：洛雪轨占位懒解析（点中曲先实解析，
+  /// 失败当场报错），本地/收藏轨原样入队
+  Future<void> _playHistory(int index) async {
+    final entries = List<MusicHistoryEntry>.of(
+        MusicUserLibraryService.to.history);
+    if (entries.isEmpty || index < 0 || index >= entries.length) return;
+    try {
+      final tapped = entries[index];
+      MusicTrack? resolvedTrack;
+      final lx = tapped.lx;
+      if (lx != null) {
+        final resolved = await LxSourceService.to
+            .resolveMusicUrl(lx, lxDegradedQuality(lx));
+        resolvedTrack = lxTrackOf(lx, resolved: resolved);
+      }
+      final tracks = [
+        for (var i = 0; i < entries.length; i++)
+          if (i == index && resolvedTrack != null)
+            resolvedTrack
+          else if (entries[i].lx != null)
+            lxTrackOf(entries[i].lx!)
+          else
+            entries[i].track!,
+      ];
+      await MusicController.to.openFromTracks(tracks, startIndex: index);
+      SmartDialog.showToast('正在播放：${tapped.title}');
+    } catch (e) {
+      SmartDialog.showToast('$e');
+    }
+  }
+
+  Widget _historyBody(BuildContext context) {
+    return Obx(() {
+      final entries = MusicUserLibraryService.to.history;
+      if (entries.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.history_rounded,
+                  size: 48, color: AppColors.text3),
+              const SizedBox(height: 12),
+              Text(
+                '还没有播放历史',
+                style: TextStyle(fontSize: 13, color: AppColors.text2),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '播放过的歌会出现在这里，点一下就能重播',
+                style: TextStyle(fontSize: 11, color: AppColors.text3),
+              ),
+            ],
+          ),
+        );
+      }
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '共 ${entries.length} 首 · 最近播放（最多保留 100 首）',
+                style: TextStyle(fontSize: 10, color: AppColors.text3),
+              ),
+            ),
+          ),
+          _actionRow(entries.length),
+          Expanded(
+            child: ListView.builder(
+              padding: EdgeInsets.fromLTRB(
+                  12, 4, 12, 90 + MediaQuery.paddingOf(context).bottom),
+              itemCount: entries.length,
+              itemBuilder: (context, i) => _historyCard(entries[i], i),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _historyCard(MusicHistoryEntry entry, int index) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_playHistory(index)),
+      child: _trackCardShell(
+        isCur: false,
+        broken: false,
+        cover: _coverBox(entry.cover.isEmpty ? null : entry.cover, ''),
+        info: _trackInfo(
+          title: entry.title,
+          isCur: false,
+          tag: entry.isLx
+              ? LxPlatform.nameOf(entry.lx!.source)
+              : (entry.track?.isLocal ?? false)
+                  ? '本地'
+                  : '直链',
+          status: entry.artist.isEmpty ? '未知歌手' : entry.artist,
+          statusColor: AppColors.text3,
+        ),
+        playButton: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.close_rounded,
+                  size: 18, color: AppColors.text3),
+              tooltip: '删除这条历史',
+              onPressed: () =>
+                  MusicUserLibraryService.to.removeHistory(entry.key),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.play_circle_outline_rounded,
+                  size: 26, color: AppColors.text2),
+              onPressed: () => unawaited(_playHistory(index)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmClearHistory(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清空播放历史', style: TextStyle(fontSize: 16)),
+        content: const Text(
+          '将移除全部播放历史，此操作不可撤销。',
+          style: TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: Get.back,
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              MusicUserLibraryService.to.clearHistory();
+              Get.back();
+            },
+            child: Text('清空', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
       ),
     );
   }
