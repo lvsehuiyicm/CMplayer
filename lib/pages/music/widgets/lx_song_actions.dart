@@ -6,6 +6,7 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/common/widgets/dialog_actions.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
+import 'package:ds_player/pages/music/widgets/playlist_dialogs.dart';
 import 'package:ds_player/services/music/lx_chart_service.dart';
 import 'package:ds_player/services/music/lx_models.dart';
 import 'package:ds_player/services/music/lx_source_service.dart';
@@ -218,17 +219,14 @@ Future<void> showAddToPlaylistSheet(
                             color: AppColors.primary),
                         title: const Text('新建歌单'),
                         onTap: () async {
-                          final name = await showPlaylistNameDialog(
-                            sheetContext,
-                            title: '新建歌单',
-                          );
-                          if (name == null || name.isEmpty) return;
-                          final created = svc.createPlaylist(name);
+                          final created =
+                              await showCreatePlaylistDialog(sheetContext);
+                          if (created == null) return;
                           svc.addSong(created.id, info);
                           if (sheetContext.mounted) {
                             Navigator.of(sheetContext).pop();
                           }
-                          SmartDialog.showToast('已加入「$name」');
+                          SmartDialog.showToast('已加入「${created.name}」');
                         },
                       ),
                       for (final pl in lists)

@@ -11,11 +11,15 @@ class UserPlaylist {
     required this.id,
     required this.name,
     required this.createdAt,
+    this.description = '',
     this.songs = const [],
   });
 
   final String id;
   final String name;
+
+  /// 歌单描述（可选，0.0.10 新建/编辑弹窗；旧数据无此字段回落空串）
+  final String description;
   final DateTime createdAt;
   final List<LxMusicInfo> songs;
 
@@ -27,10 +31,15 @@ class UserPlaylist {
     return '';
   }
 
-  UserPlaylist copyWith({String? name, List<LxMusicInfo>? songs}) =>
+  UserPlaylist copyWith({
+    String? name,
+    String? description,
+    List<LxMusicInfo>? songs,
+  }) =>
       UserPlaylist(
         id: id,
         name: name ?? this.name,
+        description: description ?? this.description,
         createdAt: createdAt,
         songs: songs ?? this.songs,
       );
@@ -38,6 +47,7 @@ class UserPlaylist {
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
+        'description': description,
         'createdAt': createdAt.millisecondsSinceEpoch,
         'songs': songs.map((s) => s.toJson()).toList(),
       };
@@ -47,6 +57,7 @@ class UserPlaylist {
     return UserPlaylist(
       id: j['id']?.toString() ?? '',
       name: j['name']?.toString() ?? '',
+      description: j['description']?.toString() ?? '',
       createdAt: DateTime.fromMillisecondsSinceEpoch(
           (j['createdAt'] as num?)?.toInt() ?? 0),
       songs: rawSongs is List
@@ -174,11 +185,22 @@ class MusicUserLibraryService extends GetxService {
     return null;
   }
 
-  UserPlaylist createPlaylist(String name) {
+  UserPlaylist createPlaylist(
+    String name, {
+    String description = '',
+    List<LxMusicInfo> songs = const [],
+  }) {
+    final seen = <String>{};
     final entry = UserPlaylist(
       id: 'pl_${DateTime.now().millisecondsSinceEpoch}',
       name: name.trim().isEmpty ? '未命名歌单' : name.trim(),
+      description: description.trim(),
       createdAt: DateTime.now(),
+      // 导入去重：同曲只留首条
+      songs: [
+        for (final s in songs)
+          if (seen.add(s.dedupeKey)) s,
+      ],
     );
     playlists
       ..add(entry)
@@ -187,10 +209,18 @@ class MusicUserLibraryService extends GetxService {
     return entry;
   }
 
-  void renamePlaylist(String id, String name) {
+  void renamePlaylist(String id, String name) =>
+      updatePlaylist(id, name: name);
+
+  /// 编辑歌单名 + 描述（歌单卡「编辑」/详情页共用）
+  void updatePlaylist(String id, {String? name, String? description}) {
     final idx = playlists.indexWhere((e) => e.id == id);
-    if (idx < 0 || name.trim().isEmpty) return;
-    playlists[idx] = playlists[idx].copyWith(name: name.trim());
+    if (idx < 0) return;
+    if (name != null && name.trim().isEmpty) return;
+    playlists[idx] = playlists[idx].copyWith(
+      name: name?.trim(),
+      description: description?.trim(),
+    );
     playlists.refresh();
     _persistPlaylists();
   }

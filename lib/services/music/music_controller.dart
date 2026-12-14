@@ -55,6 +55,14 @@ class MusicController extends GetxService {
   final mode = PlayRepeatMode.listLoop.obs;
   final shuffle = false.obs;
 
+  /// 播放方式汉字提醒（xu 2026-12-15：切换时要有汉字提醒，
+  /// 目前是什么模式）：宿主层居中浮层 pill 渲染，不走底部
+  /// SmartDialog toast——toast 贴底部，正好被悬浮播放条与
+  /// 底栏挡住，真机看不见。seq 每提醒一次 +1，宿主监听重启
+  /// 显示计时；同状态重复点也提醒。
+  final modeToastText = ''.obs;
+  final modeToastSeq = 0.obs;
+
   /// 前台挂件形态（融合篇 §七：悬浮球融合/岛形胶囊/关闭，三选一）
   final widgetForm = MusicWidgetForm.ball.obs;
 
@@ -868,32 +876,44 @@ class MusicController extends GetxService {
   }
 
   /// 直接选定播放方式（播放页长按菜单）：[shuffle] 为真即随机播放，
-  /// mode 落 sequence 保持状态对自洽；为假按 [m] 三档之一
-  void selectPlayMode(PlayRepeatMode m, {bool shuffle = false}) {
-    _applyMode(shuffle ? PlayRepeatMode.sequence : m, shuffle);
+  /// mode 落 sequence 保持状态对自洽；为假按 [m] 三档之一。
+  /// [remind] 为假时不弹汉字提醒（「播放全部」等起播动作内部
+  /// 切方式用，起播本身已有「正在播放」提示，不叠两句）。
+  void selectPlayMode(
+    PlayRepeatMode m, {
+    bool shuffle = false,
+    bool remind = true,
+  }) {
+    _applyMode(shuffle ? PlayRepeatMode.sequence : m, shuffle,
+        remind: remind);
   }
 
-  void selectMode(PlayRepeatMode m) => selectPlayMode(m);
+  void selectMode(PlayRepeatMode m, {bool remind = true}) =>
+      selectPlayMode(m, remind: remind);
 
-  void setShuffle(bool v) {
-    _applyMode(v ? PlayRepeatMode.sequence : mode.value, v);
+  void setShuffle(bool v, {bool remind = true}) {
+    _applyMode(v ? PlayRepeatMode.sequence : mode.value, v, remind: remind);
   }
 
-  /// 播放方式唯一写入口：Rx/队列/持久化三处同步 + 单次 toast。
+  /// 播放方式唯一写入口：Rx/队列/持久化三处同步 + 汉字提醒。
   /// 旧实现 cycleMode 借 setShuffle 顺带 toast，切换时连弹两次且
   /// 第一弹还是旧模式名；且「播放全部」只对队列传 shuffle:false、
   /// 不清全局随机位，chip 永远显示随机播放（2026-12-14 xu 实锤
-  /// 「只能随机播放」）——全局位与队列从此只经本入口变更
-  void _applyMode(PlayRepeatMode m, bool shuffleOn) {
-    // 同状态重复设置不弹 toast（点「随机」反复弹同一句的另一半根因）
-    if (m == mode.value && shuffleOn == shuffle.value) return;
+  /// 「只能随机播放」）——全局位与队列从此只经本入口变更。
+  /// 提醒走宿主层居中浮层（modeToastSeq），同状态重复点也提醒
+  /// （xu 2026-12-15：切换时要看到目前是什么模式）；队列
+  /// setShuffle 同状态自带短路，重复设置不重洗。
+  void _applyMode(PlayRepeatMode m, bool shuffleOn, {bool remind = true}) {
     mode.value = m;
     shuffle.value = shuffleOn;
     _q.mode = m;
     _q.setShuffle(shuffleOn);
     Pref.musicRepeatMode = m.index;
     Pref.musicShuffle = shuffleOn;
-    SmartDialog.showToast('播放方式：$modeTitle');
+    if (remind) {
+      modeToastText.value = '播放方式：$modeTitle';
+      modeToastSeq.value++;
+    }
   }
 
   void setWidgetForm(MusicWidgetForm f) {

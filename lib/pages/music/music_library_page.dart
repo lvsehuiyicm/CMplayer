@@ -98,33 +98,33 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       final entries = MusicUserLibraryService.to.history;
       if (entries.isEmpty) return;
       if (shuffle) {
-        c.setShuffle(true);
+        c.setShuffle(true, remind: false);
         await _playHistory(Random().nextInt(entries.length));
       } else {
-        c.selectMode(PlayRepeatMode.sequence);
+        c.selectMode(PlayRepeatMode.sequence, remind: false);
         await _playHistory(0);
       }
     } else if (_tab.value == 1) {
       final tracks = List<MusicTrack>.of(LocalMusicService.to.tracks);
       if (tracks.isEmpty) return;
       if (shuffle) {
-        c.setShuffle(true);
+        c.setShuffle(true, remind: false);
         await c.openFromTracks(
           tracks,
           startIndex: Random().nextInt(tracks.length),
         );
       } else {
-        c.selectMode(PlayRepeatMode.sequence);
+        c.selectMode(PlayRepeatMode.sequence, remind: false);
         await c.openFromTracks(tracks);
       }
     } else {
       final tracks = MusicFavoriteService.to.favorites;
       if (tracks.isEmpty) return;
       if (shuffle) {
-        c.setShuffle(true);
+        c.setShuffle(true, remind: false);
         await c.openFromFavorites(startIndex: Random().nextInt(tracks.length));
       } else {
-        c.selectMode(PlayRepeatMode.sequence);
+        c.selectMode(PlayRepeatMode.sequence, remind: false);
         await c.openFromFavorites();
       }
     }

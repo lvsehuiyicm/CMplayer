@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/pages/music/widgets/island_capsule.dart';
 import 'package:ds_player/pages/music/widgets/music_mini_bar.dart';
@@ -99,9 +101,24 @@ class MusicOverlayHost extends StatefulWidget {
 }
 
 class _MusicOverlayHostState extends State<MusicOverlayHost> {
+  /// 播放方式汉字提醒显隐（控制器 modeToastSeq 驱动，居中浮层
+  /// pill，1.6 秒自动隐；队列面板/播放页/音乐库/设置任一入口
+  /// 切换都看得见，不被悬浮条与底栏挡）
+  bool _modeToastVisible = false;
+  Timer? _modeToastTimer;
+  Worker? _modeToastWorker;
+
   @override
   void initState() {
     super.initState();
+    _modeToastWorker = ever<int>(MusicController.to.modeToastSeq, (seq) {
+      if (seq == 0 || !mounted) return;
+      _modeToastTimer?.cancel();
+      setState(() => _modeToastVisible = true);
+      _modeToastTimer = Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) setState(() => _modeToastVisible = false);
+      });
+    });
     // 音乐分区内已有底栏上方迷你播放条（0.0.8），悬浮挂件让位防重复；
     // 切到影视/书籍恢复挂件。分区是 ValueNotifier，订阅重建宿主
     ProSection.current.addListener(_onSectionChanged);
@@ -119,6 +136,8 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
 
   @override
   void dispose() {
+    _modeToastTimer?.cancel();
+    _modeToastWorker?.dispose();
     ProSection.current.removeListener(_onSectionChanged);
     super.dispose();
   }
@@ -163,7 +182,13 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
           !fsHidden &&
           !popupHidden &&
           !c.videoForeground.value;
-      if (!showBall && !showIsland && !showPill && !showMini) {
+      // 播放方式汉字提醒：同步段读文案注册依赖，显隐由 seq 计时
+      final modeToast = c.modeToastText.value;
+      if (!showBall &&
+          !showIsland &&
+          !showPill &&
+          !showMini &&
+          !_modeToastVisible) {
         return widget.child;
       }
       // LayoutBuilder 提供真实布局约束口径（悬浮件几何统一来源）：
@@ -184,9 +209,38 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
               Positioned(
                 left: 12,
                 right: 12,
+                // 壳路由：底栏高 Ds.navBarHeight=54（另含底部安全区），
+                // 悬浮条底边抬到安全区+66，底栏完整露在下边可点
+                // （xu 2026-12-15：悬浮卡片把下边菜单挡住了，往上做；
+                // 此前路由观察者没注册，currentRoute 恒空、一直按
+                // 推入页 14 偏移压在底栏上）。推入页无底栏，贴安全区+14。
                 bottom: MediaQuery.paddingOf(context).bottom +
-                    (currentRoute == Routes.shell ? 92 : 14),
+                    (currentRoute == Routes.shell ? 66 : 14),
                 child: const MusicMiniBar(),
+              ),
+            if (_modeToastVisible && modeToast.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: const Alignment(0, 0.45),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        modeToast,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
           ],
         ),

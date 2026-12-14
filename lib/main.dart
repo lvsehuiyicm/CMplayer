@@ -787,6 +787,10 @@ class MyApp extends StatelessWidget {
           ),
           navigatorObservers: [
             FlutterSmartDialog.observer,
+            // 音乐悬浮层路由观察：此前漏注册，route/popupOpen 恒空
+            // ——悬浮播放条在壳页一直按推入页偏移压住底栏、播放页
+            // 与弹层避让也从未生效（2026-12-15 xu 实锤挡菜单）
+            MusicRouteObserver.instance,
           ],
           scrollBehavior: PlatformUtils.isDesktop
               ? const CustomScrollBehavior()

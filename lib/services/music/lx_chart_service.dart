@@ -141,6 +141,158 @@ abstract final class LxChartService {
     };
   }
 
+  /// 从网络歌单导入（Pro 0.0.10）：[input] 为歌单链接或 id，
+  /// 按平台解析 id 后拉歌单名/描述/封面 + 歌曲列表。
+  /// 网易云/QQ/酷我/酷狗详情端点实测可通（酷狗 special/song +
+  /// special/info 2026-12-15 curl 实测）；咪咕歌单端点实测
+  /// 无可用（路由不支持/301），如实抛「暂不支持」不造假。
+  static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
+      fetchNetworkPlaylist(String platform, String input) async {
+    if (platform == LxPlatform.mg) {
+      throw const LxException('咪咕歌单暂时不支持导入，可先在咪咕里收藏单曲');
+    }
+    final id = parsePlaylistId(platform, input);
+    if (id.isEmpty) {
+      throw LxException(
+          '没认出${LxPlatform.fullNameOf(platform)}歌单链接或 id');
+    }
+    return switch (platform) {
+      LxPlatform.wy => _wyNetworkPlaylist(id),
+      LxPlatform.tx => _txNetworkPlaylist(id),
+      LxPlatform.kw => _kwNetworkPlaylist(id),
+      LxPlatform.kg => _kgNetworkPlaylist(id),
+      _ => throw LxException('暂不支持${LxPlatform.nameOf(platform)}歌单导入'),
+    };
+  }
+
+  /// 歌单链接/id 解析：纯数字 id 直用；链接按平台参数名提取
+  /// （网易云 id=、QQ disstid=/playlist/、酷我 pid=/playlist_detail/、
+  /// 酷狗 specialid=/special/single/），兜底取链接里最长数字串。
+  static String parsePlaylistId(String platform, String input) {
+    final text = input.trim();
+    if (text.isEmpty) return '';
+    if (RegExp(r'^\d+$').hasMatch(text)) return text;
+    final patterns = switch (platform) {
+      LxPlatform.wy => [r'[?&]id=(\d+)', r'/playlist/(\d+)'],
+      LxPlatform.tx => [r'disstid=(\d+)', r'/playlist/(\d+)', r'[?&]id=(\d+)'],
+      LxPlatform.kw => [r'playlist_detail/(\d+)', r'[?&]pid=(\d+)'],
+      LxPlatform.kg => [r'special/single/(\d+)', r'specialid=(\d+)'],
+      _ => const <String>[],
+    };
+    for (final p in patterns) {
+      final m = RegExp(p).firstMatch(text);
+      if (m != null) return m.group(1)!;
+    }
+    final digits = RegExp(r'\d{4,}').allMatches(text).toList()
+      ..sort((a, b) => b.group(0)!.length.compareTo(a.group(0)!.length));
+    return digits.isEmpty ? '' : digits.first.group(0)!;
+  }
+
+  static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
+      _wyNetworkPlaylist(String id) async {
+    final json = JsonUtils.parseMap(await _getText(
+      'https://music.163.com/api/v6/playlist/detail?id=$id&n=1000',
+      headers: _wyHeaders,
+    ));
+    final playlist = json?['playlist'];
+    if (playlist is! Map) {
+      throw const LxException('歌单加载失败，请确认链接或 id');
+    }
+    final tracks = playlist['tracks'];
+    final songs = tracks is List
+        ? [
+            for (final item in tracks.whereType<Map>())
+              if ((item['id']?.toString() ?? '').isNotEmpty) _wySong(item),
+          ]
+        : <LxMusicInfo>[];
+    if (songs.isEmpty) throw const LxException('这个歌单暂时没有歌曲');
+    return (
+      name: playlist['name']?.toString() ?? '网易云歌单',
+      desc: playlist['description']?.toString() ?? '',
+      cover: playlist['coverImgUrl']?.toString() ?? '',
+      songs: songs,
+    );
+  }
+
+  static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
+      _txNetworkPlaylist(String id) async {
+    final url = 'https://c.y.qq.com/qzone/fcg-bin/'
+        'fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0'
+        '&disstid=$id&format=json&g_tk=5381&loginUin=0&hostUin=0'
+        '&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json'
+        '&needNewCode=0';
+    final json = JsonUtils.parseMap(await _getText(url, headers: const {
+      'referer': 'https://y.qq.com/n/yqq/playlist',
+    }));
+    final cdlist = json?['cdlist'];
+    final first = cdlist is List && cdlist.isNotEmpty ? cdlist.first : null;
+    if (first is! Map) {
+      throw const LxException('歌单加载失败，请确认链接或 id');
+    }
+    final list = first['songlist'];
+    final songs = list is List
+        ? [
+            for (final item in list.whereType<Map>()) _txOldSong(item),
+          ].where((e) => e.songmid.isNotEmpty).toList()
+        : <LxMusicInfo>[];
+    if (songs.isEmpty) throw const LxException('这个歌单暂时没有歌曲');
+    return (
+      name: _unescapeHtml(first['dissname']?.toString() ?? 'QQ音乐歌单'),
+      desc: _unescapeHtml(first['desc']?.toString() ?? ''),
+      cover: first['logo']?.toString() ?? '',
+      songs: songs,
+    );
+  }
+
+  static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
+      _kwNetworkPlaylist(String id) async {
+    final url = 'http://nplserver.kuwo.cn/pl.svc?op=getlistinfo'
+        '&pid=$id&pn=0&rn=1000&encode=utf8&keyset=pl2012'
+        '&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1&newver=1';
+    final json = JsonUtils.parseMap(await _getText(url));
+    final list = json?['musiclist'];
+    if (list is! List) {
+      throw const LxException('歌单加载失败，请确认链接或 id');
+    }
+    final songs = [
+      for (final item in list.whereType<Map>())
+        if ((item['id']?.toString() ?? '').isNotEmpty) _kwPlaylistSong(item),
+    ];
+    if (songs.isEmpty) throw const LxException('这个歌单暂时没有歌曲');
+    final title = _unescapeHtml(json?['title']?.toString() ?? '');
+    return (
+      name: title.isEmpty ? '酷我歌单' : title,
+      desc: _unescapeHtml(json?['info']?.toString() ?? ''),
+      cover: json?['pic']?.toString() ?? '',
+      songs: songs,
+    );
+  }
+
+  static Future<({String name, String desc, String cover, List<LxMusicInfo> songs})>
+      _kgNetworkPlaylist(String id) async {
+    final songs = await _kgPlaylistSongs(id);
+    if (songs.isEmpty) throw const LxException('这个歌单暂时没有歌曲');
+    var name = '酷狗歌单';
+    var desc = '';
+    var cover = '';
+    try {
+      final json = _kgJson(await _getText(
+        'http://mobilecdnbj.kugou.com/api/v3/special/info'
+        '?version=9108&specialid=$id&plat=0&area_code=1',
+      ));
+      final data = json?['data'];
+      if (data is Map) {
+        final specialName = data['specialname']?.toString() ?? '';
+        if (specialName.isNotEmpty) name = _unescapeHtml(specialName);
+        desc = _unescapeHtml(data['intro']?.toString() ?? '');
+        cover = _kgCover(data['imgurl']);
+      }
+    } catch (_) {
+      // 歌单名拉不到不挡导入，歌曲已到手
+    }
+    return (name: name, desc: desc, cover: cover, songs: songs);
+  }
+
   /// 平台歌词兜底：音源 lyric action 拿不到时直连平台歌词接口。
   /// 失败/无歌词返回 null，不挡播放。
   static Future<LxLyric?> fetchPlatformLyric(LxMusicInfo info) async {

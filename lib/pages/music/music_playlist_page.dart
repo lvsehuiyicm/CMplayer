@@ -1,203 +1,318 @@
 import 'dart:async' show unawaited;
+import 'dart:math' show Random;
 
-import 'package:ds_player/common/widgets/dialog_actions.dart';
+import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
-import 'package:ds_player/pages/music/lx_song_list_page.dart';
+import 'package:ds_player/pages/music/music_library_page.dart';
+import 'package:ds_player/pages/music/user_playlist_detail_page.dart';
 import 'package:ds_player/pages/music/widgets/lx_playlist_widgets.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
-import 'package:ds_player/services/music/lx_platform_state.dart';
+import 'package:ds_player/pages/music/widgets/playlist_dialogs.dart';
+import 'package:ds_player/services/music/music_controller.dart';
+import 'package:ds_player/services/music/music_favorite_service.dart';
+import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/music/music_user_library_service.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 音乐歌单（Pro 二级菜单「歌单」）：我的歌单（新建/重命名/
-/// 删除，歌曲在搜索/榜单/播放页经「加入歌单」添加）+
-/// 平台排行榜/推荐歌单浏览（与推荐页共用数据源，行式呈现）。
-class MusicPlaylistPage extends StatefulWidget {
+/// 音乐歌单（Pro 二级菜单「歌单」，xu 2026-12-15 录屏样式）：
+/// 标题「我的歌单」+ 新建歌单（绿胶囊）/导入（描边胶囊）；
+/// 两列卡片网格：我的收藏 + 自建歌单，封面/歌单名/N首歌曲/
+/// 播放·编辑·删除·导出。点卡进详情页。平台排行榜/推荐歌单
+/// 在推荐页，不再在本页重复浏览。
+class MusicPlaylistPage extends StatelessWidget {
   const MusicPlaylistPage({super.key});
-
-  @override
-  State<MusicPlaylistPage> createState() => _MusicPlaylistPageState();
-}
-
-class _MusicPlaylistPageState extends State<MusicPlaylistPage> {
-  final _browseKey = GlobalKey<LxBrowseSectionsState>();
-
-  Future<void> _create() async {
-    final name = await showPlaylistNameDialog(context, title: '新建歌单');
-    if (name == null || name.isEmpty) return;
-    MusicUserLibraryService.to.createPlaylist(name);
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      body: RefreshIndicator(
-        onRefresh: () =>
-            _browseKey.currentState?.reload() ?? Future.value(),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
+      body: Obx(() {
+        final lists = List<UserPlaylist>.of(
+          MusicUserLibraryService.to.playlists,
+        );
+        final favorites = List<MusicTrack>.of(
+          MusicFavoriteService.to.favorites,
+        );
+        return ListView(
           padding: EdgeInsets.only(
-              bottom: 90 + MediaQuery.paddingOf(context).bottom),
+            bottom: 90 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            MusicSectionTitle(
-              title: '我的歌单',
-              trailing: TextButton.icon(
-                onPressed: () => unawaited(_create()),
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('新建'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Row(
+                children: [
+                  Text(
+                    '我的歌单',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2EA05A),
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('新建歌单'),
+                    onPressed: () =>
+                        unawaited(showCreatePlaylistDialog(context)),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                    ),
+                    icon: const Icon(Icons.file_download_outlined, size: 17),
+                    label: const Text('导入'),
+                    onPressed: () =>
+                        unawaited(showImportPlaylistDialog(context)),
+                  ),
+                ],
               ),
             ),
-            _myPlaylists(),
-            Obx(() => LxPlatformChips(
-                  selected: lxCurrentPlatform.value,
-                  onSelected: (p) => lxCurrentPlatform.value = p,
-                )),
-            Obx(() => LxBrowseSections(
-                  key: _browseKey,
-                  platform: lxCurrentPlatform.value,
-                  chartsAsRows: true,
-                  onOpen: (ref) => unawaited(
-                      Get.to<void>(() => LxSongListPage.fromRef(ref: ref))),
-                )),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 14,
+                  crossAxisSpacing: 14,
+                  childAspectRatio: 0.72,
+                ),
+                itemCount: lists.length + 1,
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return _favoritesCard(context, favorites);
+                  }
+                  return _playlistCard(context, lists[i - 1]);
+                },
+              ),
+            ),
+            if (lists.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                  '还没有自建歌单，点「新建歌单」创建，或「导入」从播放列表、'
+                  '本地文件、网络歌单导入',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: AppColors.text3),
+                ),
+              ),
+          ],
+        );
+      }),
+    );
+  }
+
+  /// 我的收藏卡：点进收藏列表（音乐库收藏分区），播放直接整列播
+  Widget _favoritesCard(BuildContext context, List<MusicTrack> favorites) {
+    final cover = favorites
+        .map((t) => t.cover ?? '')
+        .firstWhere((c) => c.isNotEmpty, orElse: () => '');
+    return _cardShell(
+      cover: cover,
+      coverIcon: Icons.favorite_rounded,
+      coverIconColor: const Color(0xFFE05252),
+      name: '我的收藏',
+      count: favorites.length,
+      onTap: () => unawaited(
+        Get.to<void>(() => const MusicLibraryPage(initialTab: 0)),
+      ),
+      actions: [
+        _cardAction(
+          icon: Icons.play_arrow_rounded,
+          label: '播放',
+          onTap: () => unawaited(_playFavorites(favorites)),
+        ),
+        _cardAction(
+          icon: Icons.shuffle_rounded,
+          label: '随机',
+          onTap: () => unawaited(_playFavorites(favorites, shuffle: true)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _playFavorites(
+    List<MusicTrack> favorites, {
+    bool shuffle = false,
+  }) async {
+    if (favorites.isEmpty) {
+      SmartDialog.showToast('还没有收藏歌曲');
+      return;
+    }
+    final c = MusicController.to;
+    if (shuffle) {
+      c.setShuffle(true, remind: false);
+      await c.openFromFavorites(
+        startIndex: Random().nextInt(favorites.length),
+      );
+    } else {
+      c.selectMode(PlayRepeatMode.sequence, remind: false);
+      await c.openFromFavorites();
+    }
+  }
+
+  Widget _playlistCard(BuildContext context, UserPlaylist entry) {
+    return _cardShell(
+      cover: entry.cover,
+      name: entry.name,
+      count: entry.songs.length,
+      onTap: () => unawaited(
+        Get.to<void>(() => UserPlaylistDetailPage(playlistId: entry.id)),
+      ),
+      actions: [
+        _cardAction(
+          icon: Icons.play_arrow_rounded,
+          label: '播放',
+          onTap: () => unawaited(_playPlaylist(entry)),
+        ),
+        _cardAction(
+          icon: Icons.edit_outlined,
+          label: '编辑',
+          onTap: () => unawaited(showEditPlaylistDialog(context, entry)),
+        ),
+        _cardAction(
+          icon: Icons.delete_outline_rounded,
+          label: '删除',
+          onTap: () => unawaited(confirmDeletePlaylist(context, entry)),
+        ),
+        _cardAction(
+          icon: Icons.ios_share_rounded,
+          label: '导出',
+          onTap: () => unawaited(shareExportPlaylist(entry)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _playPlaylist(UserPlaylist entry) async {
+    try {
+      await playUserPlaylist(
+        entry,
+        shuffle: false,
+        play: playLxList,
+      );
+    } catch (e) {
+      SmartDialog.showToast('$e');
+    }
+  }
+
+  Widget _cardShell({
+    required String cover,
+    required String name,
+    required int count,
+    required VoidCallback onTap,
+    required List<Widget> actions,
+    IconData coverIcon = Icons.queue_music_rounded,
+    Color? coverIconColor,
+  }) {
+    return DsFocusable(
+      showBadge: false,
+      borderRadius: 16,
+      descendantsFocusable: true,
+      onActivate: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.bgSurface,
+            borderRadius: BorderRadius.circular(16),
+            border: AppColors.cardBorder,
+            boxShadow: AppColors.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox.expand(
+                    child: cover.isEmpty
+                        ? ColoredBox(
+                            color: AppColors.bgHover,
+                            child: Icon(
+                              coverIcon,
+                              size: 44,
+                              color: coverIconColor ?? AppColors.text3,
+                            ),
+                          )
+                        : LxCoverBox(cover: cover, size: 200),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '$count 首歌曲',
+                style: TextStyle(fontSize: 12, color: AppColors.text3),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: actions,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cardAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: AppColors.text2),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10.5, color: AppColors.text3),
+            ),
           ],
         ),
       ),
     );
-  }
-
-  Widget _myPlaylists() {
-    return Obx(() {
-      final lists = List<UserPlaylist>.of(
-          MusicUserLibraryService.to.playlists);
-      if (lists.isEmpty) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.bgHover.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '还没有自建歌单，点右上「新建」，再到搜索/榜单/播放页把歌加进来',
-              style: TextStyle(fontSize: 12.5, color: AppColors.text2),
-            ),
-          ),
-        );
-      }
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Column(
-          children: [for (final entry in lists) _myRow(entry)],
-        ),
-      );
-    });
-  }
-
-  Widget _myRow(UserPlaylist entry) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: DsFocusable(
-        showBadge: false,
-        borderRadius: 12,
-        descendantsFocusable: true,
-        onActivate: () => unawaited(Get.to<void>(
-            () => LxSongListPage.fromCustom(customId: entry.id))),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(Get.to<void>(
-              () => LxSongListPage.fromCustom(customId: entry.id))),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.bgSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: AppColors.cardBorder,
-              boxShadow: AppColors.cardShadow,
-            ),
-            child: Row(
-              children: [
-                LxCoverBox(cover: entry.cover, size: 52),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.text1,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${entry.songs.length} 首',
-                        style:
-                            TextStyle(fontSize: 12, color: AppColors.text2),
-                      ),
-                    ],
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: '歌单管理',
-                  icon: Icon(Icons.more_vert_rounded,
-                      size: 20, color: AppColors.text2),
-                  onSelected: (action) =>
-                      unawaited(_onAction(entry, action)),
-                  itemBuilder: (menuContext) => const [
-                    PopupMenuItem(value: 'rename', child: Text('重命名')),
-                    PopupMenuItem(value: 'delete', child: Text('删除歌单')),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _onAction(UserPlaylist entry, String action) async {
-    final svc = MusicUserLibraryService.to;
-    if (action == 'rename') {
-      final name = await showPlaylistNameDialog(
-        context,
-        title: '重命名歌单',
-        initial: entry.name,
-      );
-      if (name != null && name.isNotEmpty) {
-        svc.renamePlaylist(entry.id, name);
-      }
-      return;
-    }
-    if (action != 'delete') return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除歌单', style: TextStyle(fontSize: 16)),
-        content: Text('「${entry.name}」将被删除。'),
-        actions: [
-          dialogActionRow([
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('删除'),
-            ),
-          ]),
-        ],
-      ),
-    );
-    if (confirmed == true) svc.deletePlaylist(entry.id);
   }
 }
