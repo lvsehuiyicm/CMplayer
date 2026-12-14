@@ -121,7 +121,7 @@ class LxSourceEntry {
 /// 持久化、启停删除、按序解析 musicUrl/lyric/pic。
 ///
 /// 持久化：元数据列表 JSON 存 Pref（lxMusicSources），js 原文存
-/// appSupport/lx_sources/<id>.js——不新增 Hive 盒（storage.dart
+/// appSupport/lx_sources/id.js——不新增 Hive 盒（storage.dart
 /// 盒清单是启动期契约），文件+Pref 与 qjs 源缓存同思路。
 /// 不内置任何音源：全部由用户自己导入。
 class LxSourceService extends GetxService {
@@ -167,7 +167,7 @@ class LxSourceService extends GetxService {
 
   Future<String?> readScript(LxSourceEntry entry) async {
     final f = _fileOf(entry.id);
-    if (!await f.exists()) return null;
+    if (!f.existsSync()) return null;
     return f.readAsString();
   }
 
@@ -334,7 +334,7 @@ class LxSourceService extends GetxService {
     _persist();
     try {
       final f = _fileOf(entry.id);
-      if (await f.exists()) await f.delete();
+      if (f.existsSync()) await f.delete();
     } catch (_) {}
   }
 

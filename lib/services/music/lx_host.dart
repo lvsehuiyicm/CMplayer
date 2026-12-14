@@ -79,7 +79,7 @@ abstract final class LxHost {
           'source': source,
           'action': action,
           'info': {
-            if (quality != null) 'type': quality,
+            'type': ?quality,
             'musicInfo': musicInfo,
           },
         },

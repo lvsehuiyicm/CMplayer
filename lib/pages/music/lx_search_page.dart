@@ -388,7 +388,7 @@ class _LxSearchPageState extends State<LxSearchPage> {
                     width: 48,
                     height: 48,
                     child: info.img.isEmpty
-                        ? Container(
+                        ? ColoredBox(
                             color: AppColors.bgHover,
                             child: Icon(Icons.music_note_outlined,
                                 color: AppColors.text3),
