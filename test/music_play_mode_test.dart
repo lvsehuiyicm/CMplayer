@@ -112,8 +112,8 @@ void main() {
     });
 
     test('随机下移除后推进不越界', () {
-      final q = MusicQueue(tracks: List.of(tracks), index: 0, shuffle: true);
-      q.removeAt(1);
+      final q = MusicQueue(tracks: List.of(tracks), index: 0, shuffle: true)
+        ..removeAt(1);
       expect(q.nextAfterComplete(), inInclusiveRange(0, 1));
     });
   });
