@@ -28,7 +28,12 @@ import 'package:ds_player/pages/push/push_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/settings/settings_page.dart';
 import 'package:ds_player/pages/settings/source_manage_page.dart';
-import 'package:ds_player/pages/shell/shell_page.dart';
+import 'package:ds_player/pages/downloads/downloads_page.dart';
+import 'package:ds_player/pages/music/music_library_page.dart';
+import 'package:ds_player/pages/music/music_player_page.dart';
+import 'package:ds_player/pages/pro/pro_shell_page.dart';
+import 'package:ds_player/pages/reader/novel_reader_page.dart';
+import 'package:ds_player/pages/shelf/shelf_page.dart';
 import 'package:ds_player/pages/lab/lab_sniff_page.dart';
 import 'package:ds_player/pages/lab/sandbox_page.dart';
 import 'package:ds_player/pages/lab/shell_t4_page.dart';
@@ -37,6 +42,12 @@ import 'package:get/get.dart';
 
 abstract final class Routes {
   static const String shell = '/';
+  /// Pro 书架 / 阅读器 / 音乐播放页 / 我的音乐
+  static const String shelf = '/shelf';
+  static const String reader = '/reader';
+  static const String music = '/music';
+  static const String musicLib = '/music-lib';
+  static const String downloads = '/downloads';
   static const String detail = '/detail';
   static const String favorite = '/favorite';
   static const String history = '/history';
@@ -82,7 +93,20 @@ abstract final class Routes {
   // 转场动画期间会透出下层旧路由（「上个页面残影」，2026-10-04 根治）——
   // 转场中垫同源背景副本遮挡，动画结束 Offstage 露出全局背景层（见组件文档）
   static final List<GetPage> getPages = [
-    GetPage(name: shell, page: () => const RouteBackdrop(child: ShellPage())),
+    GetPage(name: shell, page: () => const RouteBackdrop(child: ProShellPage())),
+    GetPage(
+        name: shelf, page: () => const RouteBackdrop(child: ShelfPage())),
+    GetPage(
+        name: reader,
+        page: () => const RouteBackdrop(child: NovelReaderPage())),
+    GetPage(
+        name: music, page: () => const RouteBackdrop(child: MusicPlayerPage())),
+    GetPage(
+        name: musicLib,
+        page: () => const RouteBackdrop(child: MusicLibraryPage())),
+    GetPage(
+        name: downloads,
+        page: () => const RouteBackdrop(child: DownloadsPage())),
     GetPage(
         name: webFs,
         page: () => RouteBackdrop(

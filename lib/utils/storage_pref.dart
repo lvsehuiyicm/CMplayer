@@ -9,6 +9,7 @@ import 'package:ds_player/models/common/ui_form.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/audio_output_type.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/fullscreen_mode.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/hwdec_type.dart';
+import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/plugin/mpv_kernel/models/play_repeat.dart';
 import 'package:ds_player/plugin/player_kernel/kernel_id.dart';
 import 'package:ds_player/models/common/super_resolution_type.dart';
@@ -943,6 +944,102 @@ abstract final class Pref {
 
   static set readerAutoFullscreen(bool v) =>
       _setting.put(SettingBoxKey.readerAutoFullscreen, v);
+
+
+  /// 音乐悬浮球（默认开）——旧开关，仅作挂件形态迁移源
+  static bool get musicBallEnabled =>
+      _setting.get(SettingBoxKey.musicBallEnabled, defaultValue: true);
+
+  static set musicBallEnabled(bool v) =>
+      _setting.put(SettingBoxKey.musicBallEnabled, v);
+
+  /// 音乐迷你条（默认开）——旧开关，语义并入球态单击展开，仅作迁移源
+  static bool get musicMiniBarEnabled =>
+      _setting.get(SettingBoxKey.musicMiniBarEnabled, defaultValue: true);
+
+  static set musicMiniBarEnabled(bool v) =>
+      _setting.put(SettingBoxKey.musicMiniBarEnabled, v);
+
+  /// 前台挂件形态（MusicWidgetForm index；null=未写入 → 控制器走旧双开关迁移）
+  static int? get musicWidgetForm {
+    final v = _setting.get(SettingBoxKey.musicWidgetForm);
+    if (v is int && v >= 0) return v;
+    return null;
+  }
+
+  static set musicWidgetForm(int? v) =>
+      _setting.put(SettingBoxKey.musicWidgetForm, v ?? -1);
+
+  /// 音乐循环模式（PlayRepeatMode index，独立于视频播放的 playRepeatMode）
+  static int get musicRepeatMode =>
+      _setting.get(SettingBoxKey.musicRepeatMode,
+          defaultValue: PlayRepeatMode.listLoop.index);
+
+  static set musicRepeatMode(int v) =>
+      _setting.put(SettingBoxKey.musicRepeatMode, v);
+
+  /// 音乐随机开关
+  static bool get musicShuffle =>
+      _setting.get(SettingBoxKey.musicShuffle, defaultValue: false);
+
+  static set musicShuffle(bool v) =>
+      _setting.put(SettingBoxKey.musicShuffle, v);
+
+  /// 音乐悬浮球位置（相对比例 [dx, dy]）
+  static List<double>? get musicFabPos {
+    final v = _setting.get(SettingBoxKey.musicFabPos);
+    if (v is List && v.length >= 2) return List<double>.from(v);
+    return null;
+  }
+
+  static set musicFabPos(List<double>? v) =>
+      _setting.put(SettingBoxKey.musicFabPos, v);
+
+  /// 后台灵动岛悬浮窗（岛形胶囊形态退后台在挖孔处保留岛；需悬浮窗授权）
+  static bool get musicIslandBg =>
+      _setting.get(SettingBoxKey.musicIslandBg, defaultValue: false);
+
+  static set musicIslandBg(bool v) =>
+      _setting.put(SettingBoxKey.musicIslandBg, v);
+
+  /// 系统通知权限已主动申请标记（Android 13+，MediaNotif 消费，见其类注释）
+  static bool get musicNotifAsked =>
+      _setting.get(SettingBoxKey.musicNotifAsked, defaultValue: false);
+
+  static set musicNotifAsked(bool v) =>
+      _setting.put(SettingBoxKey.musicNotifAsked, v);
+
+  /// 本地音乐目录（升级篇 §6.1）：'' = 未设置 → LocalMusicService 按平台
+  /// 解析默认（不落盘）。下载目录 = 扫描目录，同键双义
+  static String get musicLocalDir =>
+      _setting.get(SettingBoxKey.musicLocalDir, defaultValue: '');
+
+  static set musicLocalDir(String v) =>
+      _setting.put(SettingBoxKey.musicLocalDir, v);
+
+  /// 音乐雷达预设位置开关（升级篇 §9.3）：目录 md5 → bool 的 JSON 串，
+  /// 缺项默认全开；空串/解析失败 = 全开
+  static Map<String, bool> get musicRadarPresets {
+    final raw = _setting.get(SettingBoxKey.musicRadarPresets);
+    if (raw is String && raw.isNotEmpty) {
+      final json = JsonUtils.parseStrict(raw);
+      if (json is Map) {
+        return json.map((k, v) => MapEntry(k.toString(), v == true));
+      }
+    }
+    return const {};
+  }
+
+  static set musicRadarPresets(Map<String, bool> v) => _setting.put(
+      SettingBoxKey.musicRadarPresets,
+      v.isEmpty ? '' : jsonEncode(v));
+
+  /// 音乐雷达自定义扫描目录（升级篇 §9.7「管理扫描位置」）：JSON 字符串列表
+  static String get radarCustomDirs =>
+      _setting.get(SettingBoxKey.musicRadarCustomDirs, defaultValue: '');
+
+  static set radarCustomDirs(String v) =>
+      _setting.put(SettingBoxKey.musicRadarCustomDirs, v);
 
   static bool get pipNoDanmaku =>
       _setting.get(SettingBoxKey.pipNoDanmaku, defaultValue: false);

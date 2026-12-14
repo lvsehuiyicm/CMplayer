@@ -171,11 +171,16 @@ abstract final class BoxBackups {
   static final video = BoxBackup('video');
   static final historyWord = BoxBackup('historyWord');
   static final favorite = BoxBackup('favorite');
+  // Pro：小说书架 / 音乐收藏（原版六箱 L1 防损恢复）
+  static final novelShelf = BoxBackup('novelShelf');
+  static final musicFav = BoxBackup('musicFav');
   static List<BoxBackup> get all => [
         setting,
         video,
         historyWord,
         favorite,
+        novelShelf,
+        musicFav,
       ];
 
   /// 按 box 名取实例（测试隔离 helper 用；site/history 走门面不在此表）

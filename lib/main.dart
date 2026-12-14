@@ -19,6 +19,15 @@ import 'package:ds_player/services/automation/debug_automation.dart';
 import 'package:ds_player/services/history_service.dart';
 import 'package:ds_player/services/media/image_cache.dart';
 import 'package:ds_player/services/player/audio_session.dart';
+import 'package:audio_service/audio_service.dart' as mas;
+import 'package:ds_player/pages/music/music_overlay_host.dart';
+import 'package:ds_player/services/media/novel_download_service.dart';
+import 'package:ds_player/services/music/local_music_service.dart';
+import 'package:ds_player/services/music/music_controller.dart';
+import 'package:ds_player/services/music/music_download_service.dart';
+import 'package:ds_player/services/music/music_favorite_service.dart';
+import 'package:ds_player/services/music/music_media_handler.dart';
+import 'package:ds_player/services/music/music_radar_service.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/automation/desktop_tray.dart';
 import 'package:ds_player/services/t4/t4_client.dart';
@@ -376,6 +385,8 @@ Future<void> _bootstrap() async {
   // 同点——各 service 注册（onInit 读箱）之前
   for (final b in [
     BoxBackups.favorite,
+    BoxBackups.novelShelf,
+    BoxBackups.musicFav,
   ]) {
     final n = b.restoreIfNeeded();
     if (n > 0) debugPrint('[box-backup] restored ${b.boxName}: $n entries');
@@ -386,8 +397,14 @@ Future<void> _bootstrap() async {
     ..put(SiteController())
     ..put(FavoriteService())
     ..put(HistoryService())
+    ..put(NovelDownloadService())
     ..put(ParseManager())
     ..put(PyIncomingService()) // 外部「用 DsPlayer 打开」py 文件的接收端
+    ..put(MusicFavoriteService())
+    ..put(LocalMusicService())
+    ..put(MusicDownloadService())
+    ..put(MusicRadarService())
+    ..put(MusicController())
     ..put(CastService()); // DLNA 投屏控制点（docs/player/DLNA-CAST-DESIGN.md）
 
   T4Request.init();
@@ -417,6 +434,29 @@ Future<void> _bootstrap() async {
       // （TV→横屏模式）与焦点高亮策略都依赖它；失败兜底 false 不阻塞
       await PlatformUtils.initFormFactor();
       await setupAudioSession();
+      // audio_service 必须在 runApp 前完成（Pro 音乐）：通知栏「音乐播放」
+      // 渠道 + 暂停不退出前台服务态；失败兜底不阻塞启动
+      try {
+        MusicMediaHandler.attach(
+          await mas.AudioService.init(
+            builder: MusicMediaHandler.new,
+            config: const mas.AudioServiceConfig(
+              // v2（MainActivity.ensureMusicNotificationChannel 预占坑配套）：
+              // 换新 ID 由原生预创建 DEFAULT+PUBLIC，audio_service 见同 ID
+              // 存在即跳过创建。改渠道 ID 必须两处同步。
+              androidNotificationChannelId: 'com.dsplayer.music.v2',
+              androidNotificationChannelName: '音乐播放',
+              // ongoing=false + stopForegroundOnPause=false：暂停即
+              // stopForeground 会冻结进程、通知按钮失效；通知可被滑除，
+              // 下次状态变化自动重建
+              androidNotificationOngoing: false,
+              androidStopForegroundOnPause: false,
+            ),
+          ),
+        );
+      } catch (e) {
+        debugPrint('AudioService.init failed: $e');
+      }
     }
     // 界面模式方向锁（docs/ui/TV-FOCUS-NAV-DESIGN.md §3.1）：竖屏解析
     // 维持既有平板 horizontalScreen 分支（零回归），横屏模式锁双横向
@@ -797,7 +837,9 @@ class MyApp extends StatelessWidget {
     // 悬浮日志层必须在本层 MediaQuery 覆盖之内（§4.4）：挂外面拿不到
     // uiScale/textScaler 缩放后的尺寸，用户设了缩放会按钮/窗口错位
     return LogOverlayHost(
-      child: AppBackground.globalWrapper(context, child),
+      child: MusicOverlayHost(
+        child: AppBackground.globalWrapper(context, child),
+      ),
     );
   }
 

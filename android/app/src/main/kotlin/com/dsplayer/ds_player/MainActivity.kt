@@ -1,6 +1,9 @@
 package com.dsplayer.ds_player
 
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -15,7 +18,7 @@ import android.view.WindowManager
 import android.util.Rational
 import android.Manifest
 import androidx.core.app.NotificationManagerCompat
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -27,7 +30,9 @@ import com.dsplayer.ds_player.qjs.QjsEngineBridge
 import com.dsplayer.ds_player.kernel_bridge.FfmpegDecoderLoader
 import com.dsplayer.ds_player.kernel_bridge.KernelBridgeHost
 
-class MainActivity : FlutterActivity() {
+// AudioServiceActivity（Pro 音乐）：音乐前台服务/媒体会话宿主，
+// 其父类即 FlutterActivity，原有 override 全部保留
+class MainActivity : AudioServiceActivity() {
     private var engineRef: FlutterEngine? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -40,6 +45,33 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        ensureMusicNotificationChannel()
+    }
+
+    /**
+     * 媒体通知渠道预占坑（Pro 音乐锁屏显示）：audio_service 创建渠道写死
+     * IMPORTANCE_LOW 且不设 lockscreenVisibility，LOW 渠道部分 ROM 锁屏
+     * 不显示。渠道属性在 O+ 固化，故换新 ID com.dsplayer.music.v2 并在此
+     * 预创建 IMPORTANCE_DEFAULT + VISIBILITY_PUBLIC；audio_service 侧见
+     * 同 ID 存在即跳过创建。Dart 侧 config 的
+     * androidNotificationChannelId 与此同步，勿只改一处。
+     */
+    private fun ensureMusicNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            val channel = NotificationChannel(
+                MUSIC_NOTIFICATION_CHANNEL_ID,
+                "音乐播放",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC)
+            channel.setDescription("音乐播放控制")
+            manager.createNotificationChannel(channel)
+            manager.deleteNotificationChannel("com.dsplayer.music")
+        } catch (_: Exception) {
+            // 渠道准备失败不阻塞启动：audio_service 会按 config 兜底自建
         }
     }
 
@@ -93,6 +125,10 @@ class MainActivity : FlutterActivity() {
     private val qjsEngineBridge by lazy { QjsEngineBridge(applicationContext) }
 
     companion object {
+        // 媒体通知渠道 ID（ensureMusicNotificationChannel 预占坑；与 main.dart
+        // AudioServiceConfig.androidNotificationChannelId 双处同步，勿只改一处）
+        const val MUSIC_NOTIFICATION_CHANNEL_ID = "com.dsplayer.music.v2"
+
         // 图片原生下载池（进程级常驻，docs/infra/IMAGE-PY-PERF-DEV-PLAN.md T5）：
         // 池尺寸防线程创建抖动，并发与池尺寸统一经 setImageWorkers 热调整
         // （docs/ui/VOD-PERF-OPT-DESIGN.md P0-3：Dart 侧并发 = imageWorkers，
@@ -186,6 +222,12 @@ class MainActivity : FlutterActivity() {
                 it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         } == true
         if (foreground) startService(intent) else startForegroundService(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 回前台强制收后台岛（IslandOverlay 悬浮窗兜底收起，防与前台岛叠影）
+        IslandOverlay.forceHideIfShowing()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -863,8 +905,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // 播放诊断环境快照（docs/player/HARMONY-DIAG-DESIGN.md §4.2）：只读 Build
-        // 设备信息，鸿蒙 4.2 远程排查用（.os.Build 不可变，无隐私敏感项）
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/device_info")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -935,6 +975,57 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }.start()
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 后台灵动岛悬浮窗桥（docs/music/MUSIC-BALL-FUSION-DESIGN.md §七）：权限探测/
+        // 授权跳转 + 退后台呈现/回前台收岛 + 后台期间曲目与播放态跟随
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/island")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isPermission" -> result.success(IslandOverlay.isPermission(this))
+                    "requestPermission" -> {
+                        IslandOverlay.requestPermission(this)
+                        result.success(true)
+                    }
+                    "show", "update" -> {
+                        val title = call.argument<String>("title") ?: ""
+                        val cover = call.argument<String>("cover")
+                        val playing = call.argument<Boolean>("playing") ?: false
+                        if (call.method == "show") {
+                            IslandOverlay.show(applicationContext, title, cover, playing)
+                        } else {
+                            IslandOverlay.update(applicationContext, title, cover, playing)
+                        }
+                        result.success(true)
+                    }
+                    "hide" -> {
+                        IslandOverlay.hide()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 系统通知权限桥（Android 13+ POST_NOTIFICATIONS，音乐媒体通知）：
+        // targetSdk 28 的一次性系统弹窗点拒后永不重弹，Dart 侧 MediaNotif 在
+        // 起播时经此通道探测/申请（每次安装只主动弹一次，见 MediaNotif 注释）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dsplayer/media_notif")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isEnabled" -> result.success(
+                        // NotificationManagerCompat 兼容 API < 24（恒 true），免版本判断
+                        Build.VERSION.SDK_INT < 33 ||
+                            NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    )
+                    "request" -> {
+                        // 结果不回调：授予后下一轮 notify（进度 1s 节流）即重评显示，
+                        // Dart 侧以 Pref.musicNotifAsked 防重入
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            requestPermissions(
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x7004)
+                        }
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

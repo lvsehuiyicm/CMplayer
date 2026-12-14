@@ -14,6 +14,10 @@ abstract final class GStorage {
   static late Box<dynamic> site;
   static late Box<dynamic> history;
   static late Box<dynamic> favorite;
+  // Pro：小说书架 / 音乐收藏 / 本地音乐（原版 DsPlayer 盒名恢复）
+  static late Box<dynamic> novelShelf;
+  static late Box<dynamic> musicFav;
+  static late Box<dynamic> musicLocal;
 
   /// hive 目录绝对路径（init 时赋值；崩溃兜底备份文件放其父目录——
   /// 与数据同区、同步可得，测试传 dir 即天然隔离）
@@ -206,6 +210,9 @@ abstract final class GStorage {
       }),
       _openSafe('favorite', hivePath, () => Hive.openBox('favorite')),
       _openSafe('webStore', hivePath, () => Hive.openBox('webStore')),
+      _openSafe('novelShelf', hivePath, () => Hive.openBox('novelShelf')),
+      _openSafe('musicFav', hivePath, () => Hive.openBox('musicFav')),
+      _openSafe('musicLocal', hivePath, () => Hive.openBox('musicLocal')),
     ]);
     setting = results[0];
     localCache = results[1];
@@ -215,6 +222,9 @@ abstract final class GStorage {
     history = results[5];
     favorite = results[6];
     webStore = results[7];
+    novelShelf = results[8];
+    musicFav = results[9];
+    musicLocal = results[10];
   }
 
   /// 搜索历史（最近在前，去重）
@@ -281,6 +291,9 @@ abstract final class GStorage {
     site.compact(),
     history.compact(),
     favorite.compact(),
+    novelShelf.compact(),
+    musicFav.compact(),
+    musicLocal.compact(),
   ]);
 
   // G1（R10 高危死代码）：clear() / importAllSettings / importAllJsonSettings /

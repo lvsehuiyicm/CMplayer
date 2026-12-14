@@ -2,7 +2,7 @@ name: ds_player
 description: "CMplayer - AI 多功能智能规则聚合壳子（规则编辑 · 运行环境管理）"
 publish_to: "none"
 
-version: 3.0.9+326
+version: 0.0.1+1
 
 environment:
   sdk: ">=3.13.0"
@@ -54,6 +54,10 @@ dependencies:
       url: https://github.com/bggRGjQaUbCoE/canvas_danmaku.git
       ref: 275046d8647a6a26cba1d0dadb9e28688cb3dbf1 # main（钉 commit：分支名需联网解析，弱网必挂）
   audio_session: ^0.2.2
+  # Pro 音乐：后台播放/通知栏（audio_service）+ Android 音频内核（just_audio），
+  # 版本钉死与原版 DsPlayer 一致防 API 漂移
+  audio_service: 0.18.19
+  just_audio: 0.10.6
   flutter_volume_controller: ^2.0.0
   screen_brightness_platform_interface: ^2.1.0
   wakelock_plus: ^1.2.8

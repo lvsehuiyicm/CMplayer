@@ -18,11 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// 失败在 CI 里不可见、只在真机表现为「插件装了用不了」。这条守卫把它变成
 /// 提交前的红灯。
 void main() {
-  // CMplayer 只用一把 keystore（debug.keystore）签全部包，release 与 debug 同指纹
+  // CMplayer Pro 只用一把独立 keystore（android/app/pro.p12）签全部包，release 与 debug 同指纹
   const releaseCert =
-      'b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d';
+      '23823569973994a6a7ff3e82818db89be678416c4f29b69c76994b730cbfaa7d';
   const debugCert =
-      'b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d';
+      '23823569973994a6a7ff3e82818db89be678416c4f29b69c76994b730cbfaa7d';
 
   /// 原样读取（标识符/类名断言用——小写化会丢掉驼峰）
   String readRaw(String rel) {

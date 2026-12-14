@@ -47,8 +47,8 @@ object PluginTrust {
      * 放在 dex 里不带出新的可攻击面。
      */
     private val PINNED = setOf(
-        // CMplayer 签名（xu 的 keystore；主程序与插件同签）
-        "b08bbcbf6a694b39bfeca8caf02619bbb0b8b726ebbc42564b74af478975677d",
+        // CMplayer Pro 签名（独立 keystore android/app/pro.p12；主程序与插件同签）
+        "23823569973994a6a7ff3e82818db89be678416c4f29b69c76994b730cbfaa7d",
     )
 
     /**

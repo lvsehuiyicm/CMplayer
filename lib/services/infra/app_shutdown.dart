@@ -4,6 +4,7 @@ import 'package:ds_player/services/binary_plugin/binary_plugin_manager.dart';
 import 'package:ds_player/services/binary_plugin/service_manager.dart';
 import 'package:ds_player/services/cast/cast_service.dart';
 import 'package:ds_player/services/gateway/local_gateway.dart';
+import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/py_plugin/py_worker_client.dart';
 import 'package:ds_player/utils/data_guard.dart';
 import 'package:ds_player/utils/storage.dart';
@@ -53,6 +54,10 @@ abstract final class AppShutdown {
       }
     }
 
+    // 音乐停播清队列（Pro 音乐消费者先停）
+    if (Get.isRegistered<MusicController>()) {
+      await guard('music', MusicController.to.stopAndClear);
+    }
     // DLNA 投屏断开（释放 SSDP 与设备连接，避免局域网残留控制点）
     if (Get.isRegistered<CastService>()) {
       await guard('cast', CastService.to.disconnect);

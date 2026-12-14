@@ -1,0 +1,811 @@
+import 'package:ds_player/utils/box_backup.dart';
+import 'package:ds_player/utils/json_utils.dart';
+import 'dart:async' show TimeoutException, unawaited;
+import 'dart:convert' show jsonEncode, utf8;
+import 'dart:io' show Directory, File;
+
+import 'package:crypto/crypto.dart' show sha1;
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/services/t4/play_resolver.dart';
+import 'package:ds_player/services/t4/t4_client.dart';
+import 'package:ds_player/services/site/site_service.dart';
+import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
+import 'package:ds_player/utils/storage.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:get/get.dart';
+import 'package:path/path.dart' as path;
+
+/// 章节下载状态（novelShelf 逐章模型，docs/reader/READER-DESIGN.md §八 P2）
+abstract final class ChapterStatus {
+  static const int pending = 0; // 待下载
+  static const int done = 1; // 已下载
+  static const int failed = 2; // 下载失败（可重试）
+  static const int excluded = 3; // 选章时未勾选（不入队）
+}
+
+/// 书架条目类型（docs/reader/BOOKSHELF-DESIGN.md §3.1/§3.3）
+abstract final class ShelfKind {
+  /// 下载书（站源离线下载；旧数据缺省值）
+  static const String shelf = 'shelf';
+
+  /// 本地导入（txt 导入按章切文件，site 为空）
+  static const String local = 'local';
+
+  /// 在线收藏联动条目（仅元数据，点击跳详情，下载后升级为 shelf）
+  static const String online = 'online';
+}
+
+/// 书架条目/下载任务元数据（novelShelf box value，docs/reader/READER-DESIGN.md §5.1）。
+/// 正文不进 Hive：`<appSupport>/novels/<key>/<章序>.txt` 一章一文件；
+/// 章节名 + 逐章状态在 `<dir>/chapters.json`（防 Hive 大字段膨胀与整箱写坏）。
+class NovelShelfItem {
+  /// box key = sha1(siteKey:vodId)；本地书 = `local_<id>`
+  final String key;
+  final Map site;
+  final String vodId;
+  final String vodName;
+  final String vodPic;
+  final String author;
+
+  /// 条目类型：shelf 下载书 / local 本地导入 / online 在线收藏（§BOOKSHELF）
+  String kind;
+
+  /// 内容形态（书架筛选维）：'novel' / 'comic'（在线条目按源类型判定写入，
+  /// 下载书/本地导入恒 novel——漫画下载不在本期范围）
+  String sourceKind;
+
+  /// 收藏关联标记（统一书柜：取消收藏时纯在线条目删除，已有内容的仅摘标记）
+  bool favMark;
+
+  /// 章节总数（追更追加新章时可变）
+  int chapterTotal;
+  final int lineIndex;
+
+  /// 逐章状态（与 chapters.json 的 status 同步；空 = 旧前缀模型待迁移）
+  List<int> chapterStatus;
+
+  /// 兼容字段：已下章数（= chapterStatus 里 done 的数量；旧版本 UI 依赖）
+  int downloadedUpTo;
+  String status; // downloading | paused | done | failed | partial
+  int lastReadChapter;
+  double lastReadRatio;
+  final int shelfTime;
+
+  NovelShelfItem({
+    required this.key,
+    required this.site,
+    required this.vodId,
+    required this.vodName,
+    required this.vodPic,
+    required this.author,
+    this.kind = ShelfKind.shelf,
+    this.sourceKind = 'novel',
+    this.favMark = false,
+    required this.chapterTotal,
+    required this.lineIndex,
+    List<int>? chapterStatus,
+    this.downloadedUpTo = 0,
+    this.status = 'paused',
+    this.lastReadChapter = 0,
+    this.lastReadRatio = 0,
+    required this.shelfTime,
+  }) : chapterStatus = chapterStatus ?? const [];
+
+  // ===== 逐章状态派生（UI 只读这些，不直接摸 chapterStatus）=====
+  int get doneCount =>
+      chapterStatus.where((s) => s == ChapterStatus.done).length;
+  int get failedCount =>
+      chapterStatus.where((s) => s == ChapterStatus.failed).length;
+  int get pendingCount =>
+      chapterStatus.where((s) => s == ChapterStatus.pending).length;
+
+  /// 队列还有活干吗（待下 > 0 才需要 downloading）
+  bool get hasPending => pendingCount > 0;
+
+  factory NovelShelfItem.fromJson(Map<String, dynamic> json) =>
+      NovelShelfItem(
+        key: json['key'] as String,
+        site: Map<String, dynamic>.from(json['site'] as Map),
+        vodId: json['vodId'] as String? ?? '',
+        vodName: json['vodName'] as String? ?? '',
+        vodPic: json['vodPic'] as String? ?? '',
+        author: json['author'] as String? ?? '',
+        kind: json['kind'] as String? ?? ShelfKind.shelf,
+        sourceKind: json['sourceKind'] as String? ?? 'novel',
+        favMark: json['favMark'] as bool? ?? false,
+        chapterTotal: json['chapterTotal'] as int? ?? 0,
+        lineIndex: json['lineIndex'] as int? ?? 0,
+        chapterStatus: (json['chapterStatus'] as List?)
+            ?.map((e) => (e as num).toInt())
+            .toList(),
+        downloadedUpTo: json['downloadedUpTo'] as int? ?? 0,
+        status: json['status'] as String? ?? 'paused',
+        lastReadChapter: json['lastReadChapter'] as int? ?? 0,
+        lastReadRatio: (json['lastReadRatio'] as num?)?.toDouble() ?? 0,
+        shelfTime: json['shelfTime'] as int? ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'site': site,
+        'vodId': vodId,
+        'vodName': vodName,
+        'vodPic': vodPic,
+        'author': author,
+        'kind': kind,
+        'sourceKind': sourceKind,
+        'favMark': favMark,
+        'chapterTotal': chapterTotal,
+        'lineIndex': lineIndex,
+        'chapterStatus': chapterStatus,
+        'downloadedUpTo': doneCount, // 落盘时始终与逐章状态对齐（兼容旧 UI）
+        'status': status,
+        'lastReadChapter': lastReadChapter,
+        'lastReadRatio': lastReadRatio,
+        'shelfTime': shelfTime,
+      };
+}
+
+/// 小说离线下载服务（docs/reader/READER-DESIGN.md §5.2 + §八 P2）：
+/// 任务队列串行逐章（并发 1 对源友好）；**逐章状态模型**——失败章标记跳过
+/// 继续后续章（解「一个坏章卡死整本」），任务收尾按失败章派生 partial；
+/// 断点续传（已存在章节文件跳过）；暂停 = 停止取队不删文件。
+/// 备份纪律：novelShelf 元数据首期**不进** SiteBackup JSON（正文文件
+/// 本就不进），丢失影响 = 书架清空需重新下载，文档明示（§5.3 评估结论）。
+class NovelDownloadService extends GetxService {
+  static NovelDownloadService get to => Get.find();
+
+  /// UI 订阅源：key → item（与 novelShelf box 同步）
+  final items = RxMap<String, NovelShelfItem>();
+
+  /// 会话内章节表缓存（重启恢复任务时重新 detail 填充）
+  final Map<String, List<T4Episode>> _episodes = {};
+
+  /// 书架 key → 线路名（T4 协议的 flag=playFrom 段）：逐章 play 传参用。
+  /// 阅读链恒传 playFlag（detail_controller 三处 resolve），下载链此前
+  /// 硬编码空串——多线路源 playerContent 按 flag 分线路会拿错/拿空
+  /// （2026-10-10 补齐）。会话级内存：重启后 _resumeInterrupted 从 detail
+  /// 重拉时回填，无需持久化
+  final Map<String, String> _lineFlags = {};
+
+  /// 串行队列（并发 1）
+  final List<String> _queue = [];
+  String? _runningKey;
+  bool _stopped = false;
+
+  /// 下载速度采样：key → 最近若干章完成时间戳（进度条旁速度/剩余估算）
+  final Map<String, List<DateTime>> _speedStamps = {};
+
+  static String shelfKey(String siteKey, String vodId) =>
+      sha1.convert(utf8.encode('$siteKey:$vodId')).toString();
+
+  /// 正文目录：`<appSupport>/novels/<key>`
+  static Directory bookDir(String key) {
+    final dir = Directory(path.join(appSupportDirPath, 'novels', key));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return dir;
+  }
+
+  static File chapterFile(String key, int index) =>
+      File(path.join(bookDir(key).path, '$index.txt'));
+
+  static File chaptersMetaFile(String key) =>
+      File(path.join(bookDir(key).path, 'chapters.json'));
+
+  // ===== 纯函数（单测覆盖，test/reader_download_test.dart）=====
+
+  /// 旧前缀模型 → 逐章状态迁移：前 downloadedUpTo 个视为已下，其余待下
+  static List<int> migrateChapterStatus({
+    required int total,
+    required int downloadedUpTo,
+  }) {
+    final done = downloadedUpTo.clamp(0, total);
+    return [
+      for (var i = 0; i < total; i++)
+        i < done ? ChapterStatus.done : ChapterStatus.pending,
+    ];
+  }
+
+  /// 选章 → 状态数组：selection 为 null = 全部；previous 有值时保留
+  /// 既有 done/failed 语义（重复下载不重下已成功章），只调整勾选范围
+  static List<int> initialStatusFor({
+    required int total,
+    List<int>? selection,
+    List<int>? previous,
+  }) {
+    final inRange =
+        selection?.toSet();
+    return [
+      for (var i = 0; i < total; i++)
+        if (inRange != null && !inRange.contains(i))
+          ChapterStatus.excluded
+        else if (previous != null &&
+            i < previous.length &&
+            (previous[i] == ChapterStatus.done ||
+                previous[i] == ChapterStatus.failed))
+          previous[i]
+        else
+          ChapterStatus.pending,
+    ];
+  }
+
+  /// 任务收尾状态派生：有失败章 → partial；无待下 → done（excluded 不算
+  /// 待办）；其余 → paused
+  static String deriveTaskStatus(List<int> status) {
+    if (status.any((s) => s == ChapterStatus.failed)) return 'partial';
+    if (!status.any((s) => s == ChapterStatus.pending)) return 'done';
+    return 'paused';
+  }
+
+  /// 下载速度（章/分钟）：按最近完成时间戳的首尾差估算；样本 <2 或时间跨
+  /// 度过短返回 null（显示不出来比显示 0 好）
+  static double? chaptersPerMin(List<DateTime> stamps) {
+    if (stamps.length < 2) return null;
+    final sorted = stamps.toList()..sort();
+    final seconds =
+        sorted.last.difference(sorted.first).inMilliseconds / 1000;
+    if (seconds < 5) return null;
+    return (stamps.length - 1) / (seconds / 60);
+  }
+
+  // ===== 章节元数据读写 =====
+
+  /// 章节名列表（离线阅读章节表；兼容旧 List 与新 {names, status} 两种格式）
+  static List<String> loadChapterNames(String key) {
+    try {
+      final f = chaptersMetaFile(key);
+      if (!f.existsSync()) return const [];
+      final raw = JsonUtils.parseStrict(f.readAsStringSync());
+      if (raw is List) return raw.whereType<String>().toList();
+      if (raw is Map && raw['names'] is List) {
+        return (raw['names'] as List).whereType<String>().toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// 逐章状态（chapters.json 的 status；缺文件/旧格式返回空 = 待迁移）
+  static List<int> loadChapterStatuses(String key) {
+    try {
+      final f = chaptersMetaFile(key);
+      if (!f.existsSync()) return const [];
+      final raw = JsonUtils.parseStrict(f.readAsStringSync());
+      if (raw is Map && raw['status'] is List) {
+        return (raw['status'] as List).map((e) => (e as num).toInt()).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// 章节名 + 状态全量落盘（覆盖式，章名/状态以最新队列为准）
+  static Future<void> writeChapterMeta(
+    String key,
+    List<String> names,
+    List<int> statuses,
+  ) async {
+    try {
+      await chaptersMetaFile(key).writeAsString(
+        jsonEncode({'names': names, 'status': statuses}),
+        flush: true,
+      );
+    } catch (_) {}
+  }
+
+  /// 是否已有第 [index] 章正文
+  static bool hasChapter(String key, int index) =>
+      chapterFile(key, index).existsSync();
+
+  /// 读章正文（离线渲染用）
+  static Future<String?> readChapter(String key, int index) async {
+    try {
+      final f = chapterFile(key, index);
+      if (!f.existsSync()) return null;
+      return await f.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void onInit() {
+    super.onInit();
+    _loadFromBox();
+    unawaited(_resumeInterrupted());
+  }
+
+  /// 备份恢复后的重载入口（BACKUP-RESTORE §5.5 分发重载）：重建书架内存态。
+  /// 正在进行的下载任务引用旧 item 对象，属恢复与下载并发的低概率竞态，
+  /// 不做暂停编排（恢复是重操作，用户不会边下边恢复）
+  void reloadFromBox() => _loadFromBox();
+
+  void _loadFromBox() {
+    items
+      ..clear()
+      ..addAll({
+        for (final e in GStorage.novelShelf.toMap().entries)
+          e.key as String:
+              NovelShelfItem.fromJson(Map<String, dynamic>.from(e.value as Map)),
+      });
+    // 旧前缀模型迁移：chapterStatus 空 → 按 downloadedUpTo 前缀生成并落盘
+    for (final item in items.values) {
+      if (item.chapterStatus.isEmpty && item.chapterTotal > 0) {
+        item.chapterStatus = migrateChapterStatus(
+          total: item.chapterTotal,
+          downloadedUpTo: item.downloadedUpTo,
+        );
+        _persist(item);
+      }
+    }
+  }
+
+  void _persist(NovelShelfItem item) {
+    GStorage.novelShelf.put(item.key, item.toJson());
+    items[item.key] = item;
+    items.refresh();
+    // L1 防损拍点（G2c）：下载期每章都会 _persist，BoxBackup 内部 60s 节流
+    BoxBackups.novelShelf.save();
+  }
+
+  /// 启动下载/收进书架（详情页「下载」选章入口 / 阅读器顶栏「下载整本」）。
+  /// [episodes] 当前线路完整章节表（含章名，写 chapters.json）；
+  /// [lineName] 当前线路名（T4 协议的 flag=playFrom 段——逐章 play 必传，
+  /// 多线路源的 playerContent 按 flag 分线路，空 flag 会拿错/拿空播放信息）；
+  /// [indices] 选中的章节序号（null = 全部；追加新章节时保留既有状态）。
+  Future<NovelShelfItem> startDownload({
+    required SiteTuple tuple,
+    required String vodId,
+    required String vodName,
+    required String vodPic,
+    required String author,
+    required int lineIndex,
+    required String lineName,
+    required List<T4Episode> episodes,
+    List<int>? indices,
+  }) async {
+    final key = shelfKey(tuple.key, vodId);
+    final prev = items[key]?.chapterStatus;
+    final item = items[key] ??
+        NovelShelfItem(
+          key: key,
+          site: tuple.toMap(),
+          vodId: vodId,
+          vodName: vodName,
+          vodPic: vodPic,
+          author: author,
+          chapterTotal: episodes.length,
+          lineIndex: lineIndex,
+          shelfTime: DateTime.now().millisecondsSinceEpoch,
+        );
+    // ignore: cascade_invocations
+    item
+      ..chapterTotal = episodes.length
+      ..chapterStatus = initialStatusFor(
+        total: episodes.length,
+        selection: indices,
+        previous: prev,
+      )
+      ..status = 'downloading';
+    _episodes[key] = episodes;
+    _lineFlags[key] = lineName;
+    // 章节名 meta 全量落盘（覆盖式，章名以最新 detail 为准）
+    await writeChapterMeta(
+        key, [for (final e in episodes) e.name], item.chapterStatus);
+    _persist(item);
+    _enqueue(key);
+    return item;
+  }
+
+  void pause(String key) {
+    final item = items[key];
+    if (item == null || item.status == 'done' || item.status == 'partial') {
+      return;
+    }
+    item.status = 'paused';
+    _persist(item);
+    _queue.remove(key);
+    if (_runningKey == key) _runningKey = null; // 循环检测到即退出
+  }
+
+  void resume(String key) {
+    final item = items[key];
+    if (item == null || !item.hasPending) return;
+    item.status = 'downloading';
+    _persist(item);
+    _enqueue(key);
+  }
+
+  /// 重试全部失败章（任务卡「重试失败章」/ DebugAutomation download retry_failed）
+  void retryFailed(String key) {
+    final item = items[key];
+    if (item == null || item.failedCount == 0) return;
+    for (var i = 0; i < item.chapterStatus.length; i++) {
+      if (item.chapterStatus[i] == ChapterStatus.failed) {
+        item.chapterStatus[i] = ChapterStatus.pending;
+      }
+    }
+    unawaited(_writeStatus(key, item));
+    item.status = 'downloading';
+    _persist(item);
+    _enqueue(key);
+  }
+
+  /// 清空书架：停队 + 删全部记录/正文目录
+  Future<void> clearAll() async {
+    for (final key in items.keys.toList()) {
+      pause(key);
+    }
+    items.clear();
+    await GStorage.novelShelf.clear();
+    // 清空语义闭环（G2d）：作废 L1 备份，防「清空后下次启动书架复活」
+    BoxBackups.novelShelf.discard();
+    _speedStamps.clear();
+    try {
+      final root = Directory(path.join(appSupportDirPath, 'novels'));
+      if (root.existsSync()) await root.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  /// 删除任务 + 正文文件
+  Future<void> remove(String key) async {
+    pause(key);
+    items.remove(key);
+    await GStorage.novelShelf.delete(key);
+    try {
+      final dir = Directory(path.join(appSupportDirPath, 'novels', key));
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  /// 书架条目站点解析：**运行时站点优先**。存量条目的 site 只存了
+  /// SiteTuple 三字段（key/api/ext），`T4Site.fromJson` 对缺失 sourceType
+  /// 回落 't4'——py/qjs/drpy3/cms 源会降级走 HTTP 通道，playRaw 打到
+  /// 源站的 T4 端点必挂（py 书源下载「非小说内容」全灭实锤，2026-10-10
+  /// 七猫）。运行时站点 sourceType 完整；源已删时按存量数据兜底重建
+  /// （新条目经 SiteTuple.sourceType 已自带正确类型）。
+  T4Site _resolveSite(Map raw) {
+    final live = SiteController.to.byKey(raw['key']?.toString());
+    if (live != null) return live;
+    return T4Site.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  /// 追更检查（书架长按「检查更新」）：重新 detail 对比章节数，新增章以
+  /// 待下状态追加并自动入队。返回新增章数（源拉取失败返回 -1）。
+  Future<int> checkUpdates(String key) async {
+    final item = items[key];
+    if (item == null) return -1;
+    try {
+      final site = _resolveSite(item.site);
+      final vod = await T4Client(site).detail(item.vodId);
+      final line = vod?.lines.isEmpty == false
+          ? vod!.lines[item.lineIndex.clamp(0, vod.lines.length - 1)]
+          : null;
+      if (line == null || line.episodes.isEmpty) return -1;
+      final names = loadChapterNames(key);
+      final oldCount = names.isEmpty ? item.chapterTotal : names.length;
+      final episodes = line.episodes;
+      if (episodes.length <= oldCount) return 0;
+      // 追加新章：状态待下，名字并入 meta
+      final newNames = [for (final e in episodes) e.name];
+      final newStatus = [
+        ...loadChapterStatuses(key).take(oldCount),
+        for (var i = oldCount; i < episodes.length; i++)
+          ChapterStatus.pending,
+      ];
+      while (newStatus.length < episodes.length) {
+        newStatus.add(ChapterStatus.pending);
+      }
+      item
+        ..chapterTotal = episodes.length
+        ..chapterStatus = newStatus;
+      _episodes[key] = episodes;
+      _lineFlags[key] = line.name;
+      await writeChapterMeta(key, newNames, newStatus);
+      item.status = 'downloading';
+      _persist(item);
+      _enqueue(key);
+      return episodes.length - oldCount;
+    } catch (e) {
+      debugPrint('[DSDEBUG] shelf checkUpdates ${item.vodName}: $e');
+      return -1;
+    }
+  }
+
+  /// 更新阅读进度记忆（书架副标/续读）
+  void updateReadProgress(String key, int chapter, double ratio) {
+    final item = items[key];
+    if (item == null) return;
+    item
+      ..lastReadChapter = chapter
+      ..lastReadRatio = ratio;
+    _persist(item);
+  }
+
+  // ===== 统一书柜 / 本地导入 / 导出（docs/reader/BOOKSHELF-DESIGN.md §3.1-§3.3）=====
+
+  /// 收藏联动：收藏小说/漫画时在书架生成在线条目（仅元数据）。
+  /// [sourceKind] 为源类型判定结果（'novel'/'comic'）。
+  /// 已有条目（下载过/本地导入）只置收藏标记不重建。
+  void addOnlineEntry({
+    required SiteTuple tuple,
+    required String vodId,
+    required String vodName,
+    required String vodPic,
+    required String author,
+    required String sourceKind,
+  }) {
+    final key = shelfKey(tuple.key, vodId);
+    final existing = items[key];
+    if (existing != null) {
+      existing.favMark = true;
+      _persist(existing);
+      return;
+    }
+    _persist(NovelShelfItem(
+      key: key,
+      site: tuple.toMap(),
+      vodId: vodId,
+      vodName: vodName,
+      vodPic: vodPic,
+      author: author,
+      kind: ShelfKind.online,
+      sourceKind: sourceKind,
+      favMark: true,
+      chapterTotal: 0,
+      lineIndex: 0,
+      status: 'paused',
+      shelfTime: DateTime.now().millisecondsSinceEpoch,
+    ));
+  }
+
+  /// 收藏联动：取消收藏时移除在线条目——已有内容（下载过/本地导入）的
+  /// 仅摘收藏标记保留条目，纯在线条目删除。
+  Future<void> removeOnlineEntry({
+    required SiteTuple tuple,
+    required String vodId,
+  }) async {
+    final item = items[shelfKey(tuple.key, vodId)];
+    if (item == null || !item.favMark) return;
+    if (item.kind == ShelfKind.online && item.doneCount == 0) {
+      await remove(item.key);
+      return;
+    }
+    item.favMark = false;
+    _persist(item);
+  }
+
+  /// 本地 TXT 导入：按章切文件落盘（与下载书同一目录约定），条目入库。
+  /// [chapters] 为断章结果；阅读/进度/删除零改动复用离线管线。
+  Future<NovelShelfItem> importLocalBook({
+    required String title,
+    required List<({String title, String content})> chapters,
+  }) async {
+    final key =
+        'local_${DateTime.now().millisecondsSinceEpoch}_${chapters.length}';
+    final item = NovelShelfItem(
+      key: key,
+      site: const {},
+      vodId: key,
+      vodName: title,
+      vodPic: '',
+      author: '',
+      kind: ShelfKind.local,
+      chapterTotal: chapters.length,
+      lineIndex: 0,
+      status: 'done',
+      shelfTime: DateTime.now().millisecondsSinceEpoch,
+    );
+    // ignore: cascade_invocations
+    item.chapterStatus = [
+      for (var i = 0; i < chapters.length; i++) ChapterStatus.done,
+    ];
+    for (var i = 0; i < chapters.length; i++) {
+      await chapterFile(key, i).writeAsString(chapters[i].content, flush: true);
+    }
+    await writeChapterMeta(
+      key,
+      [for (final c in chapters) c.title],
+      item.chapterStatus,
+    );
+    _persist(item);
+    return item;
+  }
+
+  /// 导出 TXT 内容拼接（DrPlayer 同款格式：书名头 + 章节名/正文/--- 分隔）。
+  /// 仅含已下章节（partial 书导出已下部分并在文件头标注）；无可导章节抛异常。
+  Future<String> buildTxtContent(String key) async {
+    final item = items[key];
+    final names = loadChapterNames(key);
+    if (item == null || names.isEmpty) {
+      throw '没有可导出的章节';
+    }
+    final buf = StringBuffer('${item.vodName}\n\n');
+    if (item.status == 'partial') {
+      buf.writeln('（未完成：已含 ${item.doneCount}/${item.chapterTotal} 章）');
+    }
+    buf.writeln();
+    var count = 0;
+    for (var i = 0; i < names.length; i++) {
+      if (item.chapterStatus.isNotEmpty &&
+          item.chapterStatus[i] != ChapterStatus.done) {
+        continue;
+      }
+      final content = await readChapter(key, i);
+      if (content == null) continue;
+      buf
+        ..writeln(names[i])
+        ..writeln()
+        ..writeln(content)
+        ..writeln()
+        ..writeln('---')
+        ..writeln();
+      count++;
+    }
+    if (count == 0) throw '没有已下载章节';
+    return buf.toString();
+  }
+
+  /// 正文目录磁盘占用（字节；存储统计弹层用）
+  static Future<int> shelfDiskUsage() async {
+    var total = 0;
+    final root = Directory(path.join(appSupportDirPath, 'novels'));
+    if (!root.existsSync()) return 0;
+    try {
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (entity is File) total += entity.lengthSync();
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// 速度文案（下载管理页任务卡用）：null = 样本不足不显示
+  String? speedLabel(String key) {
+    final perMin = chaptersPerMin(_speedStamps[key] ?? const []);
+    if (perMin == null) return null;
+    return '${perMin.toStringAsFixed(1)} 章/分钟';
+  }
+
+  /// 剩余时间估算文案（速度样本足够时）
+  String? etaLabel(String key) {
+    final item = items[key];
+    final perMin = chaptersPerMin(_speedStamps[key] ?? const []);
+    if (item == null || perMin == null || perMin <= 0) return null;
+    final minutes = item.pendingCount / perMin;
+    if (minutes < 1) return '剩余不足 1 分钟';
+    if (minutes > 120) return '剩余约 ${(minutes / 60).toStringAsFixed(1)} 小时';
+    return '剩余约 ${minutes.toStringAsFixed(0)} 分钟';
+  }
+
+  void _enqueue(String key) {
+    if (_runningKey == key || _queue.contains(key)) return;
+    _queue.add(key);
+    _pump();
+  }
+
+  void _pump() {
+    if (_runningKey != null || _queue.isEmpty || _stopped) return;
+    _runningKey = _queue.removeAt(0);
+    unawaited(_runTask(_runningKey!));
+  }
+
+  /// app 重启后恢复中断任务：重新 detail 拉章节表（§5.2 断点续传）
+  Future<void> _resumeInterrupted() async {
+    for (final item in items.values) {
+      if (item.status != 'downloading') continue;
+      if (_episodes.containsKey(item.key)) continue;
+      try {
+        final site = _resolveSite(item.site);
+        final vod = await T4Client(site).detail(item.vodId);
+        final line = vod?.lines.isEmpty == false
+            ? vod!.lines[item.lineIndex.clamp(0, vod.lines.length - 1)]
+            : null;
+        if (line == null || line.episodes.isEmpty) throw '章节表为空';
+        _episodes[item.key] = line.episodes;
+        _lineFlags[item.key] = line.name;
+        _enqueue(item.key);
+      } catch (e) {
+        debugPrint('[DSDEBUG] shelf resume failed ${item.vodName}: $e');
+        item.status = 'paused';
+        _persist(item);
+      }
+    }
+  }
+
+  Future<void> _writeStatus(String key, NovelShelfItem item) async {
+    final names = loadChapterNames(key);
+    if (names.isNotEmpty) {
+      await writeChapterMeta(key, names, item.chapterStatus);
+    }
+  }
+
+  Future<void> _runTask(String key) async {
+    final item = items[key];
+    if (item == null) {
+      _runningKey = null;
+      _pump();
+      return;
+    }
+    final episodes = _episodes[key];
+    var retries = 0;
+    // 逐章推进：失败章标记后**跳过继续**（不 break），收尾统一派生任务状态
+    while (items[key]?.status == 'downloading' && _runningKey == key) {
+      final idx = _nextPending(item);
+      if (idx == null || episodes == null || idx >= episodes.length) {
+        item.status = deriveTaskStatus(item.chapterStatus);
+        _persist(item);
+        break;
+      }
+      // 断点续传：已有文件直接标记完成
+      if (hasChapter(key, idx)) {
+        _markChapter(item, idx, ChapterStatus.done);
+        retries = 0;
+        continue;
+      }
+      try {
+        final site = _resolveSite(item.site);
+        final client = T4Client(site);
+        // 批量下载链：本地引擎源跟「本地源限速」档位，但无限制档折 120s
+        //（整队后台任务必须有结束点——单章卡死会拖住全部后续章节）；
+        // HTTP 源维持 30s
+        final result = await LocalSourceLimits.runForSite(
+          site,
+          PlayResolver(client).resolve(
+            playUrl: episodes[idx].url,
+            // 线路 flag（playFrom 段）：与阅读链同参——多线路源
+            // playerContent 按 flag 分线路，空 flag 拿错/拿空
+            flag: _lineFlags[key] ?? '',
+          ),
+          'play',
+          httpFallback: const Duration(seconds: 30),
+          unlimitedCap: const Duration(seconds: 120),
+        );
+        if (result.type != PlayType.novel) {
+          throw '第 ${idx + 1} 章非小说内容';
+        }
+        final content = PlayResolver.parseNovelPayload(result.url);
+        await chapterFile(key, idx)
+            .writeAsString(content.content, flush: true);
+        _markChapter(item, idx, ChapterStatus.done);
+        _speedStamps.putIfAbsent(key, () => []).add(DateTime.now());
+        final stamps = _speedStamps[key]!;
+        if (stamps.length > 12) stamps.removeRange(0, stamps.length - 12);
+        retries = 0;
+      } on TimeoutException {
+        retries++;
+      } catch (e) {
+        debugPrint('[DSDEBUG] shelf download ch$idx failed: $e');
+        retries++;
+      }
+      if (retries >= 2) {
+        // 重试耗尽：标记失败章并跳过继续（队列不被坏章卡死）
+        _markChapter(item, idx, ChapterStatus.failed);
+        unawaited(_writeStatus(key, item));
+        retries = 0;
+      }
+    }
+    _runningKey = null;
+    _pump();
+  }
+
+  /// 下一个待处理章节序号（状态待下；文件已存在的情况交给主循环补标记）
+  int? _nextPending(NovelShelfItem item) {
+    for (var i = 0; i < item.chapterStatus.length; i++) {
+      if (item.chapterStatus[i] == ChapterStatus.pending) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  void _markChapter(NovelShelfItem item, int index, int status) {
+    item.chapterStatus[index] = status;
+    item.downloadedUpTo = item.doneCount;
+    _persist(item);
+  }
+
+  @override
+  void onClose() {
+    _stopped = true;
+    super.onClose();
+  }
+}

@@ -1,0 +1,325 @@
+import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
+import 'package:ds_player/common/widgets/states.dart';
+import 'package:ds_player/common/t4_image.dart';
+import 'package:ds_player/services/media/novel_download_service.dart';
+import 'package:ds_player/services/media/txt_export.dart';
+import 'package:ds_player/utils/app_colors.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 下载管理页（docs/reader/READER-DESIGN.md §八 P2）：任务进度/暂停/继续/删除 +
+/// 逐章状态展开（成功/失败/待下三态）+ 失败章一键重试 + 速度/剩余估算。
+/// 队列逻辑在 NovelDownloadService（页面纯渲染 Rx 状态）。
+class DownloadsPage extends StatelessWidget {
+  const DownloadsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = NovelDownloadService.to;
+    // 底部垫系统导航栏 inset（三大金刚虚拟键机型，2026-10-17 全仓排查）
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      appBar: AppBar(title: const Text('下载管理')),
+      body: Obx(() {
+        final tasks = service.items.values.toList()
+          ..sort((a, b) => b.shelfTime.compareTo(a.shelfTime));
+        if (tasks.isEmpty) {
+          return const EmptyState('暂无下载任务');
+        }
+        return ListView.separated(
+          padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + safeBottom),
+          itemCount: tasks.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, i) =>
+              _TaskCard(item: tasks[i], service: service),
+        );
+      }),
+    );
+  }
+}
+
+class _TaskCard extends StatelessWidget {
+  const _TaskCard({required this.item, required this.service});
+
+  final NovelShelfItem item;
+  final NovelDownloadService service;
+
+  @override
+  Widget build(BuildContext context) {
+    // 进度分母 = 参与下载的章数（排除未勾选），有活干才算进行中
+    final selected = item.chapterStatus
+        .where((s) => s != ChapterStatus.excluded)
+        .length;
+    final total = selected == 0 ? 1 : selected;
+    final progress = (item.doneCount / total).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.bgSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 52,
+                  height: 70,
+                  child: item.vodPic.isEmpty
+                      ? ColoredBox(
+                          color: AppColors.bgHover,
+                          child: const Icon(Icons.menu_book_outlined, size: 22),
+                        )
+                      : T4Image(item.vodPic, fit: BoxFit.cover),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.vodName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${item.doneCount} / $total 章 · ${_statusLabel()}'
+                      '${item.failedCount > 0 ? '（失败 ${item.failedCount}）' : ''}',
+                      style: TextStyle(fontSize: 12, color: AppColors.text2),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: AppColors.bgHover,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    // 速度/剩余估算（下载中且速度样本足够）
+                    if (item.status == 'downloading')
+                      Obx(() {
+                        final speed = service.speedLabel(item.key);
+                        final eta = service.etaLabel(item.key);
+                        if (speed == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            eta == null ? speed : '$speed · $eta',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.text3,
+                            ),
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _actions(context),
+              // 导出 TXT（有已下章节即可导；BOOKSHELF-DESIGN §3.2）
+              if (item.doneCount > 0)
+                IconButton(
+                  tooltip: '导出 TXT',
+                  icon: const Icon(Icons.ios_share),
+                  onPressed: () => TxtExporter.export(item),
+                ),
+            ],
+          ),
+          _ChapterStatusList(item: item),
+        ],
+      ),
+    );
+  }
+
+  /// 操作：下载中=暂停/展开；暂停/失败=继续；partial/失败=重试失败章；删除
+  Widget _actions(BuildContext context) {
+    return Column(
+      children: [
+        if (item.status == 'downloading' || item.status == 'paused')
+          IconButton(
+            tooltip: item.status == 'downloading' ? '暂停' : '继续',
+            icon: Icon(
+              item.status == 'downloading'
+                  ? Icons.pause_circle_outline
+                  : Icons.play_circle_outline,
+            ),
+            onPressed: () => item.status == 'downloading'
+                ? service.pause(item.key)
+                : service.resume(item.key),
+          ),
+        if (item.failedCount > 0)
+          IconButton(
+            tooltip: '重试失败章',
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              service.retryFailed(item.key);
+              SmartDialog.showToast('已重新入队 ${item.failedCount} 个失败章');
+            },
+          ),
+        IconButton(
+          tooltip: '删除',
+          icon: Icon(Icons.delete_outline, color: AppColors.danger),
+          onPressed: () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('删除这本书？'),
+                content: Text('将删除《${item.vodName}》的下载记录与已下载正文'),
+                actions: [
+                  TextButton(
+                    autofocus: true,
+                    onPressed: () => Get.back(result: false),
+                    child: const Text('取消'),
+                  ),
+                  TextButton(
+                    onPressed: () => Get.back(result: true),
+                    child: const Text('删除'),
+                  ),
+                ],
+              ),
+            );
+            if (ok == true) {
+              await service.remove(item.key);
+              SmartDialog.showToast('已删除');
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  String _statusLabel() => switch (item.status) {
+    'downloading' => '下载中',
+    'paused' => '已暂停',
+    'done' => '已完成',
+    'partial' => '部分失败',
+    'failed' => '失败',
+    _ => item.status,
+  };
+}
+
+/// 逐章状态展开列表（点标题行展开/收起；3700 章级 builder 懒加载）
+class _ChapterStatusList extends StatefulWidget {
+  const _ChapterStatusList({required this.item});
+
+  final NovelShelfItem item;
+
+  @override
+  State<_ChapterStatusList> createState() => _ChapterStatusListState();
+}
+
+class _ChapterStatusListState extends State<_ChapterStatusList> {
+  bool _expanded = false;
+
+  /// 章节名只读一次（itemBuilder 内逐行读文件会放大成 O(n) 次 IO）
+  late final List<String> _names = NovelDownloadService.loadChapterNames(
+    widget.item.key,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    if (item.chapterStatus.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        // TV：章节状态展开钮（DsFocusBox 补焦点视觉，二期）
+        DsFocusBox(
+          onActivate: () => setState(() => _expanded = !_expanded),
+          child: InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _expanded ? '收起章节状态' : '查看章节状态',
+                    style: TextStyle(fontSize: 12, color: AppColors.text2),
+                  ),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 16,
+                    color: AppColors.text2,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_expanded)
+          SizedBox(
+            height: 220,
+            child: ListView.builder(
+              itemExtent: 32,
+              padding: const EdgeInsets.only(top: 4),
+              itemCount: item.chapterStatus.length,
+              itemBuilder: (context, i) {
+                final status = item.chapterStatus[i];
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(fontSize: 11, color: AppColors.text2),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _names.elementAtOrNull(i) ?? '（章名缺失）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    _statusChip(status),
+                  ],
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _statusChip(int status) => switch (status) {
+    ChapterStatus.done => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.check, size: 14, color: AppColors.primary),
+        const SizedBox(width: 2),
+        Text('已下', style: TextStyle(fontSize: 11, color: AppColors.primary)),
+      ],
+    ),
+    ChapterStatus.failed => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.error_outline, size: 14, color: AppColors.danger),
+        const SizedBox(width: 2),
+        Text('失败', style: TextStyle(fontSize: 11, color: AppColors.danger)),
+      ],
+    ),
+    ChapterStatus.excluded => Text(
+      '未选',
+      style: TextStyle(fontSize: 11, color: AppColors.text3),
+    ),
+    _ => Text('待下', style: TextStyle(fontSize: 11, color: AppColors.text2)),
+  };
+}

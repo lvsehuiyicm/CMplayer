@@ -1,0 +1,817 @@
+import 'dart:async' show StreamSubscription, TimeoutException, unawaited;
+import 'dart:io' show Platform;
+
+import 'package:ds_player/models/common/play_repeat_mode.dart';
+import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/router/app_pages.dart';
+import 'package:ds_player/services/media/image_cache.dart';
+import 'package:ds_player/services/site/local_source_limits.dart';
+import 'package:ds_player/services/music/media_notif.dart';
+import 'package:ds_player/services/music/music_core.dart';
+import 'package:ds_player/services/music/music_favorite_service.dart';
+import 'package:ds_player/services/music/music_media_handler.dart';
+import 'package:ds_player/services/music/music_queue.dart';
+import 'package:ds_player/services/music/music_track.dart';
+import 'package:ds_player/services/music/island_overlay.dart';
+import 'package:ds_player/services/music/music_widget_spec.dart';
+import 'package:ds_player/services/t4/play_resolver.dart';
+import 'package:ds_player/services/t4/t4_client.dart';
+import 'package:ds_player/services/media/traffic_stat.dart';
+import 'package:ds_player/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+
+/// 音乐播放态
+enum MusicPlayState { idle, buffering, playing, paused, stopped }
+
+/// 音乐播放器状态中枢（docs/music/MUSIC-PLAYER-DESIGN.md §四，GetxService 对外
+/// 唯一门面）：队列/当前索引/循环模式/播放态/悬浮球显隐 Rx；懒解析管线；
+/// 系统媒体会话发布；视频互斥（pauseForVideo）。
+class MusicController extends GetxService {
+  static MusicController get to => Get.find();
+
+  /// 队列（UI 订阅：播放列表/迷你条/悬浮球封面）
+  final queue = RxList<MusicTrack>();
+
+  /// 当前轨道下标（-1 = 无）
+  final index = (-1).obs;
+
+  final playState = MusicPlayState.idle.obs;
+  final positionMs = 0.obs;
+  final durationMs = 0.obs;
+
+  /// 当前轨懒解析中（选集点起播 → 音乐播放页 loading 态）
+  final resolving = false.obs;
+
+  /// 循环模式 + 随机（四档复用 PlayRepeatMode 语义 + shuffle 叠加，设计 §三）
+  final mode = PlayRepeatMode.listLoop.obs;
+  final shuffle = false.obs;
+
+  /// 前台挂件形态（融合篇 §七：悬浮球融合/岛形胶囊/关闭，三选一）
+  final widgetForm = MusicWidgetForm.ball.obs;
+
+  /// 挂件前台隐藏态（熔断区/长按菜单触发）：只藏 UI 不停播，通知栏/锁屏照常控制
+  final widgetHidden = false.obs;
+
+  /// 视频接管前台（详情页视频起播置位，播放终止/页面退出复位）：融合篇 §三
+  /// ——视频起播挂件隐藏，视频停止回挂件
+  final videoForeground = false.obs;
+
+  /// 通知栏封面（本地缓存文件路径，切轨异步回填后重发布）
+  final _artPath = ''.obs;
+
+  MusicQueue _q = MusicQueue();
+  MusicCore? _core;
+  int _resolveSeq = 0;
+  int _errorStreak = 0;
+  // 当前轨 load 已成功返回。起播期（resolve/load 未返回）引擎错误事件一律
+  // 丢弃——该阶段失败已由 load 异常路径处置，而 just_audio 一次起播失败会经
+  // errorStream 事件与 load 异常「双通道」到达，事件无轨道归因，起播期消费
+  // 它必把旧轨错误打到切链后的新轨上（好轨连环误杀 → 3 连熔断，2026-10-08）
+  bool _engineReady = false;
+  DateTime _lastProgressPublish = DateTime.fromMillisecondsSinceEpoch(0);
+  StreamSubscription? _coreSubs;
+
+  bool get isActive => queue.isNotEmpty;
+
+  /// 挂件可见性（music_overlay_host 用）：stopped（播完/熔断停止）队列虽
+  /// 保留供恢复播放，但挂件不该常驻——否则视频页/续播页起播前会闪出旧
+  /// 队列的挂件再消失（2026-09-22 用户实锤）
+  bool get widgetVisible =>
+      isActive && playState.value != MusicPlayState.stopped;
+  MusicTrack? get current => _q.current;
+  bool get isPlaying => playState.value == MusicPlayState.playing;
+
+  /// 收藏判定链（设计 §六）：当前轨为已解析音频直链 → 收藏可用
+  bool get canFavorite => current?.canFavorite ?? false;
+
+  /// 当前轨是否已收藏（Obx 内读取 favorites 注册依赖）
+  bool get isCurrentFav {
+    final t = current;
+    if (t == null || t.url.isEmpty) return false;
+    return MusicFavoriteService.to.isFav(t.url);
+  }
+
+  /// 循环模式 UI 文案（shuffle 覆盖显示「随机播放」）
+  String get modeTitle =>
+      shuffle.value ? '随机播放' : mode.value.title;
+
+  /// audio_service 处理器（Android 上由 main() AudioService.init 创建；
+  /// 桌面恒 null——发布调用自然跳过）
+  MusicMediaHandler? get _handler => MusicMediaHandler.instance;
+
+  @override
+  void onInit() {
+    super.onInit();
+    mode.value = PlayRepeatMode
+        .values[Pref.musicRepeatMode.clamp(0, PlayRepeatMode.values.length - 1)];
+    shuffle.value = Pref.musicShuffle;
+    widgetForm.value = _loadWidgetForm();
+  }
+
+  /// 形态装载：新键优先；未写入（老版本升级）→ 旧双开关迁移
+  MusicWidgetForm _loadWidgetForm() {
+    final stored = Pref.musicWidgetForm;
+    if (stored != null) {
+      return MusicWidgetForm
+          .values[stored.clamp(0, MusicWidgetForm.values.length - 1)];
+    }
+    return migrateWidgetForm(
+      ballEnabled: Pref.musicBallEnabled,
+      miniBarEnabled: Pref.musicMiniBarEnabled,
+    );
+  }
+
+  MusicCore get _ensureCore => _core ??= MusicCore.create();
+
+  void _bindCoreEvents(MusicCore core) {
+    _coreSubs?.cancel();
+    _coreSubs = core.events.listen(_onCoreEvent);
+  }
+
+  // ============ 入口：详情页单点分流接管（设计 §四）============
+
+  /// 详情页选集起播音频接管：整季选集懒解析入队并起播 [startIndex]。
+  /// [resolvedStart] = 本集已解析的 direct 产物（非空且音频直链 → 直接回填，
+  /// 免二次解析）；null = 全部占位（本集起播时再解析）
+  Future<void> openFromDetail({
+    required T4Site site,
+    required T4Vod vod,
+    required List<T4Episode> episodes,
+    required int startIndex,
+    required String lineName,
+    T4PlayResult? resolvedStart,
+    bool mergeMode = false,
+  }) async {
+    if (episodes.isEmpty) return;
+    videoForeground.value = false; // 音乐接管前台：挂件回显（融合篇 §三）
+    final tracks = <MusicTrack>[];
+    for (var i = 0; i < episodes.length; i++) {
+      tracks.add(_trackFromEpisode(
+        site: site,
+        vod: vod,
+        ep: episodes[i],
+        lineName: lineName,
+        episodeIndex: i,
+        resolved: i == startIndex ? resolvedStart : null,
+        mergeMode: mergeMode,
+      ));
+    }
+    // 复用已建引擎：循环/队列状态由 MusicQueue 管理，引擎只换源
+    if (_core == null) {
+      _core = _ensureCore;
+      _bindCoreEvents(_core!);
+    }
+    _q = MusicQueue(
+      mode: mode.value,
+      shuffle: shuffle.value,
+    )..replaceAll(tracks, startIndex: startIndex);
+    queue.assignAll(tracks);
+    _artPath.value = '';
+    await _playAt(_q.index);
+  }
+
+  /// 「我的音乐」播放全部——收藏/本地两分区共用的泛化入口（升级篇 §4.5）：
+  /// 传入轨道均为已解析直链（收藏轨/本地 file:// 轨），零解析起播。
+  /// [shuffle] 缺省沿用全局随机位；显式传 false 可本次按列表顺序建队
+  /// 而不动全局位（「播放全部」按钮语义，用户拍板 A：与「随机」按钮对称）
+  Future<void> openFromTracks(List<MusicTrack> tracks,
+      {int startIndex = 0, bool? shuffle}) async {
+    if (tracks.isEmpty) return;
+    if (_core == null) {
+      _core = _ensureCore;
+      _bindCoreEvents(_core!);
+    }
+    _q = MusicQueue(mode: mode.value, shuffle: shuffle ?? this.shuffle.value)
+      ..replaceAll(tracks, startIndex: startIndex);
+    queue.assignAll(tracks);
+    _artPath.value = '';
+    await _playAt(_q.index);
+  }
+
+  /// 收藏分区播放全部（[openFromTracks] 薄壳，现调用点不动）
+  Future<void> openFromFavorites({int startIndex = 0, bool? shuffle}) =>
+      openFromTracks(
+          List<MusicTrack>.of(MusicFavoriteService.to.favorites),
+          startIndex: startIndex,
+          shuffle: shuffle);
+
+  /// 纯音频封面实验兜底（P1，设计 §四分流判定 2）：内核起播后
+  /// `isAudioTrack` 判真由 DetailController 调用接管——产物为嗅探/HLS 类
+  /// 非直链，可播但不可收藏（audioExt='' → canFavorite=false 置灰）
+  Future<void> takeoverFromVideo({
+    required T4Site site,
+    required T4Vod vod,
+    required List<T4Episode> episodes,
+    required int startIndex,
+    required String lineName,
+    required String url,
+    required Map<String, String> headers,
+  }) {
+    final resolved = T4PlayResult(type: PlayType.direct, url: url, headers: headers);
+    return openFromDetail(
+      site: site,
+      vod: vod,
+      episodes: episodes,
+      startIndex: startIndex,
+      lineName: lineName,
+      resolvedStart: resolved,
+    );
+  }
+
+  /// 选集 → 轨道：原始 url 已是音频直链（http + 后缀命中）直接可用免解析；
+  /// 否则占位轨道（pending 懒解析素材）
+  MusicTrack _trackFromEpisode({
+    required T4Site site,
+    required T4Vod vod,
+    required T4Episode ep,
+    required String lineName,
+    required int episodeIndex,
+    T4PlayResult? resolved,
+    bool mergeMode = false,
+  }) {
+    final base = (
+      site: site,
+      vod: vod,
+      ep: ep,
+      lineName: lineName,
+      episodeIndex: episodeIndex,
+      mergeMode: mergeMode,
+    );
+    // 起播集已解析：直链直接回填（headers/lrc/pic 随产物——音乐源 lazy
+    // 附带歌词与单曲封面）。无后缀产物（B 站音频流 abts 实锤/音乐源免门禁
+    // 中转直链）同样直接可用——能走到这里的产物内核已在播或分流判定已放行，
+    // 落 pending 重解析必再判「非音频直链」→ 全队跳歌死循环（2026-09-22）。
+    // audioExt='' = 可播不可收藏（设计 §四 P1 原语义）
+    if (resolved != null && resolved.type == PlayType.direct) {
+      final ext = musicAudioExtOf(resolved.url);
+      if (ext != null || resolved.url.startsWith('http')) {
+        return _trackOf(base).resolved(
+          url: resolved.url,
+          headers: resolved.headers,
+          audioExt: ext ?? '',
+          lrc: resolved.lrc,
+          pic: resolved.pic,
+        );
+      }
+    }
+    // 选集 url 本身是音频直链：零解析可用（防盗链 headers 未知，先裸放）
+    final ext = musicAudioExtOf(ep.url);
+    if (ext != null && ep.url.startsWith('http')) {
+      return _trackOf(base).resolved(url: ep.url, audioExt: ext);
+    }
+    // 占位轨道：播到本轨才 resolver 实解析（防整季请求风暴）
+    return _trackOf(base);
+  }
+
+  MusicTrack _trackOf(({
+    T4Site site,
+    T4Vod vod,
+    T4Episode ep,
+    String lineName,
+    int episodeIndex,
+    bool mergeMode,
+  }) b) {
+    final url = b.ep.url;
+    return MusicTrack(
+      id: musicTrackId(url),
+      url: url,
+      title: b.ep.name.trim().isEmpty ? '第${b.episodeIndex + 1}首' : b.ep.name.trim(),
+      artist: '${b.vod.vodName} · ${b.site.name}',
+      cover: b.vod.vodPic.isEmpty ? null : b.vod.vodPic,
+      vodKey: '${b.site.key}:${b.vod.vodId}',
+      episodeIndex: b.episodeIndex,
+      siteKey: b.site.key,
+      siteName: b.site.name,
+      siteApi: b.site.api,
+      siteExt: b.site.ext,
+      sourceType: b.site.sourceType,
+      vodName: b.vod.vodName,
+      resolveUrl: url,
+      lineName: b.lineName,
+      // merge 线路选集 url = 条目 vodId：懒解析需先 detail 换真
+      mergeVodId: b.mergeMode ? url : null,
+      pending: PendingResolve(url: url),
+    );
+  }
+
+  // ============ 播放控制 ============
+
+  Future<void> _playAt(int i) async {
+    if (queue.isEmpty) return;
+    _q.jump(i);
+    index.value = _q.index;
+    await _startCurrent();
+  }
+
+  /// 起播当前轨：占位先懒解析（非音频置灰自动跳过），再装载引擎
+  Future<void> _startCurrent({Duration? resumePos}) async {
+    // 匿名统计埋点（DISCLAIMER.md §9.1）：音乐全部起播路径的唯一汇聚点
+    TrafficStat.onFeatureUse('#music');
+    var track = _q.current;
+    if (track == null) return;
+    _engineReady = false; // 新一轮起播开始，错误事件通道失能（见字段注释）
+    if (track.pending != null) {
+      final seq = ++_resolveSeq;
+      resolving.value = true;
+      final resolved = await _resolvePending(track, seq);
+      if (seq != _resolveSeq) return; // 解析期间已切歌，过期丢弃（不碰新链的 resolving 态）
+      resolving.value = false;
+      if (resolved == null) {
+        // 解析产物非音频直链 → 置灰自动跳过（设计 §三）。跳过也是失败：
+        // 计入连续失败熔断（abts 全坏队列曾借这条路绕开 _errorStreak
+        // 无限跳歌，2026-09-22），成功装载在 _startCurrent 统一清零
+        final deadTrack = track.asDead;
+        _q.tracks[_q.index] = deadTrack;
+        queue[_q.index] = deadTrack;
+        SmartDialog.showToast('「${track.title}」不是音频直链，已跳过');
+        _errorStreak++;
+        if (_errorStreak >= 3 || _errorStreak >= queue.length) {
+          await _setStopped('连续 $_errorStreak 首播放失败，已停止播放');
+          return;
+        }
+        await _skipDeadFrom(_q.index + 1);
+        return;
+      }
+      _q.tracks[_q.index] = resolved;
+      // queue（RxList）与 _q.tracks 必须同位替换：只 refresh 不换对象的话
+      // UI 侧读到占位旧对象（歌词/封面/直链 url 全在 resolved 上，播放页
+      // 歌词不显示、播放列表徽标不更新）
+      queue[_q.index] = resolved;
+      track = resolved;
+    }
+    if (track.dead) {
+      await _skipDeadFrom(_q.index + 1);
+      return;
+    }
+    positionMs.value = 0;
+    durationMs.value = track.durationMs;
+    playState.value = MusicPlayState.buffering;
+    _artPath.value = '';
+    unawaited(_fetchArt(track));
+    _publishTrack(track);
+    try {
+      // 弱网下 just_audio 的 setAudioSource 会挂到平台真正起播，无超时
+      // 则整条起播链卡死（resolving/切歌全冻结）；20s 与 resolve 同款。
+      // core.load 已约定在 setAudioSource 完成即返回（play 触发式，错误走
+      // errorStream 通道）——超时保护只覆盖装载阶段，不会误杀长歌
+      await _ensureCore
+          .load(track, initialPosition: resumePos)
+          .timeout(const Duration(seconds: 20));
+      // 成功装载才清零（清零不能放起播前：否则自动跳歌链每次都打断
+      // 连续失败计数，「连跳 N 次熔断」永远无法到达）；此后引擎错误事件
+      // 才可信并归因到当前轨（_engineReady）
+      _engineReady = true;
+      _errorStreak = 0;
+    } on TimeoutException {
+      unawaited(_ensureCore.stop()); // 超时轮的装载可能仍挂在后台，掐掉防串音
+      _onLoadError(track, '起播超时');
+    } catch (e) {
+      debugPrint('[DSDEBUG] music load error: $e');
+      _onLoadError(track, '$e');
+    }
+  }
+
+  /// 懒解析（DetailController 同款 20s 快速失败，弱网不死等）
+  /// 本地引擎源（py/qjs/dr3）改由「本地源限速」档位裁决（2026-10-17
+  /// 全局生效）：无限制档下不再被 20s 偷偷截断；HTTP 源维持 20s
+  Future<MusicTrack?> _resolvePending(MusicTrack track, int seq) async {
+    try {
+      final site = T4Site(
+        key: track.siteKey ?? '',
+        name: track.siteName ?? '',
+        api: track.siteApi ?? '',
+        ext: track.siteExt ?? '',
+        // sourceType 必须带回：引擎类源（py/qjs/drpy3/cms）靠它分发解析通道，
+        // 丢了走 HTTP 直连必败 → 兜底「原串当直链」判非音频 → 整队跳歌
+        sourceType: track.sourceType ?? 't4',
+      );
+      final client = T4Client(site);
+      final resolver = PlayResolver(client);
+      var playUrl = track.resolveUrl ?? track.url;
+      var flag = track.lineName ?? '';
+      // mergeList 合并条目前置换真（DetailController._resolveMergePlayUrl 同构：
+      // episode.url 暂存条目 vodId，detail 取首个非空线路第一集）
+      final mergeId = track.mergeVodId;
+      if (mergeId != null && mergeId.isNotEmpty) {
+        final d = await LocalSourceLimits.runForSite(
+          site,
+          client.detail(mergeId),
+          'detail',
+          httpFallback: const Duration(seconds: 20),
+        );
+        if (seq != _resolveSeq) return null;
+        final target = d == null ? null : mergedPlayTarget(d);
+        if (target == null || target.url.isEmpty) return null;
+        playUrl = target.url;
+        flag = target.flag;
+      }
+      final result = await LocalSourceLimits.runForSite(
+        site,
+        resolver.resolve(playUrl: playUrl, flag: flag),
+        'play',
+        httpFallback: const Duration(seconds: 20),
+      );
+      if (seq != _resolveSeq) return null;
+      if (result.type != PlayType.direct) return null;
+      var url = result.url;
+      var headers = result.headers;
+      var ext = musicAudioExtOf(url);
+      if (ext == null && result.qualities.isNotEmpty) {
+        // 多画质：逐个找首个音频后缀命中项
+        for (final q in result.qualities) {
+          final e = musicAudioExtOf(q.url);
+          if (e != null) {
+            url = q.url;
+            ext = e;
+            break;
+          }
+        }
+      }
+      // music:// 显式音频声明（resolver 已剥前缀）：无后缀也放行
+      if (ext == null && !result.musicHint) return null;
+      return track.resolved(
+          url: url,
+          headers: headers,
+          audioExt: ext ?? '',
+          lrc: result.lrc,
+          pic: result.pic);
+    } on TimeoutException {
+      return null;
+    } catch (e) {
+      debugPrint('[DSDEBUG] music resolve error: $e');
+      return null;
+    }
+  }
+
+  /// 从 [from] 起找下一个活跃轨并起播（回绕一圈；全 dead/不存在 → 停止）
+  Future<void> _skipDeadFrom(int from) async {
+    if (queue.isEmpty) return;
+    final target = _q.nextAliveFrom(from % queue.length);
+    if (target == null) {
+      await _setStopped();
+      return;
+    }
+    await _playAt(target);
+  }
+
+  void _onLoadError(MusicTrack track, String message) {
+    // 失效检测（设计 §六-5）：置灰标记不自动删除；自动推进防卡死，
+    // 连续失败最多 3 次后停止（todo8#3：防全坏队列无限跳歌死循环）。
+    // 归因定位：按出错轨道对象/id 找位置——连锁跳转推进很快，用 _q.index
+    // 会把置灰打到切链后的别的轨上（一次失败连环误杀好轨，2026-10-08）
+    final i = _q.indexOfTrack(track);
+    _errorStreak++;
+    SmartDialog.showToast('「${track.title}」播放失败：$message');
+    if (i >= 0) {
+      final marked = track.asBroken;
+      _q.tracks[i] = marked;
+      queue[i] = marked;
+    }
+    if (MusicFavoriteService.to.isFav(track.url)) {
+      MusicFavoriteService.to.markBroken(track.id);
+    }
+    if (_errorStreak >= 3 || _errorStreak >= queue.length) {
+      unawaited(_setStopped('连续 $_errorStreak 首播放失败，已停止播放'));
+      return;
+    }
+    if (mode.value == PlayRepeatMode.stop) {
+      unawaited(_setStopped());
+      return;
+    }
+    if (i < 0) return; // 出错轨已不在队（整队被替换）：无推进基准，不再推进
+    unawaited(_skipDeadFrom(i + 1));
+  }
+
+  // ============ 引擎事件 ============
+
+  void _onCoreEvent(MusicCoreEvent e) {
+    switch (e) {
+      case MusicCorePlaying():
+        playState.value = MusicPlayState.playing;
+        _publishProgress(force: true);
+      case MusicCorePaused():
+        if (playState.value == MusicPlayState.playing ||
+            playState.value == MusicPlayState.buffering) {
+          playState.value = MusicPlayState.paused;
+        }
+        _publishProgress(force: true);
+      case MusicCoreBuffering():
+        if (playState.value == MusicPlayState.playing ||
+            playState.value == MusicPlayState.paused) {
+          playState.value = MusicPlayState.buffering;
+        }
+      case MusicCoreCompleted():
+        unawaited(_onCompleted());
+      case MusicCoreError(:final message):
+        // 起播期（load 未成功返回）丢弃：错误此时无轨道归因，且同一次失败
+        // 已由 load 异常路径处置，消费事件必串轨误杀（见 _engineReady 注释）
+        if (!_engineReady) return;
+        final track = current;
+        if (track != null && track.pending == null) {
+          _onLoadError(track, message);
+        }
+      case MusicCoreDuration(:final ms):
+        if (ms > 0) durationMs.value = ms;
+        _publishTrack(current);
+      case MusicCorePosition(:final ms):
+        positionMs.value = ms;
+        _publishProgress();
+    }
+  }
+
+  /// 单曲播完 → 循环模式状态机（设计 §三：四档复用 + 随机）
+  Future<void> _onCompleted() async {
+    final next = _q.nextAfterComplete();
+    if (next == null) {
+      await _setStopped();
+      return;
+    }
+    if (next == _q.index) {
+      // 单曲循环：seek 回零重播
+      positionMs.value = 0;
+      await _ensureCore.seek(Duration.zero);
+      await _ensureCore.play();
+      return;
+    }
+    final target = _q.nextAliveFrom(next);
+    if (target == null) {
+      await _setStopped();
+      return;
+    }
+    await _playAt(target);
+  }
+
+  Future<void> _setStopped([String reason = '播放完毕']) async {
+    playState.value = MusicPlayState.stopped;
+    // 清残留进度：停止后「恢复播放」按 positionMs 续传，带着上一首的末尾
+    // 位置起播新轨会 seek 超尾立即再触发 completed 连播——清零从头播
+    positionMs.value = 0;
+    _publishProgress(force: true);
+    SmartDialog.showToast(reason);
+  }
+
+  // ============ 对外控制（UI/系统会话/自动化共用）============
+
+  Future<void> playPause() async {
+    switch (playState.value) {
+      case MusicPlayState.playing:
+        await pause();
+      case MusicPlayState.idle || MusicPlayState.stopped:
+        if (queue.isNotEmpty) {
+          await _startCurrent(resumePos: Duration(milliseconds: positionMs.value));
+        }
+      default:
+        await resumeFromSystem();
+    }
+  }
+
+  /// 从暂停/缓冲恢复（通知栏 play 键同源）
+  Future<void> resumeFromSystem() async {
+    if (queue.isEmpty) return;
+    await _ensureCore.play();
+    playState.value = MusicPlayState.playing;
+  }
+
+  Future<void> pause() async {
+    await _ensureCore.pause();
+    playState.value = MusicPlayState.paused;
+    _publishProgress(force: true);
+  }
+
+  /// 视频互斥（设计 §三 + 融合篇 §三）：视频起播让渡音频焦点且挂件隐藏
+  /// （videoForeground），返回/视频停止不自动恢复播放
+  Future<void> pauseForVideo() async {
+    videoForeground.value = true;
+    if (isPlaying || playState.value == MusicPlayState.buffering) {
+      await pause();
+    }
+  }
+
+  Future<void> playNext({bool fromSystem = false}) async {
+    if (queue.isEmpty) return;
+    final next = _q.nextManual();
+    if (next == null) return;
+    await _playAt(next);
+  }
+
+  Future<void> playPrev({bool fromSystem = false}) async {
+    if (queue.isEmpty) return;
+    final prev = _q.prevManual();
+    if (prev == null) return;
+    await _playAt(prev);
+  }
+
+  /// 播放列表点选跳播
+  Future<void> playTrackAt(int i) => _playAt(i);
+
+  Future<void> seek(Duration pos) async {
+    positionMs.value = pos.inMilliseconds;
+    await _ensureCore.seek(pos);
+    _publishProgress(force: true);
+  }
+
+  // ============ 模式/开关 ============
+
+  /// 循环模式一键循环切（五态环：列表循环→单曲循环→顺序→播完停止→随机，
+  /// 随机退出重置回列表循环——状态机见 [musicCycleMode]）
+  void cycleMode() {
+    final next = musicCycleMode(mode.value, shuffle.value);
+    if (next.shuffle != shuffle.value) {
+      setShuffle(next.shuffle); // shuffle 变更（含 _q 重洗/回复 + toast）
+    }
+    mode.value = next.mode;
+    _q.mode = next.mode;
+    Pref.musicRepeatMode = next.mode.index;
+    SmartDialog.showToast('播放模式：$modeTitle');
+  }
+
+  void selectMode(PlayRepeatMode m) {
+    shuffle.value = false;
+    Pref.musicShuffle = false;
+    mode.value = m;
+    _q.mode = m;
+    Pref.musicRepeatMode = m.index;
+    SmartDialog.showToast('播放模式：$modeTitle');
+  }
+
+  void setShuffle(bool v) {
+    shuffle.value = v;
+    Pref.musicShuffle = v;
+    _q.setShuffle(v);
+    SmartDialog.showToast('播放模式：$modeTitle');
+  }
+
+  void setWidgetForm(MusicWidgetForm f) {
+    widgetForm.value = f;
+    Pref.musicWidgetForm = f.index;
+    widgetHidden.value = false; // 换形态视为重新呈现
+  }
+
+  /// 三形态循环切（设置页/DebugAutomation 共用）
+  void cycleWidgetForm() {
+    final next = nextWidgetForm(widgetForm.value);
+    setWidgetForm(next);
+    SmartDialog.showToast('前台挂件：${musicWidgetFormTitle(next)}');
+  }
+
+  /// 挂件前台隐藏（熔断区/长按菜单）：只藏 UI 不停播（设计 §三），恢复走
+  /// [restoreWidget]（底部恢复 pill / 设置页）
+  void hideWidget() {
+    widgetHidden.value = true;
+    SmartDialog.showToast('挂件已隐藏，播放继续 · 通知栏仍可控制');
+  }
+
+  void restoreWidget() => widgetHidden.value = false;
+
+  /// 视频播放终止/详情页退出：挂件回前台（融合篇 §三，DetailController 调用）
+  void videoStopped() => videoForeground.value = false;
+
+  // ============ 收藏 ============
+
+  /// 收藏/取消当前曲（返回 true=已收藏点亮）。置灰轨不可收（判定链 §六）
+  Future<bool> toggleFav() async {
+    final t = current;
+    if (t == null || !t.canFavorite) {
+      SmartDialog.showToast('仅音频直链可收藏到我的音乐');
+      return false;
+    }
+    final fav = await MusicFavoriteService.to.toggle(t);
+    SmartDialog.showToast(fav ? '已收藏到我的音乐' : '已取消收藏');
+    return fav;
+  }
+
+  // ============ 退出 ============
+
+  /// 清队列退出（通知栏关闭键/播放列表面板清空/app 退出）：**全量销毁**——
+  /// 释放内核 + 停 audio_service 前台服务撤通知 + 收悬浮岛。前台服务会把
+  /// 进程拉住不退（实测连按返回退出 app 后音乐仍在播、通知残留），各组件
+  /// 必须随主体显式销毁；下次起播 _ensureCore 重建引擎，无副作用
+  Future<void> stopAndClear() async {
+    _resolveSeq++; // 在途解析过期
+    final core = _core;
+    _core = null;
+    await core?.stop(); // 先停出声（退出竞态下 dispose 异步完成，原生侧兜底）
+    unawaited(core?.dispose());
+    _q = MusicQueue(mode: mode.value, shuffle: shuffle.value);
+    queue.clear();
+    index.value = -1;
+    playState.value = MusicPlayState.idle;
+    positionMs.value = 0;
+    durationMs.value = 0;
+    _artPath.value = '';
+    _handler?.publishStopped();
+    IslandOverlay.hide(); // 悬浮岛一并收（勿留死岛）
+    await _handler?.stopService(); // 停前台服务撤通知（放最后：先息 UI 再拆台）
+  }
+
+  // ============ 后台灵动岛（悬浮窗，docs/music/MUSIC-BALL-FUSION-DESIGN.md §七）============
+
+  /// 生命周期切换（main.dart AppLifecycleListener 调用）：
+  /// [backgrounded]=true 退后台 → 开关开 + 岛形胶囊 + 队列活跃则呈现悬浮岛；
+  /// false 回前台 → 收岛（前台由自绘 IslandCapsule 接管，同位同形）。
+  /// 曲目/播放态变化走 [updateIslandOverlay]。
+  void syncIslandOverlay(bool backgrounded) {
+    if (!Platform.isAndroid) return;
+    final show = backgrounded &&
+        Pref.musicIslandBg &&
+        widgetForm.value == MusicWidgetForm.island &&
+        isActive;
+    if (show) {
+      IslandOverlay.show(
+        title: current?.title ?? '音乐播放中',
+        cover: current?.cover,
+        playing: isPlaying,
+      );
+    } else {
+      IslandOverlay.hide();
+    }
+  }
+
+  /// 后台期间曲目切换/播放暂停跟随岛内容（未显示时原生侧 no-op）
+  void updateIslandOverlay() {
+    if (!Platform.isAndroid) return;
+    if (!Pref.musicIslandBg ||
+        widgetForm.value != MusicWidgetForm.island ||
+        !isActive) {
+      return;
+    }
+    IslandOverlay.update(
+      title: current?.title ?? '音乐播放中',
+      cover: current?.cover,
+      playing: isPlaying,
+    );
+  }
+
+  // ============ 发布与封面 ============
+
+  void _publishTrack(MusicTrack? track) {
+    // Android 13+ 通知权限兜底（MediaNotif）：媒体通知发布咽喉点，换轨/
+    // 恢复/封面就绪全经过此处；handler 未挂载（init 失败/桌面）通知本就
+    // 不存在，跳过
+    if (track != null && _handler != null) {
+      unawaited(MediaNotif.ensureOnPublish());
+    }
+    _handler?.publishTrack(
+      track: track,
+      playing: playState.value == MusicPlayState.playing,
+      buffering: playState.value == MusicPlayState.buffering,
+      positionMs: positionMs.value,
+      durationMs: durationMs.value,
+      artPath: _artPath.value.isEmpty ? null : _artPath.value,
+    );
+    updateIslandOverlay();
+  }
+
+  /// 进度发布节流 1s（通知栏进度由系统按 updatePosition 外推，无需每帧推）；
+  /// [force] = 播放态切换（pause/play/completed）必须立即发布——节流会把
+  /// 态变更吞进窗口，通知栏按钮停在旧态（模拟器实锤：暂停后通知栏仍显 ||）
+  void _publishProgress({bool force = false}) {
+    final now = DateTime.now();
+    if (!force &&
+        now.difference(_lastProgressPublish) < const Duration(seconds: 1)) {
+      return;
+    }
+    _lastProgressPublish = now;
+    _handler?.publishProgress(
+      playing: playState.value == MusicPlayState.playing,
+      buffering: playState.value == MusicPlayState.buffering,
+      positionMs: positionMs.value,
+      durationMs: durationMs.value,
+    );
+    if (force) updateIslandOverlay(); // 播放态切换跟随岛（进度不用逐秒推）
+  }
+
+  /// 海报落本地文件（设计 §八：系统通知不拉网络图）→ 回填后重发布
+  Future<void> _fetchArt(MusicTrack track) async {
+    final cover = track.cover;
+    if (cover == null || cover.isEmpty) return;
+    try {
+      final file = await T4ImageCache.fetchFile(cover, const {}).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => null,
+      );
+      if (file == null || current?.id != track.id) return;
+      _artPath.value = file.path;
+      _publishTrack(track);
+    } catch (_) {}
+  }
+
+  // ============ UI 路由 ============
+
+  /// 进全屏播放页（悬浮球/迷你条点击）
+  void openPlayerPage() {
+    if (Get.currentRoute != Routes.music) {
+      Get.toNamed(Routes.music);
+    }
+  }
+
+  @override
+  void onClose() {
+    _resolveSeq++;
+    _coreSubs?.cancel();
+    unawaited(_core?.dispose());
+    super.onClose();
+  }
+}

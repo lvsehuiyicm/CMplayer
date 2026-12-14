@@ -26,6 +26,7 @@ import 'package:ds_player/pages/profile/profile_page.dart';
 import 'package:ds_player/pages/search/search_page.dart';
 import 'package:ds_player/pages/vod/vod_controller.dart';
 import 'package:ds_player/pages/vod/vod_page.dart';
+import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/pages/shell/scoped_vod_page.dart';
 import 'package:ds_player/models/common/custom_tab.dart';
 import 'package:ds_player/models/common/custom_tab_icons.dart';
@@ -474,6 +475,11 @@ class _ShellPageState extends State<ShellPage> {
   ///（防误触直接杀掉 app）
   void _onBackInvoked(bool didPop, Object? result) {
     if (didPop) return;
+    // Pro 分区返回分层：在音乐/书籍按返回先回影视，不进双击退出
+    if (ProSection.current.value != 0) {
+      ProSection.current.value = 0;
+      return;
+    }
     // 悬浮层在路由栈外不拦返回键，不接管的话窗开着也直接进双击退出，
     // 提示 toast 还被窗口盖住（2026-09-13 用户反馈）
     if (LogSettings.backHandler?.call() ?? false) return;

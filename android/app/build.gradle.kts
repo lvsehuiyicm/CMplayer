@@ -68,18 +68,16 @@ configurations.configureEach {
 }
 
 
-// DsPlayer Open 为 1.0.0 后继版：release 必须与已发布的 1.0.0（v1.0.0，用
-// debug keystore 签名）**同签名**，否则老用户无法覆盖升级。故 release 恒用
-// debug keystore（本地 ~/.android/debug.keystore，指纹 b08bbcbf…77d），
-// 不引入独立 release keystore——open 版无授权校验，签名无安全意义，维护
-// 可覆盖升级优先。这样任何构建环境（有没有 key.properties）签名都一致。
+// CMplayer Pro 独立版：包名 com.cmplayer.pro、独立签名（android/app/pro.p12），
+// 与 CMplayer 普通版（com.cmplayer.tv）共存互不影响，版本线分开。
 
 configure<ApplicationExtension> {
     namespace = "com.dsplayer.ds_player"
     compileSdk = 36
 
-    // 不定义自定义 release signingConfig：release 一律用系统默认 debug
-    // keystore 签名（见 buildTypes.release 的 signingConfig）。
+    // Pro 独立签名：release 用仓内 android/app/pro.p12（PKCS12，
+    // CN=CMplayer Pro，指纹 23823569…aa7d），与 CMplayer 普通版签名分开，
+    // 两版可共存、各自覆盖升级。debug 仍用系统 debug keystore。
 
     // Stage 5b 起 MPV 内置：media_kit 的 libmpv.so /
     // libmedia_kit_native_event_loop.so 不再剔除——依赖 AAR 自带的 so 随主程序
@@ -129,12 +127,11 @@ configure<ApplicationExtension> {
     }
 
     defaultConfig {
-        // 身份 = 2.0.0 CMplayer 全新应用：包名 com.cmplayer.tv，与旧版
-        // com.zhulong.tv 不同 ⇒ 老用户须卸载旧版重装，应用内数据不保留
-        // （/sdcard/cmplayer 下的源文件还在，重导即可）；签名仍用同一把
-        // debug keystore（指纹不变）。
+        // 身份 = CMplayer Pro 独立应用：包名 com.cmplayer.pro，与普通版
+        // com.cmplayer.tv 不同 ⇒ 两版共存、数据互不干扰；签名独立
+        // （pro.p12）。
         // namespace 保持 com.dsplayer.ds_player 不动（Kotlin 目录/插件桥同包名）。
-        applicationId = "com.cmplayer.tv"
+        applicationId = "com.cmplayer.pro"
         // minSdk/targetSdk 显式钉死，不随 Flutter SDK 漂移（flutter.minSdkVersion=24）
         minSdk = 24
         // targetSdk 28：为「端内执行插件」（app 数据目录 dlopen/exec 下载的二进制/脚本引擎）
@@ -165,6 +162,16 @@ configure<ApplicationExtension> {
         }
     }
 
+    signingConfigs {
+        create("pro") {
+            storeFile = file("pro.p12")
+            storeType = "PKCS12"
+            storePassword = "cmplayerpro"
+            keyAlias = "cmplayerpro"
+            keyPassword = "cmplayerpro"
+        }
+    }
+
     buildTypes {
         debug {
             // debug 独立包名：与 release 数据隔离——flutter run/覆盖安装时
@@ -173,11 +180,8 @@ configure<ApplicationExtension> {
             applicationIdSuffix = ".debug"
         }
         release {
-            // **恒用 debug keystore 签名**（与已发布的 1.0.0 v1.0.0 同款，
-            // `signingConfigs.getByName("debug")`），任何构建环境签名一致
-            // ⇒ 老用户从 1.0.0 覆盖升级不受签名阻碍。open 版无授权校验，
-            // 不引入独立 release keystore（签名仅用于可覆盖升级一致性）。
-            signingConfig = signingConfigs.getByName("debug")
+            // Pro 独立签名（signingConfigs.pro，见上方 signingConfigs 段）
+            signingConfig = signingConfigs.getByName("pro")
             // R8 full + 资源收缩（docs/infra/APK-SIZE-20MB.md §4.3）
             isMinifyEnabled = true
             isShrinkResources = true
