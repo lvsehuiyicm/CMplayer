@@ -5,12 +5,15 @@ import 'package:ds_player/common/widgets/clearable_text_field.dart';
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/tv_slider.dart';
 import 'package:ds_player/pages/music/lx_source_manage_page.dart';
+import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/music/local_music_service.dart';
 import 'package:ds_player/services/music/lx_source_service.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/services/music/music_download_service.dart';
+import 'package:ds_player/services/music/music_favorite_service.dart';
+import 'package:ds_player/services/music/music_user_library_service.dart';
 import 'package:ds_player/services/music/music_widget_spec.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -21,8 +24,9 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 音乐设置（Pro「我的」入口，xu 2026-12-14 定四板块）：
-/// 音源 / 播放 / 外观 / 下载。每项都接真实开关或动作，不做假开关。
+/// 音乐「我的」就是设置（xu 2026-12-14：点我的直接是设置，
+/// 不要再单独做个设置入口）：顶部收藏/历史入口 + 音源 / 播放 /
+/// 外观 / 下载四板块。每项都接真实开关或动作，不做假开关。
 class MusicSettingsPage extends StatefulWidget {
   const MusicSettingsPage({super.key});
 
@@ -44,10 +48,29 @@ class _MusicSettingsPageState extends State<MusicSettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(toolbarHeight: 48, title: const Text('音乐设置')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
         children: [
+          _section('我的音乐', [
+            Obx(() => _tile(
+                  icon: Icons.favorite_outline_rounded,
+                  title: '我喜欢',
+                  subtitle: MusicFavoriteService.to.favorites.isEmpty
+                      ? '还没有收藏的歌曲'
+                      : '收藏了 ${MusicFavoriteService.to.favorites.length} 首',
+                  onTap: () => Get.to<void>(
+                      () => const MusicLibraryPage(initialTab: 0)),
+                )),
+            Obx(() => _tile(
+                  icon: Icons.history_rounded,
+                  title: '播放历史',
+                  subtitle: MusicUserLibraryService.to.history.isEmpty
+                      ? '还没有播放历史'
+                      : '最近播放 ${MusicUserLibraryService.to.history.length} 首',
+                  onTap: () => Get.to<void>(
+                      () => const MusicLibraryPage(initialTab: 2)),
+                )),
+          ]),
           _section('音源', [
             Obx(() {
               final all = LxSourceService.to.sources;

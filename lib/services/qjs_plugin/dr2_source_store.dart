@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// DR2 规则源存储（docs/plugin/DR2-OPT-DESIGN.md W10）。
@@ -32,9 +33,9 @@ class Dr2SourceStore {
 
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，§4.7）
   static Future<String> localDirPath() async {
-    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer/spider/dr2';
+    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer pro/spider/dr2';
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/cmplayer/spider/dr2';
+    return '${support.path}/sdcard/cmplayer pro/spider/dr2';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());
@@ -43,16 +44,22 @@ class Dr2SourceStore {
   /// `_lib.` 前缀是依赖库（TVBox 惯例），不成源。
   static Future<List<T4Site>> scanLocalSites() async {
     try {
-      final dir = await localDir();
-      if (!dir.existsSync()) return [];
-      return dir
-          .listSync()
-          .whereType<File>()
-          .where((f) =>
-              f.path.toLowerCase().endsWith('.js') &&
-              !f.uri.pathSegments.last.startsWith('_lib.'))
-          .map(siteFromLocalFile)
-          .toList();
+      // 旧默认目录 cmplayer 一并扫（同名新目录优先），存量源不丢
+      final merged = <String, T4Site>{};
+      for (final dirPath in AppRoot.withLegacy(await localDirPath())) {
+        final dir = Directory(dirPath);
+        if (!dir.existsSync()) continue;
+        for (final site in dir
+            .listSync()
+            .whereType<File>()
+            .where((f) =>
+                f.path.toLowerCase().endsWith('.js') &&
+                !f.uri.pathSegments.last.startsWith('_lib.'))
+            .map(siteFromLocalFile)) {
+          merged[site.key] = site;
+        }
+      }
+      return merged.values.toList();
     } catch (_) {
       return [];
     }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart' show ListEquality;
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// QJS 源存储（docs/plugin/QJS-PLUGIN-DESIGN.md §6.2）。
@@ -20,9 +21,9 @@ class QjsSourceStore {
 
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，§4.7）
   static Future<String> localDirPath() async {
-    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer/spider/js';
+    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer pro/spider/js';
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/cmplayer/spider/js';
+    return '${support.path}/sdcard/cmplayer pro/spider/js';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());
@@ -117,9 +118,8 @@ class QjsSourceStore {
   /// `_lib.` 前缀是依赖库（TVBox 惯例，spider_sources_test 同约定），不成源。
   static Future<List<T4Site>> scanLocalSites() async {
     try {
-      final dir = await localDir();
-      if (!dir.existsSync()) return [];
-      return _scanDir(dir);
+      // 旧默认目录 cmplayer 一并扫（同名新目录优先），存量源不丢
+      return scanLocalSitesIn(AppRoot.withLegacy(await localDirPath()));
     } catch (_) {
       return [];
     }

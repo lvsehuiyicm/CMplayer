@@ -109,7 +109,7 @@ Future<void> saveCoverToGallery(String rawUrl) async {
       bytes,
       fileName:
           'cmplayer_cover_${DateTime.now().millisecondsSinceEpoch}.${_extOf(url)}',
-      albumPath: 'CMplayer',
+      albumPath: 'CMplayer Pro',
       skipIfExists: false,
     );
     SmartDialog.showToast(res.isSuccess ? '已保存到相册' : '保存失败');

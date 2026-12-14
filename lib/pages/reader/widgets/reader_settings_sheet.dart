@@ -135,7 +135,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
     UiActions.bindScope('readerFont', {
       'reader.font.download': () => unawaited(_downloadFontAuto()),
       'reader.font.apply': _applyFont,
-      // 重扫 /sdcard/cmplayer/fonts（用户拷入新字体后无需重启）
+      // 重扫 /sdcard/cmplayer pro/fonts（用户拷入新字体后无需重启）
       'reader.font.rescan': () => unawaited(ReaderFontService.scanExternal()),
     });
     // 进面板即扫外部字体（新拷入的即时出现；幂等，已注册的跳过）
@@ -291,7 +291,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
             font: f,
             onDownload: () => unawaited(_downloadFont(f)),
           ),
-        // 外部拷入字体（/sdcard/cmplayer/fonts 里用户自放的 ttf/otf，
+        // 外部拷入字体（/sdcard/cmplayer pro/fonts 里用户自放的 ttf/otf，
         // 文件名即字体名）：进面板时重扫目录，新拷入的即时出现
         if (ReaderFontService.externalFamilies.isNotEmpty) ...[
           const _SectionLabel('外部字体'),
@@ -299,7 +299,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
             _ExternalFontCard(reader: reader, s: s, family: family),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('拷贝 ttf/otf 到 /sdcard/cmplayer/fonts 即可在此使用',
+            child: Text('拷贝 ttf/otf 到 /sdcard/cmplayer pro/fonts 即可在此使用',
                 style: TextStyle(
                     fontSize: 11,
                     color: AppColors.text2.withValues(alpha: 0.7))),
@@ -952,7 +952,7 @@ class _DownloadableFontCard extends StatelessWidget {
   }
 }
 
-/// 外部拷入字体卡（/sdcard/cmplayer/fonts 用户自放文件，文件名即字体名）：
+/// 外部拷入字体卡（/sdcard/cmplayer pro/fonts 用户自放文件，文件名即字体名）：
 /// 必然已注册可用（scanExternal 注册成功才进集合），无下载钮——用户自行
 /// 管理文件（目录里删掉即消失，重启/重扫后不再出现）。
 class _ExternalFontCard extends StatelessWidget {

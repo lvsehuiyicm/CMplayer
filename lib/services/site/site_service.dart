@@ -718,7 +718,7 @@ class SiteController extends GetxController {
   /// sdcard 上被删文件对应条目自动清理（2026-09-19 todo4#3，授权通过才判定，
   /// 无权限时文件系统不可读不动条目）。
   /// PC 已随 python-win worker 放开（PC-PY-EXEC-DESIGN §5.5-2）：本地目录
-  /// 走 `<appSupport>/sdcard/cmplayer/spider/hipy` 桌面模拟根，.so 形态由
+  /// 走 `<appSupport>/sdcard/cmplayer pro/spider/hipy` 桌面模拟根，.so 形态由
   /// scanLocalSources 平台跳过（架构不兼容永不可执行）。
   /// 进行中的 py 同步（并发合并：页面刷新/启动扫描/调试钩子同时触发只跑一次）
   Future<void>? _pySyncInflight;

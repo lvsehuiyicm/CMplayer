@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/recursive_list.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -8,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Web 源存储（docs/web/WEB-SOURCE-DESIGN.md §3.2，范式=Drpy3SourceStore）。
 ///
-/// 本地源目录：`/sdcard/cmplayer/spider/html/`（桌面 = appSupport 同构）。
+/// 本地源目录：`/sdcard/cmplayer pro/spider/html/`（桌面 = appSupport 同构）。
 /// 两种形态各注册一源：
 /// - 单文件源 `<名>.html`：api = 文件绝对路径
 /// - 目录包源 `<名>/index.html`：api = **目录绝对路径**（WebPane 加载时补
@@ -26,10 +27,10 @@ class WebSourceStore {
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，PC-paths 口径）
   static Future<String> localDirPath() async {
     if (Platform.isAndroid) {
-      return '/storage/emulated/0/cmplayer/spider/html';
+      return '/storage/emulated/0/cmplayer pro/spider/html';
     }
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/cmplayer/spider/html';
+    return '${support.path}/sdcard/cmplayer pro/spider/html';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());
@@ -54,8 +55,16 @@ class WebSourceStore {
   /// 目录包（`<名>/index.html`，市场 zip 解包形态）取根目录下第一层子目录；
   /// 单文件 html 递归扫至多 2 层（与 py/dr3 深扫同语义）。已注册包内的
   /// html 不重复成源（子页面不是源入口）。
-  static Future<List<T4Site>> scanLocalSites() async =>
-      scanDirectory(await localDir());
+  static Future<List<T4Site>> scanLocalSites() async {
+    // 旧默认目录 cmplayer 一并扫（同名新目录优先），存量源不丢
+    final merged = <String, T4Site>{};
+    for (final dirPath in AppRoot.withLegacy(await localDirPath())) {
+      for (final site in scanDirectory(Directory(dirPath))) {
+        merged[site.key] = site;
+      }
+    }
+    return merged.values.toList();
+  }
 
   /// 扫描主体（目录参数化：单测喂临时目录 fixture 直入）
   static List<T4Site> scanDirectory(Directory dir) {

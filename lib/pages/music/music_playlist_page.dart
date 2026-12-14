@@ -36,17 +36,6 @@ class _MusicPlaylistPageState extends State<MusicPlaylistPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(
-        toolbarHeight: 48,
-        title: const Text('歌单'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded, size: 22),
-            tooltip: '新建歌单',
-            onPressed: () => unawaited(_create()),
-          ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () =>
             _browseKey.currentState?.reload() ?? Future.value(),

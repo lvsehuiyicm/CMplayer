@@ -14,18 +14,18 @@ void main() {
 
   group('dirOf 目录映射', () {
     test('json/jx 专属目录，其余进 spider/<lang>', () {
-      expect(SubLinkImport.dirOf('json'), '/sdcard/cmplayer/json');
-      expect(SubLinkImport.dirOf('jx'), '/sdcard/cmplayer/jx');
-      expect(SubLinkImport.dirOf('dr2'), '/sdcard/cmplayer/spider/dr2');
-      expect(SubLinkImport.dirOf('dr3'), '/sdcard/cmplayer/spider/dr3');
-      expect(SubLinkImport.dirOf('js'), '/sdcard/cmplayer/spider/js');
+      expect(SubLinkImport.dirOf('json'), '/sdcard/cmplayer pro/json');
+      expect(SubLinkImport.dirOf('jx'), '/sdcard/cmplayer pro/jx');
+      expect(SubLinkImport.dirOf('dr2'), '/sdcard/cmplayer pro/spider/dr2');
+      expect(SubLinkImport.dirOf('dr3'), '/sdcard/cmplayer pro/spider/dr3');
+      expect(SubLinkImport.dirOf('js'), '/sdcard/cmplayer pro/spider/js');
       expect(SubLinkImport.dirOf('hipy'), PySourceStore.localDirPath);
       expect(SubLinkImport.dirOf('py'), PySourceStore.localDirPath);
-      expect(SubLinkImport.dirOf('catvod'), '/sdcard/cmplayer/spider/catvod');
-      expect(SubLinkImport.dirOf('php'), '/sdcard/cmplayer/spider/php');
-      expect(SubLinkImport.dirOf('txt'), '/sdcard/cmplayer/spider/txt');
-      expect(SubLinkImport.dirOf('ds'), '/sdcard/cmplayer/server/node/drpy-node/spider/js');
-      expect(SubLinkImport.dirOf('html'), '/sdcard/cmplayer/spider/html');
+      expect(SubLinkImport.dirOf('catvod'), '/sdcard/cmplayer pro/spider/catvod');
+      expect(SubLinkImport.dirOf('php'), '/sdcard/cmplayer pro/spider/php');
+      expect(SubLinkImport.dirOf('txt'), '/sdcard/cmplayer pro/spider/txt');
+      expect(SubLinkImport.dirOf('ds'), '/sdcard/cmplayer pro/server/node/drpy-node/spider/js');
+      expect(SubLinkImport.dirOf('html'), '/sdcard/cmplayer pro/spider/html');
     });
   });
 
@@ -89,7 +89,7 @@ void main() {
       expect(r.target, '${PySourceStore.localDirPath}/x.py');
       final r2 = SubLinkImport.resolve('Dr3', 'x', 'https://x.com/x.js');
       expect(r2.reason, isNull);
-      expect(r2.target, '/sdcard/cmplayer/spider/dr3/x.js');
+      expect(r2.target, '/sdcard/cmplayer pro/spider/dr3/x.js');
     });
 
     test('非法 lang / 空名 / 非 http url 给原因', () {

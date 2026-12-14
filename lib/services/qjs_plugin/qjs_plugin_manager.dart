@@ -478,7 +478,7 @@ class QjsPluginManager {
 
   /// `assets://` 库目录候选（cat 源生态库导入，resolveAssetModule 文档）。
   /// catLib 库包（市场 type=source，target=dsplayer）安装落点
-  /// `<sdcard根>/cmplayer/catLib/`；桌面 sdcard 模拟根 = appSupport/sdcard
+  /// `<sdcard根>/cmplayer pro/catLib/`；桌面 sdcard 模拟根 = appSupport/sdcard
   ///（2026-10-10 扁平化，与移动端逐段对应）。worker isolate 读不到
   /// path_provider，须在 spawn 前于宿主解析注入。
   ///
@@ -491,7 +491,7 @@ class QjsPluginManager {
     final support = await getApplicationSupportDirectory();
     final sdcard = Platform.isAndroid ? '/storage/emulated/0/' : '${support.path}/sdcard/';
     final bundled = await ensureBundledCatLib();
-    final dirs = ['${sdcard}cmplayer/catLib'];
+    final dirs = ['${sdcard}cmplayer pro/catLib'];
     if (bundled.isNotEmpty) dirs.add(bundled);
     return dirs;
   }

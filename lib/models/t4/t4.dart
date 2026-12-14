@@ -73,7 +73,7 @@ class T4Site {
   /// 't4'=drpyS JS 源（HTTP 直连，默认）；'py-online'=在线 py 源（接口 type=3
   /// 条目，api 存原始脚本 URL，本体下载缓存后由插件执行）；'py-local'=sdcard
   /// 本地 py 源（api 为真源文件绝对路径，2.1.21 起持久化、供启动时文件夹
-  /// 归属判定；此前恒空串，直接读 /sdcard/cmplayer/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
+  /// 归属判定；此前恒空串，直接读 /sdcard/cmplayer pro/spider/hipy/，docs/ui/IMPORT-AUTO-ROUTE-DESIGN.md §二）；
   /// 'qjs-online'=在线 JS 爬虫源（type=3 api 含 .js，QuickJS 插件执行，
   /// docs/plugin/QJS-PLUGIN-DESIGN.md §6.1）；'qjs-local'=sdcard 本地 JS 源；
   /// 'jar-online'=jar 爬虫源（type=3 api 为 csp_XXX，DexClassLoader 加载

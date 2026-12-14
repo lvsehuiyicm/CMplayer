@@ -38,10 +38,10 @@ class ReaderFontDescriptor {
   });
 }
 
-/// 字体存放目录（用户可见可拷贝）：/sdcard/cmplayer/fonts——与 server/
+/// 字体存放目录（用户可见可拷贝）：/sdcard/cmplayer pro/fonts——与 server/
 /// spider/music 同级的项目 sdcard 惯例。下载落此 + 用户可自行拷字体文件
 /// 进来（文件名去扩展名即字体名），app 扫描加载（[scanExternal]）。
-const String kReaderFontDirPath = '/sdcard/cmplayer/fonts';
+const String kReaderFontDirPath = '/sdcard/cmplayer pro/fonts';
 
 /// 旧版私有目录（字体曾落 app 支持目录根下 fonts/，启动迁移到 sdcard）。
 /// ⚠️ getApplicationSupportDirectory 在 Android 已含 .../files 段，勿再拼
@@ -113,7 +113,7 @@ abstract final class ReaderFontService {
   static Dio? _dio;
   static final Set<String> _registered = {};
 
-  /// 字体目录（/sdcard/cmplayer/fonts，不存在则创建）
+  /// 字体目录（/sdcard/cmplayer pro/fonts，不存在则创建）
   static Future<Directory> fontDir() async {
     final dir = Directory(kReaderFontDirPath);
     if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -137,7 +137,7 @@ abstract final class ReaderFontService {
     }
   }
 
-  /// 旧私有字体一次性迁移：app 支持目录 files/fonts/ → /sdcard/cmplayer/
+  /// 旧私有字体一次性迁移：app 支持目录 files/fonts/ → /sdcard/cmplayer pro/
   /// fonts（用户可见可拷出）。迁移后私有副本删除（省双份空间）。
   static Future<void> _migrateLegacyPrivateFonts() async {
     final support = await getApplicationSupportDirectory();

@@ -255,7 +255,7 @@ Future<void> _bootstrap() async {
   // 蜘蛛调用崩溃标记（2.2.24 建、2.2.25 分阶段、2.2.40 扩到全部蜘蛛
   // 调用）：上次调蜘蛛后进程没了时标记文件还在——往悬浮日志写一句定罪
   // （E 级，恒落盘），重开导日志就能看到；再写一份到手机存储
-  // /storage/emulated/0/cmplayer/last-crash.txt，重开几次、晚导出
+  // /storage/emulated/0/cmplayer pro/last-crash.txt，重开几次、晚导出
   // 都丢不了（文件只在下次闪退时被新定罪覆盖）。写文件成功才清标记；
   // Android 上写文件失败时标记留着，下次启动再报一次（浮动日志里会
   // 重复出现，直到写成功）。非 Android 没有这份文件，报完即清。
@@ -277,7 +277,7 @@ Future<void> _bootstrap() async {
         final when = DateTime.fromMillisecondsSinceEpoch(
           (m['startedAt'] as num?)?.toInt() ?? 0,
         );
-        final f = File('/storage/emulated/0/cmplayer/last-crash.txt');
+        final f = File('/storage/emulated/0/cmplayer pro/last-crash.txt');
         f.parent.createSync(recursive: true);
         f.writeAsStringSync('$verdict\n时间：$when\n', flush: true);
         wroteFile = true;
@@ -346,7 +346,7 @@ Future<void> _bootstrap() async {
     onPause: DataGuard.snapshotAll,
     onResume: () {
       if (PlatformUtils.isMobile) _recoverSystemBars();
-      // sdcard/cmplayer .nomedia 守卫：被误删后回前台自动补（utils/nomedia_guard.dart）
+      // sdcard/cmplayer pro .nomedia 守卫：被误删后回前台自动补（utils/nomedia_guard.dart）
       unawaited(ensureDsPlayerNoMedia());
     },
   );
@@ -358,7 +358,7 @@ Future<void> _bootstrap() async {
   // 临时目录与 box 初始化无依赖（PERF B0-7）：随 GStorage 并行
   unawaited(_initTmpPath());
 
-  // sdcard/cmplayer .nomedia 守卫（utils/nomedia_guard.dart）：防止缓存/
+  // sdcard/cmplayer pro .nomedia 守卫（utils/nomedia_guard.dart）：防止缓存/
   // 下载的 ts 分段等被系统相册误扫；启动 + resume 双点确保，不阻塞启动
   unawaited(ensureDsPlayerNoMedia());
 

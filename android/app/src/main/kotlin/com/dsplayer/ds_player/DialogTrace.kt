@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * 蜘蛛弹框取证日志（2.2.42）：把蜘蛛每次 Runtime.dialog 请求与结果
- * 追加写进手机存储 cmplayer/last-detail-trace.txt（与 Dart 侧
+ * 追加写进手机存储 cmplayer pro/last-detail-trace.txt（与 Dart 侧
  * DetailTrace 同一个文件，xu 只需发这一个文件）。
  *
  * 背景：2.2.41 追踪证明蜘蛛 detailContent 返回空、Dart 走完后原生层
@@ -50,7 +50,7 @@ object DialogTrace {
         // 版本判断与 Dart 侧口径一致）。
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         val root = Environment.getExternalStorageDirectory() ?: return null
-        return File(root, "cmplayer")
+        return File(root, "cmplayer pro")
     }
 
     /** 洗掉孤立代理与控制字符（与 Dart sanitizeUtf16 同口径的简化版）。 */

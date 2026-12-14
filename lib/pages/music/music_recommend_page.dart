@@ -26,7 +26,6 @@ class _MusicRecommendPageState extends State<MusicRecommendPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(toolbarHeight: 48, title: const Text('推荐')),
       body: Column(
         children: [
           LxPlatformChips(

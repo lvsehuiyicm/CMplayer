@@ -155,7 +155,13 @@ class PlaceholderRoots {
 String expandPlaceholders(String raw, PlaceholderRoots r) {
   if (raw.isEmpty) return raw;
   if (raw.startsWith('__sdcard__')) {
-    return r.sdcard + raw.substring('__sdcard__'.length);
+    var rest = raw.substring('__sdcard__'.length);
+    // Pro 默认目录改名（2026-12-14）：存量配置里的旧目录段
+    // cmplayer/ 改写到 cmplayer pro/，服务文件随新目录走
+    if (rest == 'cmplayer' || rest.startsWith('cmplayer/')) {
+      rest = 'cmplayer pro${rest.substring('cmplayer'.length)}';
+    }
+    return r.sdcard + rest;
   }
   if (raw.startsWith('__filesDir__')) {
     return r.filesDir + raw.substring('__filesDir__'.length);
@@ -357,7 +363,7 @@ String dedupeNumberedName(String name, Set<String> existing) {
 /// 一键创建演示服务（docs/plugin/SERVICE-DEMO-DESIGN.md §二）：
 /// 探针服务配置的纯构造 + sdcard 目录约定。IO（资产落盘）在调用侧。
 abstract final class ServiceDemo {
-  /// 服务脚本目录约定：`sdcard/cmplayer/server/<运行时>/<用途>/`
+  /// 服务脚本目录约定：`sdcard/cmplayer pro/server/<运行时>/<用途>/`
   static const nodeDir = 'server/node/demo';
   static const phpDir = 'server/php/demo';
   static const nodeAsset = 'assets/services_demo/node_probe.js';
@@ -492,7 +498,7 @@ abstract final class ServiceDemo {
         healthType: 'tcp',
         healthPort: port,
         desc: '央视电视代理（Windows 独立进程）：需自备 ysp-live 脚本至 '
-            'cmplayer/server/python/；启动后 http://127.0.0.1:$port/all.m3u '
+            'cmplayer pro/server/python/；启动后 http://127.0.0.1:$port/all.m3u '
             '可直接挂进电视源',
       );
     }
@@ -509,7 +515,7 @@ abstract final class ServiceDemo {
       healthType: 'tcp',
       healthPort: port,
       desc: '央视电视代理（musl 3.12 独立进程，8768 与沙盒版 8767 错峰）：'
-          '需自备 ysp-live 脚本至 cmplayer/server/python/；启动后 '
+          '需自备 ysp-live 脚本至 cmplayer pro/server/python/；启动后 '
           'http://127.0.0.1:$port/all.m3u 可直接挂进电视源，逐频道秒播 '
           '（DNS shim 需 python 插件 ≥1.0.3）',
     );

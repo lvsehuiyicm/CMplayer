@@ -14,7 +14,7 @@ import 'package:path_provider/path_provider.dart';
 /// 两处改硬：① 标记挪到 _callRaw（全部蜘蛛调用的唯一漏斗：home/
 /// category/detail/search/play/action 都经这里），不管点卡走哪条路
 /// 都留得下，并记下方法名；② 定罪句除写悬浮日志外，再写一份到手机
-/// 存储 /storage/emulated/0/cmplayer/last-crash.txt（main 里），
+/// 存储 /storage/emulated/0/cmplayer pro/last-crash.txt（main 里），
 /// 重开几次、晚导出都丢不了。
 ///
 /// 标记写盘 flush:true，进程被杀也留得下（断电不保，不影响定位）。

@@ -15,6 +15,7 @@ import 'package:ds_player/services/gateway/local_gateway.dart'
 import 'package:ds_player/services/py_plugin/py_binary_source.dart';
 import 'package:ds_player/services/py_plugin/py_file_header.dart';
 import 'package:ds_player/services/py_plugin/py_plugin_manager.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:ds_player/utils/json_utils.dart';
 import 'package:ds_player/utils/path_utils.dart' show appSupportDirPath;
 import 'package:ds_player/utils/platform_utils.dart';
@@ -39,19 +40,19 @@ typedef PyScannedSource = ({
 /// 文件位置语义（严禁混用）：
 /// - py-online 缓存：`<appSupport>/py_cache/<sha256>.py`，索引存 site box
 ///   `pyCacheIndex`（siteKey → sha256/cachedAt/size/url）；清理/更新由管理页驱动
-/// - py-local 真源：`/storage/emulated/0/cmplayer/spider/hipy/<name>.py`，直接读，
+/// - py-local 真源：`/storage/emulated/0/cmplayer pro/spider/hipy/<name>.py`，直接读，
 ///   外部改动经 (mtime,size) 指纹检测后 loadSource 新 key 实时生效
 ///   （原 spider/py 目录已取消：py 源统一归 hipy 目录，2026-09-14 用户拍板，
 ///   旧目录存量由用户自行迁移）
 /// - 插件运行时缓存：插件 filesDir/sources/（loadSource 落盘），本类不感知
 abstract final class PySourceStore {
   /// py-local 真源目录：Android = sdcard 公共区；PC = appSupport 下
-  /// `sdcard/cmplayer/spider/hipy`（与 qjs/dr3 的桌面 sdcard 模拟根同构，且与
+  /// `sdcard/cmplayer pro/spider/hipy`（与 qjs/dr3 的桌面 sdcard 模拟根同构，且与
   /// LocalGateway._initDesktopRoots 的 fileProxyRoot 同根，file:// 语义自洽；
   /// PC-PY-EXEC-DESIGN §5.5-1。引用点对路径只做字符串拼接，getter 化零扩散）
   static String get localDirPath => PlatformUtils.isWindows
-      ? '$appSupportDirPath/sdcard/cmplayer/spider/hipy'
-      : '/storage/emulated/0/cmplayer/spider/hipy';
+      ? '$appSupportDirPath/sdcard/cmplayer pro/spider/hipy'
+      : '/storage/emulated/0/cmplayer pro/spider/hipy';
   static const localKeyPrefix = 'local_py_';
 
   /// 本地源显示名后缀（用户定稿）：换源列表里与线上源的 (hipy) 对仗，
@@ -285,11 +286,14 @@ abstract final class PySourceStore {
   }
 
   static Future<List<File>> scanLocalSources() async {
-    final dir = Directory(localDirPath);
-    final exists = dir.existsSync();
-    debugPrint('[py_local] dir=$localDirPath exists=$exists');
-    if (!exists) return const [];
-    final byStem = _collectLocalSourceFiles(dir);
+    // 旧默认目录 cmplayer 一并扫（同名新目录优先），存量源不丢
+    final byStem = <String, File>{};
+    for (final dirPath in AppRoot.withLegacy(localDirPath)) {
+      final dir = Directory(dirPath);
+      if (!dir.existsSync()) continue;
+      byStem.addAll(_collectLocalSourceFiles(dir));
+    }
+    debugPrint('[py_local] dir=$localDirPath');
     debugPrint('[py_local] entries=${byStem.length}');
     return byStem.values.toList();
   }
@@ -297,7 +301,7 @@ abstract final class PySourceStore {
   /// 扫描 + 逐文件读取 + sha256 + 文件头解析，全部在后台 isolate 完成
   ///（UI 线程零磁盘 IO）。返回纯数据，状态写入/Hive 落库留在主 isolate。
   static Future<List<PyScannedSource>> scanLocalSourcesParsed() =>
-      scanLocalSourcesParsedIn([localDirPath]);
+      scanLocalSourcesParsedIn(AppRoot.withLegacy(localDirPath));
 
   /// 多目录扫描 + 解析（文件夹导入的同步入口）：内置目录 + 导入文件夹列表。
   /// 各目录在独立后台 isolate 扫描；同 stem 跨目录撞 key 时后扫的目录

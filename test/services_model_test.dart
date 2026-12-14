@@ -21,7 +21,7 @@ void main() {
     test('__sdcard__ 前缀替换', () {
       expect(
         expandPlaceholders('__sdcard__cmplayer/server/node/drpy-node', roots),
-        '/storage/emulated/0/cmplayer/server/node/drpy-node',
+        '/storage/emulated/0/cmplayer pro/server/node/drpy-node',
       );
     });
 
@@ -320,7 +320,7 @@ void main() {
         decodeSafPath(
             'content://com.android.externalstorage.documents/document/'
             'primary%3Acmplayer%2Fserver%2Fnode%2Fdemo%2Findex.js'),
-        '/storage/emulated/0/cmplayer/server/node/demo/index.js',
+        '/storage/emulated/0/cmplayer pro/server/node/demo/index.js',
       );
     });
 
@@ -329,7 +329,7 @@ void main() {
         decodeSafPath(
             'content://com.android.externalstorage.documents/tree/'
             'primary%3Acmplayer%2Fserver%2Fnode'),
-        '/storage/emulated/0/cmplayer/server/node',
+        '/storage/emulated/0/cmplayer pro/server/node',
       );
     });
 
@@ -337,7 +337,7 @@ void main() {
       expect(
         decodeSafPath(
             'content://com.android.externalstorage.documents/tree/primary:dsplayer'),
-        '/storage/emulated/0/cmplayer',
+        '/storage/emulated/0/cmplayer pro',
       );
     });
 
@@ -368,12 +368,12 @@ void main() {
 
     test('__sdcard__ 归一：/storage/emulated/0/ 与 /sdcard/ 双前缀', () {
       expect(
-        toSdcardPlaceholder('/storage/emulated/0/cmplayer/server/node/demo'),
-        '__sdcard__cmplayer/server/node/demo',
+        toSdcardPlaceholder('/storage/emulated/0/cmplayer pro/server/node/demo'),
+        '__sdcard__cmplayer pro/server/node/demo',
       );
       expect(
-        toSdcardPlaceholder('/sdcard/cmplayer/server/node/demo/index.js'),
-        '__sdcard__cmplayer/server/node/demo/index.js',
+        toSdcardPlaceholder('/sdcard/cmplayer pro/server/node/demo/index.js'),
+        '__sdcard__cmplayer pro/server/node/demo/index.js',
       );
     });
 
@@ -390,9 +390,9 @@ void main() {
     });
 
     test('归一后与展开互逆（占位符展开带尾分隔符口径）', () {
-      const phys = '/storage/emulated/0/cmplayer/server/node/demo/index.js';
+      const phys = '/storage/emulated/0/cmplayer pro/server/node/demo/index.js';
       final ph = toSdcardPlaceholder(phys);
-      expect(ph, '__sdcard__cmplayer/server/node/demo/index.js');
+      expect(ph, '__sdcard__cmplayer pro/server/node/demo/index.js');
       expect(expandPlaceholders(ph, roots), phys);
     });
   });

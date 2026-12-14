@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ds_player/models/t4/t4.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:ds_player/utils/recursive_list.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -23,9 +24,9 @@ class Drpy3SourceStore {
 
   /// 本地源目录（Android = sdcard；桌面 = appSupport 同构，§4.7）
   static Future<String> localDirPath() async {
-    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer/spider/dr3';
+    if (Platform.isAndroid) return '/storage/emulated/0/cmplayer pro/spider/dr3';
     final support = await getApplicationSupportDirectory();
-    return '${support.path}/sdcard/cmplayer/spider/dr3';
+    return '${support.path}/sdcard/cmplayer pro/spider/dr3';
   }
 
   static Future<Directory> localDir() async => Directory(await localDirPath());
@@ -37,15 +38,21 @@ class Drpy3SourceStore {
   /// 不要等运行时报错）。
   static Future<List<T4Site>> scanLocalSites() async {
     try {
-      final dir = await localDir();
-      if (!dir.existsSync()) return [];
-      return listFilesDeep(dir, maxDepth: 2)
-          .where((f) =>
-              f.path.toLowerCase().endsWith('.js') &&
-              !f.uri.pathSegments.last.startsWith('_lib.'))
-          .where((f) => !_isDrpy2(f.readAsStringSync()))
-          .map(siteFromLocalFile)
-          .toList();
+      // 旧默认目录 cmplayer 一并扫（同名新目录优先），存量源不丢
+      final merged = <String, T4Site>{};
+      for (final dirPath in AppRoot.withLegacy(await localDirPath())) {
+        final dir = Directory(dirPath);
+        if (!dir.existsSync()) continue;
+        for (final site in listFilesDeep(dir, maxDepth: 2)
+            .where((f) =>
+                f.path.toLowerCase().endsWith('.js') &&
+                !f.uri.pathSegments.last.startsWith('_lib.'))
+            .where((f) => !_isDrpy2(f.readAsStringSync()))
+            .map(siteFromLocalFile)) {
+          merged[site.key] = site;
+        }
+      }
+      return merged.values.toList();
     } catch (_) {
       return [];
     }

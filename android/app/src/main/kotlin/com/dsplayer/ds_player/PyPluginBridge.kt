@@ -229,7 +229,7 @@ object PyPluginBridge {
         val act = activity ?: return
         if (intent == null) return
         // dsplayer://sub?lang=xx&name=xx&url=xx 订阅深链：参数转发 Dart，
-        // 由 Dart 弹窗确认 → 下载 → 落盘 sdcard/cmplayer 对应目录（复用
+        // 由 Dart 弹窗确认 → 下载 → 落盘 sdcard/cmplayer pro 对应目录（复用
         // dartReady 暂存补发，冷启动参数不丢）。
         if (intent.scheme == "dsplayer") {
             val d = intent.data ?: return
@@ -449,9 +449,9 @@ object PyPluginBridge {
         return "/storage/emulated/0/" + docId.substring("primary:".length)
     }
 
-    /** 实写测试：对 sdcard/cmplayer 目录创建+删除探测文件（app 自有数据根） */
+    /** 实写测试：对 sdcard/cmplayer pro 目录创建+删除探测文件（app 自有数据根） */
     private fun canReallyWrite(act: Activity): Boolean = try {
-        val dir = File("/storage/emulated/0/cmplayer")
+        val dir = File("/storage/emulated/0/cmplayer pro")
         if (!dir.exists()) dir.mkdirs()
         val probe = File(dir, ".ds_write_test")
         probe.delete()

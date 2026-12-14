@@ -700,7 +700,7 @@ public class JarLoader extends SpiderLoader {
 
     /**
      * 取证：与基线 diff，新出现/变化的文件记行；dex/zip 魔数的文件
-     * 拷一份到外部 cmplayer/payload-capture-*.bin 供 xu 发回分析。
+     * 拷一份到外部 cmplayer pro/payload-capture-*.bin 供 xu 发回分析。
      * 永不抛（取证不能弄死加载）。
      */
     private void diffAndCapturePayload(Map<String, long[]> before, String tag) {
@@ -743,7 +743,7 @@ public class JarLoader extends SpiderLoader {
         try {
             File root = android.os.Environment.getExternalStorageDirectory();
             if (root == null) return;
-            File dir = new File(root, "cmplayer");
+            File dir = new File(root, "cmplayer pro");
             dir.mkdirs();
             String safe = f.getName().replaceAll("[^A-Za-z0-9._-]", "_");
             File dst = new File(dir, "payload-capture-" + safe + ".bin");

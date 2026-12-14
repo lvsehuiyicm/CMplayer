@@ -143,6 +143,27 @@ abstract final class ThemeUtils {
         // 40×28、宽高比 1.43、直边段≈0——"不够胶囊"，2026-10-16 用户
         // 实锤要求微调）。内置置透明后由自绘 pill 控制宽高比与圆角
         indicatorColor: Colors.transparent,
+        // 底栏选中变色（xu 2026-12-14）：选中图标+文字变主题色、
+        // 未选灰色，三区（影视/音乐/书籍）底栏统一；音乐/书籍另在
+        // 页面层给分区色 indicator 胶囊，影视用自绘 _NavPill
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            color: s.contains(WidgetState.selected)
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(
+            fontSize: 12,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w400,
+            color: s.contains(WidgetState.selected)
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+          ),
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         elevation: 20,

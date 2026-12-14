@@ -4,7 +4,6 @@ import 'dart:math' show Random;
 import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
-import 'package:ds_player/pages/music/music_settings_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/pages/music/widgets/play_mode_button.dart';
@@ -30,9 +29,18 @@ import 'package:material_ui/material_ui.dart';
 /// 本地：LocalMusicService 平铺目录轨 + 扫描 + 行尾播放（无收藏/下载交互）。
 /// 历史：最近播放 100 首（洛雪轨重播重新解析，本地轨原样重播）。
 class MusicLibraryPage extends StatefulWidget {
-  /// Pro 二级菜单直达分区：0=收藏（我的） 1=本地 2=历史
+  /// Pro 二级菜单直达分区：0=收藏（我喜欢） 1=本地 2=历史
   final int initialTab;
-  const MusicLibraryPage({super.key, this.initialTab = 0});
+
+  /// 嵌在音乐分区底栏里（本地 tab）：不画标题卡行（xu 2026-12-14
+  /// 取消顶菜单下边那一行卡片），操作图标挪进内容区；
+  /// 从「我的」/播放页推入时为 false，保留标题行与返回键
+  final bool embedded;
+  const MusicLibraryPage({
+    super.key,
+    this.initialTab = 0,
+    this.embedded = false,
+  });
 
   @override
   State<MusicLibraryPage> createState() => _MusicLibraryPageState();
@@ -126,19 +134,12 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(
+      appBar: widget.embedded
+          ? null
+          : AppBar(
         toolbarHeight: 48,
         title: const Text('我的音乐'),
         actions: [
-          // 音乐设置入口（xu 2026-12-14：加到音乐「我的」里边，
-          // 音源/播放/外观/下载四板块）；本地入口不重复放
-          if (widget.initialTab == 0)
-            IconButton(
-              icon: const Icon(Icons.settings_outlined, size: 20),
-              tooltip: '音乐设置',
-              onPressed: () =>
-                  Get.to<void>(() => const MusicSettingsPage()),
-            ),
           Obx(() {
             // 收藏分区：非空才显示清空（与收藏页/历史页「无内容不给清空」
             // 一致）；本地分区：扫描入口
@@ -213,7 +214,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             });
           }),
         ],
-      ),
+            ),
       body: Obx(() {
         final tab = _tab.value;
         return Column(
@@ -621,6 +622,34 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       }
       return Column(
         children: [
+          // 嵌入底栏时无标题卡行：选文件夹/雷达/扫描图标挪到这里
+          if (widget.embedded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+              child: Row(
+                children: [
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.folder_open_rounded, size: 20),
+                    tooltip: '选择文件夹',
+                    onPressed: () =>
+                        unawaited(LocalMusicService.to.pickFolder()),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.radar_rounded, size: 20),
+                    tooltip: '音乐雷达',
+                    onPressed: () => unawaited(showRadarSheet(context)),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.sync_rounded, size: 20),
+                    tooltip: '扫描本地目录',
+                    onPressed: local.scanning.value
+                        ? null
+                        : () => unawaited(_scan()),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: _pickedFolderCard(local),

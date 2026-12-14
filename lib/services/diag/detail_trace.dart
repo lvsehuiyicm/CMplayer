@@ -19,7 +19,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 /// （[line]）、原生侧 invoke/runtime/jar/lifecycle/threads/host 行
 /// 全进同一追踪文件，一次看清蜘蛛死之前碰了什么、没碰什么。
 ///
-/// 两个文件（都在手机存储 `/storage/emulated/0/cmplayer/`，文件管理器
+/// 两个文件（都在手机存储 `/storage/emulated/0/cmplayer pro/`，文件管理器
 /// 直接可见，xu 发回即是证据）：
 /// - `last-detail-trace.txt`：追踪文件，追加写（不覆盖——重开后首页会
 ///   再调蜘蛛，若覆盖会把闪退那次的证据冲掉；超 200KB 才重开新文件）。
@@ -39,7 +39,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 /// 以段头为准读，不影响定罪。
 abstract final class DetailTrace {
   /// 用户可见的导出根目录（与 last-crash.txt、woshinidie.jar 导出同根）。
-  static const String sdcardDir = '/storage/emulated/0/cmplayer';
+  static const String sdcardDir = '/storage/emulated/0/cmplayer pro';
 
   /// 追踪文件名 / 原串文件名。
   static const String traceFileName = 'last-detail-trace.txt';
@@ -58,7 +58,7 @@ abstract final class DetailTrace {
   static Duration heartbeatWindow = const Duration(seconds: 60);
 
   /// 测试注入：flutter test 里无手机存储，测试可直接传目录；生产传 null，
-  /// 走 /storage/emulated/0/cmplayer。
+  /// 走 /storage/emulated/0/cmplayer pro。
   static Directory? testDir;
 
   static bool _active = false;

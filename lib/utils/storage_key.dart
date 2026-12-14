@@ -451,7 +451,7 @@ abstract final class SettingBoxKey {
   /// targetSdk 28 的一次性系统弹窗点拒后永不重弹，每次安装只主动弹一次
   static const String musicNotifAsked = 'musicNotifAsked';
   /// 本地音乐目录（我的音乐升级 §6.1）：下载目录 = 扫描目录（同键双义）。
-  /// '' = 未设置 → 运行时按平台取默认（Android /storage/emulated/0/cmplayer/music、
+  /// '' = 未设置 → 运行时按平台取默认（Android /storage/emulated/0/cmplayer pro/music、
   /// 桌面 appSupport/music），默认值不落盘——改默认即全量生效
   static const String musicLocalDir = 'musicLocalDir';
   /// 音乐雷达预设位置开关位表（升级篇 §9.3，预设目录路径 → bool 的

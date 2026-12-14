@@ -104,18 +104,6 @@ class _LxSearchPageState extends State<LxSearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
-      appBar: AppBar(
-        toolbarHeight: 48,
-        title: const Text('搜索音乐'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.library_music_outlined, size: 22),
-            tooltip: '音源管理',
-            onPressed: () =>
-                Get.to<void>(() => const LxSourceManagePage()),
-          ),
-        ],
-      ),
       body: Column(
         children: [
           Padding(
@@ -142,6 +130,14 @@ class _LxSearchPageState extends State<LxSearchPage> {
                     child: Text(searching ? '搜索中…' : '搜索'),
                   );
                 }),
+                // 音源管理（原标题卡行右上图标，标题行取消后挪这里；
+                // 「我的」设置音源板块也有同一入口）
+                IconButton(
+                  icon: const Icon(Icons.library_music_outlined, size: 22),
+                  tooltip: '音源管理',
+                  onPressed: () =>
+                      Get.to<void>(() => const LxSourceManagePage()),
+                ),
               ],
             ),
           ),

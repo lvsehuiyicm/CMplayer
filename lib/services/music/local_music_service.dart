@@ -3,6 +3,7 @@ import 'dart:io' show Directory, File, Platform;
 import 'package:ds_player/services/music/music_track.dart';
 import 'package:ds_player/services/infra/path_picker.dart';
 import 'package:ds_player/services/infra/storage_permission.dart';
+import 'package:ds_player/utils/app_root.dart';
 import 'package:ds_player/utils/recursive_list.dart';
 import 'package:ds_player/utils/storage.dart';
 import 'package:ds_player/utils/storage_pref.dart';
@@ -52,7 +53,7 @@ class LocalMusicService extends GetxService {
       return;
     }
     dir.value = Platform.isAndroid
-        ? '/storage/emulated/0/cmplayer/music'
+        ? '/storage/emulated/0/cmplayer pro/music'
         : p.join((await getApplicationSupportDirectory()).path, 'music');
   }
 
@@ -139,9 +140,15 @@ class LocalMusicService extends GetxService {
 
       final dirPath = dir.value;
       var added = 0;
-      if (dirPath.isNotEmpty) {
-        final d = Directory(dirPath);
-        if (!d.existsSync()) d.createSync(recursive: true);
+      // 旧默认目录 cmplayer/music 一并补录（只读），存量下载不丢；
+      // 新目录照常创建、新下载落新目录
+      for (final scanPath in AppRoot.withLegacy(dirPath)) {
+        if (scanPath.isEmpty) continue;
+        final d = Directory(scanPath);
+        if (!d.existsSync()) {
+          if (scanPath != dirPath) continue;
+          d.createSync(recursive: true);
+        }
         // 强杀残留的 .part 半截孤儿清理（升级篇 §5.5「半截文件删除」：
         // .part 本就不入白名单，这里兜底删除不堆积）
         for (final e in d.listSync()) {

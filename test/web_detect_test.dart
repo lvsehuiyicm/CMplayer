@@ -21,7 +21,7 @@ void main() {
       expect(SiteController.isWebApi('file:///sdcard/a.htm'), isTrue);
       expect(SiteController.isWebApi('https://x.com/PAGE.HTML'), isTrue);
       expect(
-        SiteController.isWebApi('/sdcard/cmplayer/spider/html/b.html'),
+        SiteController.isWebApi('/sdcard/cmplayer pro/spider/html/b.html'),
         isTrue,
       );
     });
@@ -56,12 +56,12 @@ void main() {
           'WEB://HTTPS://x.com/a');
     });
     test('web://file:// 剥外层前缀（否则 loadUrl 错拼 https://file://）', () {
-      expect(SiteController.normalizeWebApi('web://file:///sdcard/cmplayer/a.html'),
-          'file:///sdcard/cmplayer/a.html');
+      expect(SiteController.normalizeWebApi('web://file:///sdcard/cmplayer pro/a.html'),
+          'file:///sdcard/cmplayer pro/a.html');
     });
     test('本地目录形态补 /index.html（file:// 与裸路径，尾斜杠容忍）', () {
-      expect(SiteController.normalizeWebApi('file:///sdcard/cmplayer/spider/html/pkg'),
-          'file:///sdcard/cmplayer/spider/html/pkg/index.html');
+      expect(SiteController.normalizeWebApi('file:///sdcard/cmplayer pro/spider/html/pkg'),
+          'file:///sdcard/cmplayer pro/spider/html/pkg/index.html');
       expect(SiteController.normalizeWebApi('/sdcard/x/pkg/'),
           '/sdcard/x/pkg/index.html');
     });
