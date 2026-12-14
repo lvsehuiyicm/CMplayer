@@ -1,10 +1,8 @@
 import 'package:ds_player/common/widgets/lazy_indexed_stack.dart';
-import 'package:ds_player/pages/music/lx_search_page.dart';
 import 'package:ds_player/pages/music/music_playlist_page.dart';
 import 'package:ds_player/pages/music/music_recommend_page.dart';
 import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/music_settings_page.dart';
-import 'package:ds_player/pages/music/widgets/music_mini_bar.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/pages/book/book_explore_page.dart';
 import 'package:ds_player/pages/book/book_mine_page.dart';
@@ -182,7 +180,7 @@ Widget _sectionBarTheme(BuildContext context, Color accent, Widget child) {
   );
 }
 
-/// 音乐分区：二级菜单 推荐/搜索/歌单/本地/我的。
+/// 音乐分区：二级菜单 推荐/歌单/本地/我的（搜索在推荐页顶部，xu 2026-12-14）。
 /// 推荐（酷我/QQ/网易云排行榜+推荐歌单）、搜索（洛雪音源搜歌
 /// 点播，音源管理入口在搜索页右上）、歌单（自建歌单+平台浏览）、
 /// 本地（自选文件夹/扫描/播放）、我的（就是设置：收藏/历史入口
@@ -196,7 +194,7 @@ class _MusicSection extends StatefulWidget {
 }
 
 class _MusicSectionState extends State<_MusicSection> {
-  int _tab = 3; // 默认本地
+  int _tab = 2; // 默认本地
 
   @override
   Widget build(BuildContext context) {
@@ -210,15 +208,12 @@ class _MusicSectionState extends State<_MusicSection> {
               index: _tab,
               children: const [
                 MusicRecommendPage(),
-                LxSearchPage(),
                 MusicPlaylistPage(),
                 MusicLibraryPage(initialTab: 1, embedded: true),
                 MusicSettingsPage(),
               ],
             ),
           ),
-          // 迷你播放条（xu 录屏样式）：底栏菜单上方，跨音乐五 tab 常驻
-          const MusicMiniBar(),
         ],
       ),
       bottomNavigationBar: _sectionBarTheme(
@@ -236,7 +231,6 @@ class _MusicSectionState extends State<_MusicSection> {
             selectedIcon: Icon(Icons.star_rounded),
             label: '推荐',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: '搜索'),
           NavigationDestination(
             icon: Icon(Icons.queue_music_outlined),
             selectedIcon: Icon(Icons.queue_music),

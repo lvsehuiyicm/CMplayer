@@ -418,52 +418,24 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
               onPressed: canFav ? () => unawaited(c.toggleFav()) : null,
             );
           }),
-          // 随机开关
+          // 播放方式合一（xu 2026-12-14）：一个钮循环
+          // 顺序播放→列表循环→单曲循环→随机播放，长按直选
           Obx(() {
-            final on = c.shuffle.value;
-            return IconButton(
-              tooltip: '随机播放',
-              icon: Icon(
-                Icons.shuffle_rounded,
-                size: 23,
-                color: on
-                    ? AppColors.primary
-                    : Colors.white.withValues(alpha: 0.9),
-              ),
-              onPressed: () => c.setShuffle(!on),
-            );
-          }),
-          // 循环方式（顺序/列表循环/单曲循环轮换；长按直选四档）
-          Obx(() {
-            final icon = c.shuffle.value
-                ? Icons.repeat_rounded
-                : switch (c.mode.value) {
-                    PlayRepeatMode.oneLoop => Icons.repeat_one_rounded,
-                    PlayRepeatMode.listLoop => Icons.repeat_rounded,
-                    _ => Icons.playlist_play_rounded,
-                  };
-            final active = !c.shuffle.value &&
-                c.mode.value != PlayRepeatMode.sequence;
+            final mode = c.mode.value;
+            final shuffle = c.shuffle.value;
+            final active = shuffle || mode != PlayRepeatMode.sequence;
             return GestureDetector(
               onLongPress: () => unawaited(_showModeMenu(context, c)),
               child: IconButton(
                 tooltip: c.modeTitle,
                 icon: Icon(
-                  icon,
+                  c.modeIcon,
                   size: 23,
                   color: active
                       ? AppColors.primary
                       : Colors.white.withValues(alpha: 0.9),
                 ),
-                onPressed: () {
-                  // 三档轮换：顺序→列表循环→单曲循环→顺序（关随机）
-                  final next = switch (c.mode.value) {
-                    PlayRepeatMode.sequence => PlayRepeatMode.listLoop,
-                    PlayRepeatMode.listLoop => PlayRepeatMode.oneLoop,
-                    _ => PlayRepeatMode.sequence,
-                  };
-                  c.selectMode(next);
-                },
+                onPressed: c.cycleMode,
               ),
             );
           }),

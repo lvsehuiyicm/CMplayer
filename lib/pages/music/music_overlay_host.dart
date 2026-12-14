@@ -1,5 +1,6 @@
 import 'package:ds_player/utils/wide_layout.dart';
 import 'package:ds_player/pages/music/widgets/island_capsule.dart';
+import 'package:ds_player/pages/music/widgets/music_mini_bar.dart';
 import 'package:ds_player/pages/music/widgets/widget_morph.dart';
 import 'package:ds_player/pages/pro/pro_section.dart';
 import 'package:ds_player/plugin/mpv_kernel/utils/fullscreen.dart'
@@ -153,7 +154,18 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
       final showPill = baseVisible &&
           form == MusicWidgetForm.ball &&
           c.widgetHidden.value;
-      if (!showBall && !showIsland && !showPill) return widget.child;
+      // 音乐分区悬浮播放条（xu 2026-12-14）：只要在音乐界面就
+      // 出现，含推入的歌单/搜索页；全屏播放页/弹层时避让。
+      // 壳路由（底栏在）悬在底栏上方，推入页悬在底部安全区上方
+      final showMini = c.widgetVisible &&
+          ProSection.current.value == 1 &&
+          !inPlayerPage &&
+          !fsHidden &&
+          !popupHidden &&
+          !c.videoForeground.value;
+      if (!showBall && !showIsland && !showPill && !showMini) {
+        return widget.child;
+      }
       // LayoutBuilder 提供真实布局约束口径（悬浮件几何统一来源）：
       // Positioned.fill 给 WidgetMorph 全屏约束（其内部 LayoutBuilder 会断
       // ParentData 链，Positioned 必须放进它自建的 Stack）；岛形胶囊的
@@ -168,6 +180,14 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
             if (showIsland)
               IslandCapsule(screenWidth: cons.biggest.width),
             if (showPill) const _WidgetRestorePill(),
+            if (showMini)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: MediaQuery.paddingOf(context).bottom +
+                    (currentRoute == Routes.shell ? 92 : 14),
+                child: const MusicMiniBar(),
+              ),
           ],
         ),
       );

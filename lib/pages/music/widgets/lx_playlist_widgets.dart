@@ -4,13 +4,15 @@ import 'package:ds_player/common/t4_image.dart';
 import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/services/music/lx_chart_service.dart';
 import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_platform_state.dart';
 import 'package:ds_player/utils/app_colors.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 榜单/歌单展示件（推荐页与歌单页共用）：平台切换 chips、
 /// 歌单封面卡、榜单行、播放量文案。
 
-const lxBrowsePlatforms = [LxPlatform.kw, LxPlatform.tx, LxPlatform.wy];
+const lxBrowsePlatforms = lxBrowsePlatformKeys;
 
 /// 播放量文案：12345 → 1.2万，123456789 → 1.2亿
 String playCountText(int count) {
@@ -77,6 +79,88 @@ class LxPlatformChips extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+/// 源切换钮（xu 2026-12-14 录屏样式）：右上圆形钮显示当前
+/// 平台两字名，点开下拉列全名 + 彩色首字圆 + 当前勾选。
+class LxPlatformSwitcher extends StatelessWidget {
+  const LxPlatformSwitcher({super.key});
+
+  static const _dotColors = <String, Color>{
+    LxPlatform.wy: Color(0xFFE05252),
+    LxPlatform.kg: Color(0xFF4A90D9),
+    LxPlatform.kw: Color(0xFFF08A24),
+    LxPlatform.tx: Color(0xFF2EA05A),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final current = lxCurrentPlatform.value;
+      return PopupMenuButton<String>(
+        tooltip: '切换音乐源',
+        initialValue: current,
+        onSelected: (p) => lxCurrentPlatform.value = p,
+        itemBuilder: (_) => [
+          for (final p in lxBrowsePlatforms)
+            PopupMenuItem<String>(
+              value: p,
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 11,
+                    backgroundColor: _dotColors[p] ?? AppColors.primary,
+                    child: Text(
+                      LxPlatform.shortNameOf(p).substring(0, 1),
+                      style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    LxPlatform.fullNameOf(p),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: p == current
+                          ? AppColors.primary
+                          : AppColors.text1,
+                      fontWeight: p == current
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                  if (p == current) ...[
+                    const SizedBox(width: 24),
+                    Icon(Icons.check_rounded,
+                        size: 18, color: AppColors.primary),
+                  ],
+                ],
+              ),
+            ),
+        ],
+        child: Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _dotColors[current] ?? AppColors.primary,
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            LxPlatform.shortNameOf(current),
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    });
   }
 }
 
@@ -351,11 +435,19 @@ class LxBrowseSections extends StatefulWidget {
     required this.platform,
     required this.onOpen,
     this.chartsAsRows = false,
+    this.section = 'all',
+    this.category = '热门',
   });
 
   final String platform;
   final ValueChanged<LxPlaylistRef> onOpen;
   final bool chartsAsRows;
+
+  /// all=排行榜+推荐歌单 / charts=只排行榜 / playlists=只推荐歌单
+  final String section;
+
+  /// 推荐歌单分类（热门/短视频/经典/情歌/伤感/怀旧）
+  final String category;
 
   @override
   State<LxBrowseSections> createState() => LxBrowseSectionsState();
@@ -372,7 +464,8 @@ class _BrowseData {
 class LxBrowseSectionsState extends State<LxBrowseSections> {
   static final _cache = <String, _BrowseData>{};
 
-  _BrowseData get _data => _cache.putIfAbsent(widget.platform, _BrowseData.new);
+  _BrowseData get _data => _cache.putIfAbsent(
+      '${widget.platform}|${widget.category}', _BrowseData.new);
 
   @override
   void initState() {
@@ -385,7 +478,8 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
   @override
   void didUpdateWidget(LxBrowseSections oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.platform != widget.platform &&
+    if ((oldWidget.platform != widget.platform ||
+            oldWidget.category != widget.category) &&
         _data.charts == null &&
         _data.playlists == null &&
         !_data.loading) {
@@ -416,8 +510,9 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
       () async {
         try {
           data
-            ..playlists =
-                await LxChartService.fetchRecommendPlaylists(widget.platform)
+            ..playlists = await LxChartService.fetchRecommendPlaylists(
+                widget.platform,
+                category: widget.category)
             ..playlistsError = '';
         } catch (e) {
           data.playlistsError = '推荐歌单加载失败：$e';
@@ -433,10 +528,14 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
     final data = _data;
     final charts = data.charts;
     final playlists = data.playlists;
+    final showCharts = widget.section != 'playlists';
+    final showPlaylists = widget.section != 'charts';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const MusicSectionTitle(title: '排行榜'),
+        if (showCharts && widget.section == 'all')
+          const MusicSectionTitle(title: '排行榜'),
+        if (showCharts) ...[
         if (charts == null && data.chartsError.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
@@ -448,6 +547,23 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
                 ? '排行榜暂时没有内容'
                 : data.chartsError,
             onRetry: () => unawaited(reload()),
+          )
+        else if (widget.section == 'charts')
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.60,
+            ),
+            itemCount: charts.length,
+            itemBuilder: (context, i) => LxPlaylistGridCard(
+              ref: charts[i],
+              onTap: () => widget.onOpen(charts[i]),
+            ),
           )
         else if (widget.chartsAsRows)
           Padding(
@@ -476,7 +592,10 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
               ),
             ),
           ),
-        const MusicSectionTitle(title: '推荐歌单'),
+        ],
+        if (showPlaylists && widget.section == 'all')
+          const MusicSectionTitle(title: '推荐歌单'),
+        if (showPlaylists) ...[
         if (playlists == null && data.playlistsError.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
@@ -506,6 +625,7 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
               onTap: () => widget.onOpen(playlists[i]),
             ),
           ),
+        ],
       ],
     );
   }

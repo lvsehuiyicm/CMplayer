@@ -21,6 +21,29 @@ abstract final class LxPlatform {
   };
 
   static String nameOf(String key) => names[key] ?? key;
+
+  /// 源切换钮两字名（xu 2026-12-14：名字做成音乐的名字，两个字）
+  static const shortNames = <String, String>{
+    kw: '酷我',
+    tx: 'QQ',
+    wy: '网易',
+    kg: '酷狗',
+    mg: '咪咕',
+    local: '本地',
+  };
+
+  static String shortNameOf(String key) => shortNames[key] ?? key;
+
+  /// 源切换下拉全名
+  static const fullNames = <String, String>{
+    kw: '酷我音乐',
+    tx: 'QQ音乐',
+    wy: '网易云音乐',
+    kg: '酷狗音乐',
+    mg: '咪咕音乐',
+  };
+
+  static String fullNameOf(String key) => fullNames[key] ?? nameOf(key);
 }
 
 /// LX 协议 musicInfo：搜索结果归一化形态，字段名对齐 LX Music 内部

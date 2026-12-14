@@ -5,6 +5,7 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/lx_source_manage_page.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
 import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_platform_state.dart';
 import 'package:ds_player/services/music/lx_search_service.dart';
 import 'package:ds_player/services/music/lx_source_service.dart';
 import 'package:ds_player/utils/app_background.dart';
@@ -25,7 +26,7 @@ class LxSearchPage extends StatefulWidget {
 }
 
 class _LxSearchPageState extends State<LxSearchPage> {
-  static const _platforms = [LxPlatform.kw, LxPlatform.tx, LxPlatform.wy];
+  static const _platforms = lxBrowsePlatformKeys;
   static const _qualitys = ['128k', '320k', 'flac'];
   static const _qualityLabels = {
     '128k': '标准 128k',
@@ -34,7 +35,8 @@ class _LxSearchPageState extends State<LxSearchPage> {
   };
 
   final _keyword = TextEditingController();
-  final _platform = LxPlatform.kw.obs;
+  // 平台与推荐页源切换共用同一真源
+  RxString get _platform => lxCurrentPlatform;
   late final _quality = Pref.lxMusicQuality.obs;
   final _results = RxList<LxMusicInfo>();
   final _searching = false.obs;

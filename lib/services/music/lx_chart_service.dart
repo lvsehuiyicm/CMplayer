@@ -107,16 +107,24 @@ abstract final class LxChartService {
       LxPlatform.kw => _kwCharts(),
       LxPlatform.tx => _txCharts(),
       LxPlatform.wy => _wyCharts(),
+      LxPlatform.kg => _kgCharts(),
       _ => throw LxException('暂不支持${LxPlatform.nameOf(platform)}榜单'),
     };
   }
 
   /// 某平台推荐歌单列表
-  static Future<List<LxPlaylistRef>> fetchRecommendPlaylists(String platform) {
+  /// [category] 分类名（热门/短视频/经典/情歌/伤感/怀旧）：
+  /// 网易云按 cat、QQ 按 categoryId 真分类；酷我/酷狗无可用
+  /// 分类端点（2026-12-14 实测），回落热门推荐。
+  static Future<List<LxPlaylistRef>> fetchRecommendPlaylists(
+    String platform, {
+    String category = '热门',
+  }) {
     return switch (platform) {
       LxPlatform.kw => _kwPlaylists(),
-      LxPlatform.tx => _txPlaylists(),
-      LxPlatform.wy => _wyPlaylists(),
+      LxPlatform.tx => _txPlaylists(category),
+      LxPlatform.wy => _wyPlaylists(category),
+      LxPlatform.kg => _kgPlaylists(),
       _ => throw LxException('暂不支持${LxPlatform.nameOf(platform)}歌单'),
     };
   }
@@ -127,6 +135,8 @@ abstract final class LxChartService {
       LxPlatform.kw => ref.isChart ? _kwBangSongs(ref.id) : _kwPlaylistSongs(ref.id),
       LxPlatform.tx => ref.isChart ? _txTopSongs(ref.id) : _txDissSongs(ref.id),
       LxPlatform.wy => _wyPlaylistSongs(ref.id),
+      LxPlatform.kg =>
+        ref.isChart ? _kgRankSongs(ref.id) : _kgPlaylistSongs(ref.id),
       _ => throw LxException('暂不支持${ref.platformName}歌单'),
     };
   }
@@ -349,11 +359,12 @@ abstract final class LxChartService {
     ].where((e) => e.songmid.isNotEmpty).toList();
   }
 
-  static Future<List<LxPlaylistRef>> _txPlaylists() async {
-    const url = 'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg'
+  static Future<List<LxPlaylistRef>> _txPlaylists(String category) async {
+    final categoryId = await _txCategoryId(category);
+    final url = 'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg'
         '?picmid=1&g_tk=5381&loginUin=0&hostUin=0&format=json'
         '&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json'
-        '&needNewCode=0&categoryId=10000000&sortId=5&sin=0&ein=29';
+        '&needNewCode=0&categoryId=$categoryId&sortId=5&sin=0&ein=29';
     final json = JsonUtils.parseMap(await _getText(url, headers: _txHeaders));
     final data = json?['data'];
     final list = data is Map ? data['list'] : null;
@@ -372,6 +383,35 @@ abstract final class LxChartService {
             playCount: _intOf(item['listennum']),
           ),
     ];
+  }
+
+  /// QQ 分类名 → categoryId（查 fcg_get_diss_tag_conf 全表匹配，
+  /// 找不到/热门回落全部 10000000）
+  static Future<int> _txCategoryId(String category) async {
+    if (category.isEmpty || category == '热门') return 10000000;
+    try {
+      const url = 'https://c.y.qq.com/splcloud/fcgi-bin/'
+          'fcg_get_diss_tag_conf.fcg?format=json&inCharset=utf8'
+          '&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0';
+      final json =
+          JsonUtils.parseMap(await _getText(url, headers: _txHeaders));
+      final data = json?['data'];
+      final groups = data is Map ? data['categories'] : null;
+      if (groups is List) {
+        for (final group in groups.whereType<Map>()) {
+          final items = group['items'];
+          if (items is! List) continue;
+          for (final item in items.whereType<Map>()) {
+            if (item['categoryName']?.toString() == category) {
+              return _intOf(item['categoryId']);
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // 分类表拉不到就回落全部，不挡歌单
+    }
+    return 10000000;
   }
 
   static Future<List<LxMusicInfo>> _txDissSongs(String dissId) async {
@@ -482,7 +522,27 @@ abstract final class LxChartService {
     ];
   }
 
-  static Future<List<LxPlaylistRef>> _wyPlaylists() async {
+  static Future<List<LxPlaylistRef>> _wyPlaylists(String category) async {
+    if (category.isNotEmpty && category != '热门') {
+      final json = JsonUtils.parseMap(await _getText(
+        'https://music.163.com/api/playlist/list'
+        '?cat=${Uri.encodeComponent(category)}&order=hot&limit=30&offset=0',
+        headers: _wyHeaders,
+      ));
+      final list = json?['playlists'];
+      if (list is! List) throw const LxException('推荐歌单加载失败，请重试');
+      return [
+        for (final item in list.whereType<Map>())
+          LxPlaylistRef(
+            platform: LxPlatform.wy,
+            id: item['id'].toString(),
+            name: item['name']?.toString() ?? '',
+            cover: item['coverImgUrl']?.toString() ?? '',
+            playCount: _intOf(item['playCount']),
+            trackCount: _intOf(item['trackCount']),
+          ),
+      ];
+    }
     final json = JsonUtils.parseMap(await _getText(
       'https://music.163.com/api/personalized/playlist?limit=30',
       headers: _wyHeaders,
@@ -559,6 +619,131 @@ abstract final class LxChartService {
     final trans =
         tlyric is Map ? tlyric['lyric']?.toString() ?? '' : '';
     return LxLyric(lyric: lyric, tlyric: trans.isEmpty ? null : trans);
+  }
+
+
+  // ===== 酷狗 kg =====
+  // 榜单/榜单歌曲/搜索端点 2026-12-14 curl 实测有数据；
+  // 歌单列表端点（tag/playlist、special/list）实测 Access Deny，
+  // 歌单分区走既有降级重试，不造假数据。响应带
+  // <!--KG_TAG_RES_START--> 注释包裹，解析前剥掉。
+
+  static Map<String, dynamic>? _kgJson(String text) {
+    final stripped = text.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+    return JsonUtils.parseMap(stripped);
+  }
+
+  static String _kgCover(Object? url) =>
+      (url?.toString() ?? '').replaceAll('{size}', '400');
+
+  static Future<List<LxPlaylistRef>> _kgCharts() async {
+    const url = 'http://mobilecdnbj.kugou.com/api/v3/rank/list'
+        '?version=9108&plat=0&showtype=2&parentid=0&apiver=6'
+        '&area_code=1&withsong=1&with_res_tag=1';
+    final json = _kgJson(await _getText(url));
+    final data = json?['data'];
+    final list = data is Map ? data['info'] : null;
+    if (list is! List) throw const LxException('排行榜加载失败，请重试');
+    return [
+      for (final item in list.whereType<Map>())
+        if ((item['rankid']?.toString() ?? '').isNotEmpty)
+          LxPlaylistRef(
+            platform: LxPlatform.kg,
+            id: item['rankid'].toString(),
+            name: item['rankname']?.toString() ?? '',
+            cover: _kgCover(item['album_img_9'] ?? item['imgurl']),
+            playCount: _intOf(item['play_times']),
+            isChart: true,
+          ),
+    ];
+  }
+
+  static Future<List<LxPlaylistRef>> _kgPlaylists() async {
+    const url = 'http://mobilecdnbj.kugou.com/api/v3/tag/playlist'
+        '?apiver=2&tagid=0&pagesize=30&plat=0&area_code=1&version=9108';
+    final json = _kgJson(await _getText(url));
+    final data = json?['data'];
+    final list = data is Map ? data['info'] : null;
+    if (list is! List) throw const LxException('酷狗歌单暂时加载不了');
+    return [
+      for (final item in list.whereType<Map>())
+        if ((item['specialid']?.toString() ?? '').isNotEmpty)
+          LxPlaylistRef(
+            platform: LxPlatform.kg,
+            id: item['specialid'].toString(),
+            name: item['specialname']?.toString() ?? '',
+            cover: _kgCover(item['imgurl']),
+            desc: item['username']?.toString() ?? '',
+            playCount: _intOf(item['play_count']),
+            trackCount: _intOf(item['songcount']),
+          ),
+    ];
+  }
+
+  static Future<List<LxMusicInfo>> _kgRankSongs(String rankId) async {
+    final url = 'http://mobilecdnbj.kugou.com/api/v3/rank/song'
+        '?version=9108&ranktype=1&plat=0&pagesize=$_songLimit'
+        '&area_code=1&page=1&rankid=$rankId&with_res_tag=1';
+    final json = _kgJson(await _getText(url));
+    final data = json?['data'];
+    final list = data is Map ? data['info'] : null;
+    if (list is! List) throw const LxException('榜单加载失败，请重试');
+    return [
+      for (final item in list.whereType<Map>())
+        if ((item['hash']?.toString() ?? '').isNotEmpty) _kgSong(item),
+    ];
+  }
+
+  static Future<List<LxMusicInfo>> _kgPlaylistSongs(String specialId) async {
+    final url = 'http://mobilecdnbj.kugou.com/api/v3/special/song'
+        '?version=9108&specialid=$specialId&need_sort=1&plat=0'
+        '&pagesize=-1&area_code=1&page=1&with_res_tag=1';
+    final json = _kgJson(await _getText(url));
+    final data = json?['data'];
+    final list = data is Map ? data['info'] : null;
+    if (list is! List) throw const LxException('歌单加载失败，请重试');
+    return [
+      for (final item in list.whereType<Map>())
+        if ((item['hash']?.toString() ?? '').isNotEmpty) _kgSong(item),
+    ];
+  }
+
+  /// 酷狗单曲归一（榜单/歌单/搜索同构，搜索侧复用字段口径）：
+  /// songmid 用 hash，raw 带各档 hash 供音源解析。
+  static LxMusicInfo _kgSong(Map item) {
+    final authors = item['authors'];
+    var singer = item['singername']?.toString() ?? '';
+    if (singer.isEmpty && authors is List) {
+      singer = authors
+          .whereType<Map>()
+          .map((a) => a['author_name']?.toString() ?? '')
+          .where((e) => e.isNotEmpty)
+          .join('、');
+    }
+    final trans = item['trans_param'];
+    final cover = trans is Map ? _kgCover(trans['union_cover']) : '';
+    final duration = _intOf(item['duration']);
+    final found = <String>{'128k'};
+    if (_intOf(item['320filesize']) > 0) found.add('320k');
+    if (_intOf(item['sqfilesize']) > 0) found.add('flac');
+    return LxMusicInfo(
+      source: LxPlatform.kg,
+      songmid: item['hash'].toString(),
+      name: _unescapeHtml(item['songname']?.toString() ?? ''),
+      singer: _unescapeHtml(singer),
+      albumName: _unescapeHtml(item['album_name']?.toString() ?? ''),
+      albumId: item['album_id']?.toString() ?? '',
+      interval: _interval(duration),
+      durationSec: duration,
+      img: cover,
+      qualitys: _sortQualitys(found),
+      raw: {
+        'hash': item['hash'].toString(),
+        '320hash': item['320hash']?.toString() ?? '',
+        'sqhash': item['sqhash']?.toString() ?? '',
+        'albumId': item['album_id']?.toString() ?? '',
+      },
+    );
   }
 
   static const _qualityOrder = [

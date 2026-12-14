@@ -1,16 +1,19 @@
 import 'dart:async' show unawaited;
 
+import 'package:ds_player/pages/music/lx_search_page.dart';
 import 'package:ds_player/pages/music/lx_song_list_page.dart';
 import 'package:ds_player/pages/music/widgets/lx_playlist_widgets.dart';
-import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_platform_state.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 音乐推荐（Pro 二级菜单「推荐」）：酷我/QQ/网易云排行榜 +
-/// 推荐歌单，点榜单/歌单进歌曲列表，点歌整列入队播放
-/// （播放直链经用户导入的洛雪音源解析）。平台分区独立降级。
+/// 音乐推荐（Pro 二级菜单「推荐」，xu 2026-12-14 录屏样式）：
+/// 顶部搜索框（点进搜索页，底栏不再放搜索）→ 歌单/排行榜
+/// 切换 + 右上源切换钮（两字名，下拉选酷我/酷狗/网易云/QQ）
+/// → 歌单态带分类 chips 的推荐歌单网格，排行榜态榜单网格。
+/// 点榜单/歌单进歌曲列表，播放经用户导入的洛雪音源解析。
 class MusicRecommendPage extends StatefulWidget {
   const MusicRecommendPage({super.key});
 
@@ -19,7 +22,10 @@ class MusicRecommendPage extends StatefulWidget {
 }
 
 class _MusicRecommendPageState extends State<MusicRecommendPage> {
-  String _platform = LxPlatform.kw;
+  static const _categories = ['热门', '短视频', '经典', '情歌', '伤感', '怀旧'];
+
+  bool _showCharts = false;
+  String _category = '热门';
   final _browseKey = GlobalKey<LxBrowseSectionsState>();
 
   @override
@@ -28,40 +34,131 @@ class _MusicRecommendPageState extends State<MusicRecommendPage> {
       backgroundColor: AppBackground.scaffoldColor,
       body: Column(
         children: [
-          LxPlatformChips(
-            selected: _platform,
-            onSelected: (p) => setState(() => _platform = p),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(Get.to<void>(() => const LxSearchPage())),
+              child: Container(
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.bgSurface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: AppColors.cardBorder,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.search, size: 19, color: AppColors.text3),
+                    const SizedBox(width: 8),
+                    Text(
+                      '搜索音乐、歌手…',
+                      style: TextStyle(fontSize: 13.5, color: AppColors.text3),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '榜单与歌单来自${LxPlatform.nameOf(_platform)}，播放经你导入的洛雪音源解析',
-                style: TextStyle(fontSize: 11, color: AppColors.text3),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(
+              children: [
+                _tabChip('歌单', !_showCharts,
+                    () => setState(() => _showCharts = false)),
+                const SizedBox(width: 8),
+                _tabChip('排行榜', _showCharts,
+                    () => setState(() => _showCharts = true)),
+                const Spacer(),
+                const LxPlatformSwitcher(),
+              ],
             ),
           ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () =>
-                  _browseKey.currentState?.reload() ?? Future.value(),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.only(
-                    bottom: 90 + MediaQuery.paddingOf(context).bottom),
-                children: [
-                  LxBrowseSections(
-                    key: _browseKey,
-                    platform: _platform,
-                    onOpen: (ref) => unawaited(
-                        Get.to<void>(() => LxSongListPage.fromRef(ref: ref))),
-                  ),
-                ],
+          if (!_showCharts)
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                itemCount: _categories.length,
+                separatorBuilder: (context, i) => const SizedBox(width: 18),
+                itemBuilder: (context, i) {
+                  final cat = _categories[i];
+                  final on = cat == _category;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _category = cat),
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: on
+                            ? AppColors.primary.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        cat,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                          color: on ? AppColors.primary : AppColors.text2,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
+          Expanded(
+            child: Obx(() {
+              final platform = lxCurrentPlatform.value;
+              return RefreshIndicator(
+                onRefresh: () =>
+                    _browseKey.currentState?.reload() ?? Future.value(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.only(
+                      bottom: 110 + MediaQuery.paddingOf(context).bottom),
+                  children: [
+                    LxBrowseSections(
+                      key: _browseKey,
+                      platform: platform,
+                      section: _showCharts ? 'charts' : 'playlists',
+                      category: _category,
+                      onOpen: (ref) => unawaited(
+                          Get.to<void>(() => LxSongListPage.fromRef(ref: ref))),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _tabChip(String label, bool on, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+        decoration: BoxDecoration(
+          color: on ? AppColors.primary : AppColors.bgSurface,
+          borderRadius: BorderRadius.circular(999),
+          border: on ? null : AppColors.cardBorder,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+            color: on ? Colors.white : AppColors.text2,
+          ),
+        ),
       ),
     );
   }

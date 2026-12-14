@@ -5,7 +5,7 @@ import 'package:ds_player/pages/common/focus/ds_focusable.dart';
 import 'package:ds_player/pages/music/lx_song_list_page.dart';
 import 'package:ds_player/pages/music/widgets/lx_playlist_widgets.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
-import 'package:ds_player/services/music/lx_models.dart';
+import 'package:ds_player/services/music/lx_platform_state.dart';
 import 'package:ds_player/services/music/music_user_library_service.dart';
 import 'package:ds_player/utils/app_background.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -23,7 +23,6 @@ class MusicPlaylistPage extends StatefulWidget {
 }
 
 class _MusicPlaylistPageState extends State<MusicPlaylistPage> {
-  String _platform = LxPlatform.kw;
   final _browseKey = GlobalKey<LxBrowseSectionsState>();
 
   Future<void> _create() async {
@@ -53,17 +52,17 @@ class _MusicPlaylistPageState extends State<MusicPlaylistPage> {
               ),
             ),
             _myPlaylists(),
-            LxPlatformChips(
-              selected: _platform,
-              onSelected: (p) => setState(() => _platform = p),
-            ),
-            LxBrowseSections(
-              key: _browseKey,
-              platform: _platform,
-              chartsAsRows: true,
-              onOpen: (ref) => unawaited(
-                  Get.to<void>(() => LxSongListPage.fromRef(ref: ref))),
-            ),
+            Obx(() => LxPlatformChips(
+                  selected: lxCurrentPlatform.value,
+                  onSelected: (p) => lxCurrentPlatform.value = p,
+                )),
+            Obx(() => LxBrowseSections(
+                  key: _browseKey,
+                  platform: lxCurrentPlatform.value,
+                  chartsAsRows: true,
+                  onOpen: (ref) => unawaited(
+                      Get.to<void>(() => LxSongListPage.fromRef(ref: ref))),
+                )),
           ],
         ),
       ),

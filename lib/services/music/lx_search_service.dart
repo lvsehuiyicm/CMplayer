@@ -31,6 +31,7 @@ abstract final class LxSearchService {
       LxPlatform.kw => _searchKw(kw, page),
       LxPlatform.tx => _searchTx(kw, page),
       LxPlatform.wy => _searchWy(kw, page),
+      LxPlatform.kg => _searchKg(kw, page),
       _ => throw LxException(
           '暂不支持${LxPlatform.nameOf(platform)}搜索'),
     };
@@ -288,6 +289,60 @@ abstract final class LxSearchService {
       if (maxbr >= 320000) found.add('320k');
     }
     return _sortQualitys(found);
+  }
+
+
+  // ===== 酷狗 kg =====
+  // mobilecdnbj search/song（2026-12-14 实测有数据），响应带
+  // <!--KG_TAG_RES_START--> 注释包裹。字段口径与榜单侧一致。
+  static Future<List<LxMusicInfo>> _searchKg(String kw, int page) async {
+    final url = 'http://mobilecdnbj.kugou.com/api/v3/search/song'
+        '?version=9108&keyword=${Uri.encodeComponent(kw)}'
+        '&pagesize=$pageSize&plat=0&page=$page&area_code=1'
+        '&correct=1&privilege=1&sver=5&tag=em&with_res_tag=1';
+    final text = await _getText(url);
+    final json = JsonUtils.parseMap(
+        text.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ''));
+    final data = json?['data'];
+    final list = data is Map ? data['info'] : null;
+    if (list is! List) return const [];
+    final out = <LxMusicInfo>[];
+    for (final item in list.whereType<Map>()) {
+      final hash = item['hash']?.toString() ?? '';
+      if (hash.isEmpty) continue;
+      final trans = item['trans_param'];
+      final cover = trans is Map
+          ? (trans['union_cover']?.toString() ?? '')
+              .replaceAll('{size}', '400')
+          : '';
+      final duration = (item['duration'] as num?)?.toInt() ?? 0;
+      final found = <String>{'128k'};
+      if (((item['320filesize'] as num?)?.toInt() ?? 0) > 0) {
+        found.add('320k');
+      }
+      if (((item['sqfilesize'] as num?)?.toInt() ?? 0) > 0) {
+        found.add('flac');
+      }
+      out.add(LxMusicInfo(
+        source: LxPlatform.kg,
+        songmid: hash,
+        name: _unescapeHtml(item['songname']?.toString() ?? ''),
+        singer: _unescapeHtml(item['singername']?.toString() ?? ''),
+        albumName: _unescapeHtml(item['album_name']?.toString() ?? ''),
+        albumId: item['album_id']?.toString() ?? '',
+        interval: _interval(duration),
+        durationSec: duration,
+        img: cover,
+        qualitys: _sortQualitys(found),
+        raw: {
+          'hash': hash,
+          '320hash': item['320hash']?.toString() ?? '',
+          'sqhash': item['sqhash']?.toString() ?? '',
+          'albumId': item['album_id']?.toString() ?? '',
+        },
+      ));
+    }
+    return out;
   }
 
   static const _qualityOrder = [

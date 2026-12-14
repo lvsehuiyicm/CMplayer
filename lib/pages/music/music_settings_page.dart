@@ -49,7 +49,8 @@ class _MusicSettingsPageState extends State<MusicSettingsPage> {
     return Scaffold(
       backgroundColor: AppBackground.scaffoldColor,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        padding: EdgeInsets.fromLTRB(
+            12, 8, 12, 110 + MediaQuery.paddingOf(context).bottom),
         children: [
           _section('我的音乐', [
             Obx(() => _tile(
