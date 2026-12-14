@@ -90,9 +90,7 @@ List<int> _mobiBytes({int compression = 1}) {
     ..setUint32(4, html.length) // 正文总长
     ..setUint16(8, 1) // 正文记录数
     ..setUint16(10, 4096) // 记录大小
-    ..setUint16(12, 0); // 加密
-  rec0.setRange(16, 20, utf8.encode('MOBI'));
-  view
+    ..setUint16(12, 0) // 加密
     ..setUint32(20, mobiHeaderLength)
     ..setUint32(24, 2) // mobi type book
     ..setUint32(28, 65001) // utf8
@@ -100,21 +98,23 @@ List<int> _mobiBytes({int compression = 1}) {
     ..setUint32(88, titleBytes.length)
     ..setUint32(108, 2) // first image index（记录 2）
     ..setUint32(128, 0x40); // EXTH flags
-  rec0.setRange(16 + mobiHeaderLength, 16 + mobiHeaderLength + exth.length,
-      exth.toBytes());
-  rec0.setRange(rec0Length - titleBytes.length, rec0Length, titleBytes);
+  rec0
+    ..setRange(16, 20, utf8.encode('MOBI'))
+    ..setRange(16 + mobiHeaderLength, 16 + mobiHeaderLength + exth.length,
+        exth.toBytes())
+    ..setRange(rec0Length - titleBytes.length, rec0Length, titleBytes);
 
   final cover = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(200, 7)]);
   final records = [rec0, Uint8List.fromList(html), cover];
 
   final header = Uint8List(78 + records.length * 8);
   final headerView = ByteData.sublistView(header);
-  headerView.setUint16(76, records.length);
   var offset = header.length;
   for (var i = 0; i < records.length; i++) {
     headerView.setUint32(78 + i * 8, offset);
     offset += records[i].length;
   }
+  headerView.setUint16(76, records.length);
   return [...header, for (final r in records) ...r];
 }
 

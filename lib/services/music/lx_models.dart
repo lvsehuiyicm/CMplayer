@@ -133,8 +133,8 @@ class LxMusicInfo {
     );
   }
 
-  /// Hive/JSON 回来的嵌套 Map 是 Map<dynamic, dynamic>，深转成
-  /// Map<String, Object?>，音源 handler 拿到与搜索侧同构的对象。
+  /// Hive/JSON 回来的嵌套 Map 是 `Map<dynamic, dynamic>`，深转成
+  /// `Map<String, Object?>`，音源 handler 拿到与搜索侧同构的对象。
   static Map<String, Object?> _deepMap(Map<dynamic, dynamic> m) => {
         for (final e in m.entries) e.key.toString(): _deepValue(e.value),
       };

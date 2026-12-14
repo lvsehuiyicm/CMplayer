@@ -406,17 +406,19 @@ class LxBrowseSectionsState extends State<LxBrowseSections> {
     await Future.wait([
       () async {
         try {
-          data.charts = await LxChartService.fetchCharts(widget.platform);
-          data.chartsError = '';
+          data
+            ..charts = await LxChartService.fetchCharts(widget.platform)
+            ..chartsError = '';
         } catch (e) {
           data.chartsError = '排行榜加载失败：$e';
         }
       }(),
       () async {
         try {
-          data.playlists =
-              await LxChartService.fetchRecommendPlaylists(widget.platform);
-          data.playlistsError = '';
+          data
+            ..playlists =
+                await LxChartService.fetchRecommendPlaylists(widget.platform)
+            ..playlistsError = '';
         } catch (e) {
           data.playlistsError = '推荐歌单加载失败：$e';
         }

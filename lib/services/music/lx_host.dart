@@ -8,7 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 /// LX 音源执行失败（源报错/初始化失败/超时/无结果）。
 class LxException implements Exception {
-  LxException(this.message);
+  const LxException(this.message);
   final String message;
   @override
   String toString() => message;

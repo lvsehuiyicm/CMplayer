@@ -210,7 +210,7 @@ abstract final class LxChartService {
   }
 
   static Future<List<LxPlaylistRef>> _kwPlaylists() async {
-    final url = 'http://wapi.kuwo.cn/api/pc/classify/playlist/'
+    const url = 'http://wapi.kuwo.cn/api/pc/classify/playlist/'
         'getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576'
         '&pn=1&rn=30&order=hot';
     final json = JsonUtils.parseMap(await _getText(url));
@@ -309,7 +309,7 @@ abstract final class LxChartService {
   static const _txHeaders = {'referer': 'https://y.qq.com/'};
 
   static Future<List<LxPlaylistRef>> _txCharts() async {
-    final url = 'https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg'
+    const url = 'https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg'
         '?format=json&inCharset=utf8&outCharset=utf-8';
     final json = JsonUtils.parseMap(await _getText(url, headers: _txHeaders));
     final data = json?['data'];
@@ -350,7 +350,7 @@ abstract final class LxChartService {
   }
 
   static Future<List<LxPlaylistRef>> _txPlaylists() async {
-    final url = 'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg'
+    const url = 'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg'
         '?picmid=1&g_tk=5381&loginUin=0&hostUin=0&format=json'
         '&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json'
         '&needNewCode=0&categoryId=10000000&sortId=5&sin=0&ein=29';

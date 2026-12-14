@@ -173,13 +173,13 @@ class ReaderTtsService {
     if (title.trim().isNotEmpty) chunks.add(title.trim());
     final sentenceRe = RegExp(r'[^。！？；…\n]+[。！？；…]*');
     for (final para in content.split(RegExp(r'\n+'))) {
-      var buffer = '';
+      final buffer = StringBuffer();
       for (final m in sentenceRe.allMatches(para)) {
         final sentence = m.group(0)!.trim();
         if (sentence.isEmpty) continue;
         if (buffer.length + sentence.length > 160 && buffer.isNotEmpty) {
-          chunks.add(buffer);
-          buffer = '';
+          chunks.add(buffer.toString());
+          buffer.clear();
         }
         // 单句超长（无标点长段）硬切
         var rest = sentence;
@@ -187,9 +187,10 @@ class ReaderTtsService {
           chunks.add(rest.substring(0, 160));
           rest = rest.substring(160);
         }
-        buffer += rest;
+        buffer.write(rest);
       }
-      if (buffer.trim().isNotEmpty) chunks.add(buffer.trim());
+      final tail = buffer.toString().trim();
+      if (tail.isNotEmpty) chunks.add(tail);
     }
     return chunks
         .where((c) => c.replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '').isNotEmpty)
