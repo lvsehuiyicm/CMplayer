@@ -182,8 +182,9 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
           !fsHidden &&
           !popupHidden &&
           !c.videoForeground.value;
-      // 播放方式汉字提醒：同步段读文案注册依赖，显隐由 seq 计时
+      // 播放方式汉字提醒：同步段读文案/锚点注册依赖，显隐由 seq 计时
       final modeToast = c.modeToastText.value;
+      final modeAnchor = c.modeToastAnchor.value;
       if (!showBall &&
           !showIsland &&
           !showPill &&
@@ -219,29 +220,7 @@ class _MusicOverlayHostState extends State<MusicOverlayHost> {
                 child: const MusicMiniBar(),
               ),
             if (_modeToastVisible && modeToast.isNotEmpty)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Align(
-                    alignment: const Alignment(0, 0.45),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 11),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        modeToast,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              _ModeToast(text: modeToast, anchor: modeAnchor),
           ],
         ),
       );
@@ -273,6 +252,61 @@ class _WidgetRestorePill extends StatelessWidget {
             child: Text(
               '挂件已隐藏 · 播放继续中 · 点此恢复',
               style: TextStyle(fontSize: 12, color: AppColors.bgApp),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 播放方式提醒（xu 2026-12-15）：只显示四字方式名，字号 14
+/// （比原 15 小一号），半透明底看得清、无下划线；放被点按钮
+/// 右边与按钮垂直对齐，右边放不下翻到按钮左边；无锚点回落
+/// 底部控件上方居中。
+class _ModeToast extends StatelessWidget {
+  const _ModeToast({required this.text, required this.anchor});
+
+  final String text;
+  final Rect? anchor;
+
+  @override
+  Widget build(BuildContext context) {
+    const toastH = 30.0;
+    // 四字 14 号 + 左右内边距，估宽用于贴边翻转
+    const toastW = 84.0;
+    final size = MediaQuery.sizeOf(context);
+    final a = anchor;
+    double left;
+    double top;
+    if (a == null) {
+      left = (size.width - toastW) / 2;
+      top = size.height - MediaQuery.paddingOf(context).bottom - 150;
+    } else {
+      left = a.right + 8;
+      if (left + toastW > size.width - 8) left = a.left - toastW - 8;
+      if (left < 8) left = 8;
+      top = (a.center.dy - toastH / 2).clamp(8.0, size.height - toastH - 8);
+    }
+    return Positioned(
+      left: left,
+      top: top,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+                decoration: TextDecoration.none,
+              ),
             ),
           ),
         ),

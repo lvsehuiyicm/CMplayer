@@ -9,6 +9,8 @@ import 'package:ds_player/pages/music/music_library_page.dart';
 import 'package:ds_player/pages/music/widgets/download_sheet.dart';
 import 'package:ds_player/pages/music/widgets/lrc_view.dart';
 import 'package:ds_player/pages/music/widgets/lx_song_actions.dart';
+import 'package:ds_player/pages/music/widgets/play_mode_button.dart'
+    show modeAnchorOf;
 import 'package:ds_player/pages/music/widgets/quality_badge.dart';
 import 'package:ds_player/pages/music/widgets/queue_sheet.dart';
 import 'package:ds_player/pages/music/widgets/rotating_disc.dart';
@@ -424,10 +426,12 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
             final mode = c.mode.value;
             final shuffle = c.shuffle.value;
             final active = shuffle || mode != PlayRepeatMode.sequence;
-            return GestureDetector(
-              onLongPress: () => unawaited(_showModeMenu(context, c)),
-              child: IconButton(
-                tooltip: c.modeTitle,
+            return Builder(
+              builder: (btnContext) => GestureDetector(
+                onLongPress: () =>
+                    unawaited(_showModeMenu(btnContext, c)),
+                child: IconButton(
+                  tooltip: c.modeTitle,
                 icon: Icon(
                   c.modeIcon,
                   size: 23,
@@ -435,7 +439,9 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
                       ? AppColors.primary
                       : Colors.white.withValues(alpha: 0.9),
                 ),
-                onPressed: c.cycleMode,
+                  onPressed: () =>
+                      c.cycleMode(anchor: modeAnchorOf(btnContext)),
+                ),
               ),
             );
           }),
@@ -530,30 +536,31 @@ class _MusicPlayerPageState extends State<MusicPlayerPage> {
 
   /// 播放方式直选菜单（长按循环钮/⋮）：四种方式带图标与当前勾选
   Future<void> _showModeMenu(BuildContext context, MusicController c) async {
+    final anchor = modeAnchorOf(context);
     final options = <(IconData, String, bool, VoidCallback)>[
       (
         Icons.playlist_play_rounded,
         '顺序播放',
         !c.shuffle.value && c.mode.value == PlayRepeatMode.sequence,
-        () => c.selectMode(PlayRepeatMode.sequence),
+        () => c.selectMode(PlayRepeatMode.sequence, anchor: anchor),
       ),
       (
         Icons.repeat_rounded,
         '列表循环',
         !c.shuffle.value && c.mode.value == PlayRepeatMode.listLoop,
-        () => c.selectMode(PlayRepeatMode.listLoop),
+        () => c.selectMode(PlayRepeatMode.listLoop, anchor: anchor),
       ),
       (
         Icons.repeat_one_rounded,
         '单曲循环',
         !c.shuffle.value && c.mode.value == PlayRepeatMode.oneLoop,
-        () => c.selectMode(PlayRepeatMode.oneLoop),
+        () => c.selectMode(PlayRepeatMode.oneLoop, anchor: anchor),
       ),
       (
         Icons.shuffle_rounded,
         '随机播放',
         c.shuffle.value,
-        () => c.setShuffle(true),
+        () => c.setShuffle(true, anchor: anchor),
       ),
     ];
     await showDialog<void>(

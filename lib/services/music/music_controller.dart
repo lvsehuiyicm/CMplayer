@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:io' show Platform;
+import 'dart:ui' show Rect;
 
 import 'package:ds_player/models/common/play_repeat_mode.dart';
 import 'package:ds_player/models/t4/t4.dart';
@@ -62,6 +63,10 @@ class MusicController extends GetxService {
   /// 显示计时；同状态重复点也提醒。
   final modeToastText = ''.obs;
   final modeToastSeq = 0.obs;
+
+  /// 提醒锚点（被点方式按钮的全局矩形，xu 2026-12-15：提醒
+  /// 放按钮右边与按钮对齐）；无锚点（设置弹窗等）宿主回落底部
+  final modeToastAnchor = Rxn<Rect>();
 
   /// 前台挂件形态（融合篇 §七：悬浮球融合/岛形胶囊/关闭，三选一）
   final widgetForm = MusicWidgetForm.ball.obs;
@@ -870,9 +875,9 @@ class MusicController extends GetxService {
 
   /// 播放方式一键循环切（四档环：顺序播放→列表循环→单曲循环→
   /// 随机播放，状态机见 [musicCycleMode]）
-  void cycleMode() {
+  void cycleMode({Rect? anchor}) {
     final next = musicCycleMode(mode.value, shuffle.value);
-    _applyMode(next.mode, next.shuffle);
+    _applyMode(next.mode, next.shuffle, anchor: anchor);
   }
 
   /// 直接选定播放方式（播放页长按菜单）：[shuffle] 为真即随机播放，
@@ -883,16 +888,18 @@ class MusicController extends GetxService {
     PlayRepeatMode m, {
     bool shuffle = false,
     bool remind = true,
+    Rect? anchor,
   }) {
     _applyMode(shuffle ? PlayRepeatMode.sequence : m, shuffle,
-        remind: remind);
+        remind: remind, anchor: anchor);
   }
 
-  void selectMode(PlayRepeatMode m, {bool remind = true}) =>
-      selectPlayMode(m, remind: remind);
+  void selectMode(PlayRepeatMode m, {bool remind = true, Rect? anchor}) =>
+      selectPlayMode(m, remind: remind, anchor: anchor);
 
-  void setShuffle(bool v, {bool remind = true}) {
-    _applyMode(v ? PlayRepeatMode.sequence : mode.value, v, remind: remind);
+  void setShuffle(bool v, {bool remind = true, Rect? anchor}) {
+    _applyMode(v ? PlayRepeatMode.sequence : mode.value, v,
+        remind: remind, anchor: anchor);
   }
 
   /// 播放方式唯一写入口：Rx/队列/持久化三处同步 + 汉字提醒。
@@ -903,7 +910,8 @@ class MusicController extends GetxService {
   /// 提醒走宿主层居中浮层（modeToastSeq），同状态重复点也提醒
   /// （xu 2026-12-15：切换时要看到目前是什么模式）；队列
   /// setShuffle 同状态自带短路，重复设置不重洗。
-  void _applyMode(PlayRepeatMode m, bool shuffleOn, {bool remind = true}) {
+  void _applyMode(PlayRepeatMode m, bool shuffleOn,
+      {bool remind = true, Rect? anchor}) {
     mode.value = m;
     shuffle.value = shuffleOn;
     _q.mode = m;
@@ -911,7 +919,9 @@ class MusicController extends GetxService {
     Pref.musicRepeatMode = m.index;
     Pref.musicShuffle = shuffleOn;
     if (remind) {
-      modeToastText.value = '播放方式：$modeTitle';
+      // 只显示四字方式名（xu 2026-12-15：去掉「播放方式：」）
+      modeToastText.value = modeTitle;
+      modeToastAnchor.value = anchor;
       modeToastSeq.value++;
     }
   }

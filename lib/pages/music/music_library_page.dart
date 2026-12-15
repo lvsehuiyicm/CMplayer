@@ -215,69 +215,16 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           }),
         ],
             ),
+      // 收藏/本地/历史分段行已去掉（xu 2026-12-15 红框整块
+      // 取消）；收藏/历史从「我的」设置顶部入口进，本地走底栏
       body: Obx(() {
         final tab = _tab.value;
-        return Column(
-          children: [
-            _segBar(tab),
-            Expanded(
-              child: tab == 1
-                  ? _localBody(context)
-                  : tab == 2
-                      ? _historyBody(context)
-                      : _favBody(context),
-            ),
-          ],
-        );
+        return tab == 1
+            ? _localBody(context)
+            : tab == 2
+                ? _historyBody(context)
+                : _favBody(context);
       }),
-    );
-  }
-
-  /// 分段控件（原型屏2：pill 两段，选中态主题色底）
-  Widget _segBar(int tab) {
-    Widget seg(String label, int idx) {
-      final on = tab == idx;
-      return Expanded(
-        // TV：分段切换（DsFocusable 焦点视觉 + OK 激活，2026-10-07 审计）
-        child: DsFocusable(
-          onActivate: () => _tab.value = idx,
-          showBadge: false,
-          borderRadius: 999,
-          focusFill: true,
-          autofocus: idx == 0,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _tab.value = idx,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: on ? AppColors.primary : null,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                  color: on ? AppColors.bgSurface : AppColors.text2,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.bgHover.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(children: [seg('♥ 收藏', 0), seg('♪ 本地', 1), seg('历史', 2)]),
-      ),
     );
   }
 
@@ -622,51 +569,9 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       }
       return Column(
         children: [
-          // 嵌入底栏时无标题卡行：选文件夹/雷达/扫描图标挪到这里
-          if (widget.embedded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-              child: Row(
-                children: [
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.folder_open_rounded, size: 20),
-                    tooltip: '选择文件夹',
-                    onPressed: () =>
-                        unawaited(LocalMusicService.to.pickFolder()),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.radar_rounded, size: 20),
-                    tooltip: '音乐雷达',
-                    onPressed: () => unawaited(showRadarSheet(context)),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.sync_rounded, size: 20),
-                    tooltip: '扫描本地目录',
-                    onPressed: local.scanning.value
-                        ? null
-                        : () => unawaited(_scan()),
-                  ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: _pickedFolderCard(local),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '共 ${tracks.length} 首 · ${local.dir.value}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, color: AppColors.text3),
-              ),
-            ),
-          ),
-          _actionRow(tracks.length),
+          // 文件夹卡/共N首行已去掉（xu 2026-12-15 红框整块）；
+          // 选文件夹/雷达/扫描三个图标挪进播放全部这一行
+          _actionRow(tracks.length, localIcons: true),
           Expanded(
             child: ListView.builder(
               // 底部 90 预留（迷你播放条）+ 系统导航栏 inset（条自身已避让，
@@ -835,10 +740,25 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
 
   // ============ 共用行/控件 ============
 
-  /// 播放全部/随机按钮行（收藏/本地共用，动作对当前分区生效）
-  Widget _actionRow(int count) {
+  /// 播放全部行（xu 2026-12-15）：播放全部胶囊 + 合一播放
+  /// 方式胶囊（顺序/列表/单曲/随机点按轮换、长按直选，不再
+  /// 单独「随机」钮），两个胶囊做小；本地分区同行再带选
+  /// 文件夹/雷达/扫描三个图标，一行放下不溢出。
+  Widget _actionRow(int count, {bool localIcons = false}) {
+    Widget iconBtn(IconData icon, String tip, VoidCallback? onPressed) {
+      return IconButton(
+        icon: Icon(icon, size: 20),
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        padding: EdgeInsets.zero,
+        onPressed: onPressed,
+      );
+    }
+
+    final local = LocalMusicService.to;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
       child: Row(
         children: [
           Expanded(
@@ -846,20 +766,41 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: AppColors.bgSurface,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 13),
               ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              icon: const Icon(Icons.play_arrow_rounded, size: 17),
               label: const Text('播放全部'),
               onPressed: () => unawaited(_playAll()),
             ),
           ),
-          const SizedBox(width: 10),
-          const PlayModeButton(),
-          const SizedBox(width: 10),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.shuffle_rounded, size: 16),
-            label: const Text('随机'),
-            onPressed: () => unawaited(_playAll(shuffle: true)),
-          ),
+          const SizedBox(width: 8),
+          const PlayModeButton(compact: true),
+          if (localIcons) ...[
+            const SizedBox(width: 2),
+            iconBtn(Icons.folder_open_rounded, '选择文件夹',
+                () => unawaited(local.pickFolder())),
+            iconBtn(Icons.radar_rounded, '音乐雷达',
+                () => unawaited(showRadarSheet(context))),
+            Obx(
+              () => local.scanning.value
+                  ? const SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    )
+                  : iconBtn(Icons.sync_rounded, '扫描本地目录',
+                      () => unawaited(_scan())),
+            ),
+          ],
         ],
       ),
     );

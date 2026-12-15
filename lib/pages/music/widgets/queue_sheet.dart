@@ -3,6 +3,8 @@ import 'dart:math' show sin;
 
 import 'package:ds_player/common/widgets/app_sheet.dart';
 import 'package:ds_player/pages/common/focus/ds_focus_box.dart';
+import 'package:ds_player/pages/music/widgets/play_mode_button.dart'
+    show modeAnchorOf;
 import 'package:ds_player/pages/music/widgets/quality_badge.dart';
 import 'package:ds_player/services/music/music_controller.dart';
 import 'package:ds_player/utils/app_colors.dart';
@@ -223,11 +225,12 @@ class _QueueSheetState extends State<_QueueSheet> {
 
   Widget _modeChip(MusicController c) {
     // TV：循环模式 chip（DsFocusBox 补焦点）
-    return DsFocusBox(
-      borderRadius: 999,
-      onActivate: c.cycleMode,
-      child: GestureDetector(
-        onTap: c.cycleMode,
+    return Builder(
+      builder: (context) => DsFocusBox(
+        borderRadius: 999,
+        onActivate: () => c.cycleMode(anchor: modeAnchorOf(context)),
+        child: GestureDetector(
+          onTap: () => c.cycleMode(anchor: modeAnchorOf(context)),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
@@ -253,6 +256,7 @@ class _QueueSheetState extends State<_QueueSheet> {
                 ),
               ],
             ),
+          ),
           ),
         ),
       ),
