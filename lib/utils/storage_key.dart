@@ -554,6 +554,8 @@ abstract final class LocalCacheKey {
   static const String lastSiteKey = 'lastSiteKey';
 
   /// 聚合搜索勾选的站点 key 列表（空 = 全部可搜索站点）
+  /// 旧版全局搜索勾选键（现按作用域存 `searchSiteKeys:scope:<作用域>`，
+  /// 此键仅供迁移读取）
   static const String searchSiteKeys = 'searchSiteKeys';
 
   /// 聚合搜索「只搜默认源」开关（开 = 只搜当前选中站点）

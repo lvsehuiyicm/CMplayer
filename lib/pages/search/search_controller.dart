@@ -26,10 +26,20 @@ class SiteSearchState {
   /// 排队任务不再发出
   bool cancelled = false;
 
+  /// 所属搜索轮次：旧轮结算不得污染新轮聚合/汇总（审计中等项）
+  final int round;
+
+  /// 是否占着并发槽（总槽+引擎槽）：取消时立即归还，在途请求
+  /// 随后结算时凭此标记防重复归还
+  bool slotHeld = false;
+
+  /// 已入队或在途：retry 防重复入队（审计小项）
+  bool queuedOrRunning = false;
+
   /// 触底翻页状态：0 空闲 / 1 加载中 / 2 失败（footer 可重试，分页不判死）
   final loadMoreState = 0.obs;
 
-  SiteSearchState(this.site) : client = T4Client(site);
+  SiteSearchState(this.site, {this.round = 0}) : client = T4Client(site);
 
   /// 翻页防御三件套（对齐 PagedController.loadMore）：
   /// - 空页 / 新页零新增（脏源重复页、恒回第一页）→ 判定翻页到底；
@@ -37,11 +47,18 @@ class SiteSearchState {
   ///   恒触底，放行自动触发就是无限循环（2026-09-25 真机 932 连呼实锤）；
   ///   聚合搜索无 footer 重试，恢复 = 改词重搜或进单源错误态重试
   Future<void> loadMore(String keyword) async {
-    if (_loadingMore || !hasNext || loadMoreState.value != 0) return;
+    if (cancelled || _loadingMore || !hasNext || loadMoreState.value != 0) {
+      return;
+    }
     _loadingMore = true;
     loadMoreState.value = 1;
     try {
       final res = await client.search(keyword, pg: page + 1);
+      // 期间改词/清空取消本轮：结果丢弃，不往已弃 state 里塞
+      if (cancelled) {
+        loadMoreState.value = 0;
+        return;
+      }
       if (res.list.isEmpty) {
         hasNext = false;
         loadMoreState.value = 0;
@@ -60,7 +77,7 @@ class SiteSearchState {
       page++;
       loadMoreState.value = 0;
     } catch (_) {
-      loadMoreState.value = 2;
+      loadMoreState.value = cancelled ? 0 : 2;
     } finally {
       _loadingMore = false;
     }
@@ -101,10 +118,23 @@ class SearchController extends GetxController {
 
   final searchHistory = <String>[].obs;
 
-  /// 指定搜索源勾选（站点 key），持久化；存过的空列表不代表选择——
-  /// 空选择搜不出东西只会弹提示，是死状态不是用户想要的（2.1.14）：
-  /// 存过的空列表按从未存过处理，默认全选（见 syncSelectionForSheet）。
+  /// 指定搜索源勾选（站点 key），按接口作用域分键持久化
+  /// （见 syncSelectionForSheet）。亲手全不选的空列表是明确选择，
+  /// 原样保留：搜索时提示未勾选，绝不反转成全选搜全部。
   final selectedKeys = RxList<String>();
+
+  /// 当前勾选所属作用域与「见过」的源 key 集（新增源判定用）：
+  /// sync 时与当前接口对齐，亲手编辑时连同勾选一起落盘。
+  String _selectionScope = '';
+  final Set<String> _knownKeys = {};
+
+  /// 当前不在可搜索集里（被禁用/暂时消失/配置未加载）但此前
+  /// 勾选着的源 key：编辑落盘时一并保留，源回来时恢复勾选——
+  /// 旧版一次编辑就把它们从 selected 永久抹掉（审计中等项）。
+  final Set<String> _dormantSelected = {};
+
+  /// 当前搜索轮次（改词/清空递增）：旧轮结算凭此识别丢弃
+  int _round = 0;
 
   /// 只搜默认源（当前站点），持久化；开启时无视勾选。
   /// 面板里亲手改勾选（全选/全不选/勾选取消）会自动关掉它，
@@ -165,27 +195,57 @@ class SearchController extends GetxController {
     HomeSiteFeed.instance.listen(() => loadHot(force: true));
   }
 
-  /// 打开「指定搜索源」面板时同步一次勾选（2.1.13，2.1.14 改规则）：
-  /// - 从未存过选择（getSearchSiteKeys() == null）→ 默认全选：取当前
-  ///   可搜索源的全部 key。只放内存、不写盘——新源加入后下次打开仍
-  ///   默认全选，不会被一份快照冻住；用户动了开关才由 setSiteSelected
-  ///   / selectAllSites / deselectAllSites 写盘，写盘后即按用户的来。
-  /// - 存过选择 → 以持久化为准（顺带修 run44 遗留：改名迁移只改了
-  ///   持久化列表，后台开着的搜索页内存里还是旧 key，面板重开即对齐）。
-  /// - 存过的空列表不算选择（2.1.14）：空选择搜不出东西，只会弹
-  ///   「未勾选搜索源」，是死状态不是用户想要的——按从未存过处理，
-  ///   默认全选。2.1.13 曾把存过的空列表当明确选择原样保留，结果
-  ///   用户手机上存了一份空列表，面板一直全关、搜索一直弹提示。
-  /// 顺带修 onInit 的旧坑：控制器创建时站点配置可能还没加载完，
-  /// searchable 为空会让 selectedKeys 在内存里停在空列表，面板上
-  /// 全是关——面板打开时（站点已就绪）按上面规则重新同步一次。
+  /// 同步勾选到当前接口作用域（面板打开与每次搜索前都走）：
+  /// - 勾选按作用域分键存，切接口互不串选、互不覆盖；
+  /// - 该作用域从未亲手编辑过 → 默认全选（只放内存不写盘）；
+  /// - 存过选择 → 已勾 ∩ 当前可搜索源，再并上新增源（不在 known
+  ///   里的源默认勾选，旧版新增源永远漏搜）；被禁用/暂时消失
+  ///   的已勾源进休眠集保留，回来恢复勾选，不被一次编辑抹掉；
+  /// - 亲手全不选存的是 selected=[] + known=当时全部源，同步后
+  ///   仍为空——搜索提示未勾选，不反转搜全部（审计严重项）。
+  /// 旧版全局一份勾选迁入当前作用域（known=当前全部可搜索源，
+  /// 保住当时取消勾选的源），其余作用域默认全选。迁移只在
+  /// 当前源集非空且与旧勾选有交集时消费：配置未加载时同步
+  /// （current 空）或切错作用域时不吞旧勾选（审计小项）。
   void syncSelectionForSheet() {
-    final saved = GStorage.getSearchSiteKeys();
-    if (saved != null && saved.isNotEmpty) {
-      selectedKeys.value = saved.toList();
-    } else {
-      selectedKeys.value = searchable.map((s) => s.key).toList();
+    final scope = SiteController.to.siteScopeKey;
+    final current = searchable.map((s) => s.key).toSet().toList();
+    var saved = GStorage.getSearchSelection(scope);
+    if (saved == null && current.isNotEmpty) {
+      final legacy = GStorage.getLegacySearchSiteKeys();
+      if (legacy != null &&
+          legacy.isNotEmpty &&
+          legacy.any(current.contains)) {
+        saved = (selected: legacy, known: current);
+        GStorage.setSearchSelection(scope, legacy, current);
+        GStorage.clearLegacySearchSiteKeys();
+      }
     }
+    _selectionScope = scope;
+    if (saved == null) {
+      _knownKeys
+        ..clear()
+        ..addAll(current);
+      _dormantSelected.clear();
+      selectedKeys.value = current;
+      return;
+    }
+    final known = saved.known.toSet();
+    final selected = saved.selected.toSet();
+    _knownKeys
+      ..clear()
+      ..addAll(known)
+      ..addAll(current);
+    _dormantSelected
+      ..clear()
+      ..addAll(selected.difference(current.toSet()));
+    selectedKeys.value = [
+      for (final k in current)
+        if (selected.contains(k) || !known.contains(k)) k,
+    ];
+    // 顺带把并入新增源的结果回写？不回写：known 一旦扩到含
+    // 新增源，新增源默认勾选就只剩这一次机会；等用户亲手
+    // 编辑时 _persistSelection 才把 known 更新到当时全集。
   }
 
   /// 本次搜索实际生效的源
@@ -193,20 +253,18 @@ class SearchController extends GetxController {
     final all = searchable;
     if (onlyDefault.value) {
       // 只搜默认源也要过可搜索/禁用过滤（searchable 已含两道）：
-      // 当前源不可搜或被禁用时返回空，由 search() 明说，
-      // 不绕过过滤硬搜出空结果。
+      // 当前源不可搜或被禁用时返回空，由 search() 提示，
+      // 不绕过过滤硬搜。
       final cur = SiteController.to.current.value;
       if (cur == null) return const [];
-      return all.where((s) => s.key == cur.key).toList();
+      final hit = all.where((s) => s.key == cur.key).toList();
+      return hit;
     }
-    // 控制器创建可能早于站点配置加载：没存过勾选、或存的是空列表时，
-    // 不该停在「全不选」（与 syncSelectionForSheet 同一条规则：
-    // 没存过、或存过的空列表 = 默认全选，2.1.14）。
-    final saved = GStorage.getSearchSiteKeys();
-    if (selectedKeys.isEmpty && (saved == null || saved.isEmpty)) {
-      syncSelectionForSheet();
-    }
-    return all.where((s) => selectedKeys.contains(s.key)).toList();
+    // 每次搜索前与当前作用域对齐：切接口后内存勾选可能是上一
+    // 接口的，控制器创建也可能早于站点配置加载。
+    syncSelectionForSheet();
+    final selected = selectedKeys.toSet();
+    return all.where((s) => selected.contains(s.key)).toList();
   }
 
   /// 当前源 + 首页源提到队首（2.1.9）：两处都是已热引擎（当前源启动后
@@ -251,65 +309,123 @@ class SearchController extends GetxController {
     failedSites.clear();
     retryingFailed.value = false;
 
-    // 旧轮取消（PERF B1-3）：排队任务清空、在途标记取消——孤儿请求不再
-    // 占并发槽空烧（py/qjs 名额尤其宝贵）
-    _queue.clear();
-    for (final s in states) {
-      s.cancelled = true;
-    }
+    // 旧轮取消：排队任务清空、在途标记取消并立即归还并发槽
+    // （审计中等项：旧版在途旧轮占槽到请求返回，新轮被堵；
+    // 引擎内同源串行自有队列，槽位计数不再等它）
+    _cancelCurrentRound();
     // 当前源 + 首页源提到队首（2.1.9）：两处都是已热引擎，首批结果
     // 1 秒内出；其余源顺序与范围不变（不改默认搜索范围）
     final ordered = _prioritizeCurrentAndHome(sites);
-    states.value = ordered.map(SiteSearchState.new).toList();
+    states.value = [
+      for (final s in ordered) SiteSearchState(s, round: _round),
+    ];
     allEntries.clear();
     selectedIndex.value = -1;
 
     for (final state in states) {
-      _queue.add(state);
+      _enqueue(state);
     }
     _pump();
   }
 
-  /// 持久化当前勾选：非空写盘；空 = 未选——按 2.1.14 规则不留存空列表
-  /// （空选择是死状态：留存它只会让下次打开面板/搜索回到全关），
-  /// 而是清掉存过的 key，下次打开按默认全选走。2.1.13 的「全不选」
-  /// 会存一份 []、关掉最后一个源也会存 []，就是这么留下来的。
+  /// 取消当前轮：递增轮次、清队列、标记取消、归还在途槽位。
+  /// 在途请求随后结算时 _release 凭 slotHeld 防重复归还、
+  /// 凭 round 不污染新轮聚合/汇总。
+  void _cancelCurrentRound() {
+    _round++;
+    for (final s in _queue) {
+      s.queuedOrRunning = false;
+    }
+    _queue.clear();
+    for (final s in states) {
+      s
+        ..cancelled = true
+        ..queuedOrRunning = false;
+      _releaseSlot(s);
+    }
+  }
+
+  void _releaseSlot(SiteSearchState state) {
+    if (!state.slotHeld) return;
+    state.slotHeld = false;
+    _active--;
+    if (state.site.isPy) _pyActive--;
+    if (state.site.isQjs) _qjsActive--;
+    if (state.site.isDrpy3) _drpy3Active--;
+    if (state.site.isJar) _jarActive--;
+  }
+
+  /// 入队防重：已入队/在途/已取消/旧轮一律不重复入队
+  bool _enqueue(SiteSearchState state) {
+    if (state.cancelled ||
+        state.queuedOrRunning ||
+        state.round != _round) {
+      return false;
+    }
+    state.queuedOrRunning = true;
+    _queue.add(state);
+    return true;
+  }
+
+  /// 持久化当前勾选到当前作用域：selected 原样写盘（空列表也是
+  /// 明确选择，绝不清掉反转成默认全选），休眠勾选（禁用/消失
+  /// 源）一并保留；known 更新为编辑时见过的全部可搜索源，
+  /// 之后新增的源不在 known 里、默认勾选。当前源集为空
+  /// （配置未加载）时不落盘，防把已有勾选写空抹掉。
   void _persistSelection() {
-    if (selectedKeys.isEmpty) {
-      GStorage.clearSearchSiteKeys();
-    } else {
-      GStorage.setSearchSiteKeys(selectedKeys.toList());
+    final current = searchable.map((s) => s.key).toList();
+    if (current.isEmpty) return;
+    _knownKeys.addAll(current);
+    GStorage.setSearchSelection(
+      _selectionScope.isEmpty
+          ? SiteController.to.siteScopeKey
+          : _selectionScope,
+      {...selectedKeys, ..._dormantSelected}.toList(),
+      _knownKeys.toList(),
+    );
+  }
+
+  /// 亲手编辑前确保勾选已对齐当前作用域（面板打开已 sync，
+  /// 这里防切接口后旧作用域勾选被写进新作用域）。
+  void _ensureSelectionScope() {
+    if (_selectionScope != SiteController.to.siteScopeKey) {
+      syncSelectionForSheet();
     }
   }
 
   /// 用户在「指定搜索源」面板里亲手改了勾选（全选 / 全不选 /
   /// 勾选或取消任一源），说明他要按勾选范围搜——自动关掉
   /// 「只搜默认源」并持久化。否则该开关默认开（未设置 = true）、
-  /// 又藏在面板底部，用户全选了仍只搜当前源 1 个、搜不到就
-  /// 显示没内容（与 Pro 0.0.48 同一定罪，基础版一直没带修复）。
+  /// 又藏在面板底部，用户全选了仍只搜当前源 1 个、0 结果
+  /// （xu 2026-12-16 录屏搜「疾风劲草」实锤）。
   /// 只在亲手改勾选时关：打开面板的 syncSelectionForSheet 不关，
-  /// 底部开关本身仍可手动重新打开（setOnlyDefault 不受影响）；
-  /// 面板底部开关读同一个 onlyDefault Rx，自动同步翻关。
+  /// 底部开关本身仍可手动重新打开（setOnlyDefault 不受影响）。
   void _disableOnlyDefaultForExplicitSelection() {
     if (onlyDefault.value) setOnlyDefault(false);
   }
 
   void setSiteSelected(T4Site site, bool selected) {
+    _ensureSelectionScope();
     _disableOnlyDefaultForExplicitSelection();
     selectedKeys.remove(site.key);
+    _dormantSelected.remove(site.key);
     if (selected) selectedKeys.add(site.key);
     _persistSelection();
   }
 
   void selectAllSites() {
+    _ensureSelectionScope();
     _disableOnlyDefaultForExplicitSelection();
     selectedKeys.value = searchable.map((s) => s.key).toList();
     _persistSelection();
   }
 
   void deselectAllSites() {
+    _ensureSelectionScope();
     _disableOnlyDefaultForExplicitSelection();
     selectedKeys.clear();
+    // 全不选是明确意图：休眠勾选一并清掉，源回来也不复活
+    _dormantSelected.clear();
     _persistSelection();
   }
 
@@ -345,12 +461,21 @@ class SearchController extends GetxController {
   }
 
   void clearKeyword() {
+    // 清空即取消本轮（审计中等项：旧版只清 UI，排队/在途
+    // 继续占槽跑完、结果还可能回填聚合）
+    _cancelCurrentRound();
     keyword.value = '';
     states.clear();
     allEntries.clear();
+    selectedIndex.value = -1;
     // 结算快照同步清掉：回搜索首页时卡片/状态行不残留
     summaryVisible.value = false;
+    summaryDone.value = 0;
+    summaryTotal.value = 0;
+    summaryResults.value = 0;
+    summaryElapsedMs.value = 0;
     failedSites.clear();
+    retryingFailed.value = false;
   }
 
   void _pump() {
@@ -380,6 +505,7 @@ class SearchController extends GetxController {
       if (state.site.isDrpy3) _drpy3Active++;
       if (state.site.isJar) _jarActive++;
       _active++;
+      state.slotHeld = true;
       _run(state);
     }
   }
@@ -393,13 +519,16 @@ class SearchController extends GetxController {
   }
 
   Future<void> _run(SiteSearchState state) async {
-    if (state.cancelled) {
+    if (state.cancelled || state.round != _round) {
       _release(state);
       return;
     }
     state.status.value = 1;
+    // 捕获本轮关键词：排队期间改词时旧 state 已取消，不会
+    // 拿新词去搜旧 state
+    final kw = keyword.value;
     try {
-      final page = await state.client.search(keyword.value, pg: 1);
+      final page = await state.client.search(kw, pg: 1);
       if (state.cancelled) return; // 旧轮结果丢弃（新轮已接管 UI）
       state
         ..results.value = page.list
@@ -416,14 +545,13 @@ class SearchController extends GetxController {
   }
 
   void _release(SiteSearchState state) {
-    _active--;
-    // py 名额归还（顺手修真 bug：原 finally 只还 qjs 名额——py 源搜索两次
-    // 后 _pyActive 恒 >=2，后续 py 源永远排队死等）
-    if (state.site.isPy) _pyActive--;
-    if (state.site.isQjs) _qjsActive--;
-    if (state.site.isDrpy3) _drpy3Active--;
-    if (state.site.isJar) _jarActive--;
+    state.queuedOrRunning = false;
+    // 槽位归还凭 slotHeld 防重复（取消时已归还的旧轮在途
+    // 请求结算到这里不再重复扣计数）
+    _releaseSlot(state);
     _pump();
+    // 旧轮结算不污染新轮聚合/汇总
+    if (state.round != _round) return;
     // 聚合视图重排（2.2.16）：本轮 states 拼一张按相关度排好的表
     _rebuildAllEntries();
     // 本轮可能刚结算：快照落点（2.1.27）
@@ -453,8 +581,9 @@ class SearchController extends GetxController {
     if (states.any((s) => s.status.value < 2)) return;
     summaryDone.value = states.where((s) => s.status.value >= 2).length;
     summaryTotal.value = states.length;
-    summaryResults.value =
-        states.fold<int>(0, (n, s) => n + s.results.length);
+    // 结果数与聚合视图同口径（藏不沾边后 allEntries 才是用户
+    // 看到的数；旧版按各源原始条数混算，数字对不上列表）
+    summaryResults.value = allEntries.length;
     summaryElapsedMs.value =
         DateTime.now().millisecondsSinceEpoch - _searchStartedMs;
     failedSites.value =
@@ -463,9 +592,11 @@ class SearchController extends GetxController {
     summaryVisible.value = true;
   }
 
-  Future<void> retry(SiteSearchState state) async {
-    _queue.add(state);
-    _pump();
+  /// 单源重试：仅失败态可重试，重复点按/已入队/旧轮直接丢弃
+  /// （审计小项 retry 无防重：旧版可把同一 state 多次入队并发跑）
+  Future<void> retry(SiteSearchState state) {
+    if (state.status.value == 3 && _enqueue(state)) _pump();
+    return Future<void>.value();
   }
 
   /// 只重搜本轮失败的源（失败汇总卡「重试」）：复用单源 retry 的
@@ -477,10 +608,12 @@ class SearchController extends GetxController {
     if (retryingFailed.value) return;
     final failed = states.where((s) => s.status.value == 3).toList();
     if (failed.isEmpty) return;
-    retryingFailed.value = true;
+    var queued = 0;
     for (final state in failed) {
-      _queue.add(state);
+      if (_enqueue(state)) queued++;
     }
+    if (queued == 0) return;
+    retryingFailed.value = true;
     _pump();
   }
 
