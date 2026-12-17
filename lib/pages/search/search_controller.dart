@@ -106,7 +106,9 @@ class SearchController extends GetxController {
   /// 存过的空列表按从未存过处理，默认全选（见 syncSelectionForSheet）。
   final selectedKeys = RxList<String>();
 
-  /// 只搜默认源（当前站点），持久化；开启时无视勾选
+  /// 只搜默认源（当前站点），持久化；开启时无视勾选。
+  /// 面板里亲手改勾选（全选/全不选/勾选取消）会自动关掉它，
+  /// 见 _disableOnlyDefaultForExplicitSelection。
   final onlyDefault = false.obs;
 
   /// 结果布局：七档点播卡片布局族（按钮+弹窗选择，与热搜/点播同方式；
@@ -190,8 +192,12 @@ class SearchController extends GetxController {
   List<T4Site> _effectiveSites() {
     final all = searchable;
     if (onlyDefault.value) {
+      // 只搜默认源也要过可搜索/禁用过滤（searchable 已含两道）：
+      // 当前源不可搜或被禁用时返回空，由 search() 明说，
+      // 不绕过过滤硬搜出空结果。
       final cur = SiteController.to.current.value;
-      if (cur != null) return [cur];
+      if (cur == null) return const [];
+      return all.where((s) => s.key == cur.key).toList();
     }
     // 控制器创建可能早于站点配置加载：没存过勾选、或存的是空列表时，
     // 不该停在「全不选」（与 syncSelectionForSheet 同一条规则：
@@ -230,7 +236,9 @@ class SearchController extends GetxController {
     if (kw.isEmpty) return;
     final sites = _effectiveSites();
     if (sites.isEmpty) {
-      SmartDialog.showToast('未勾选搜索源，请在「指定搜索源」里选择');
+      SmartDialog.showToast(onlyDefault.value
+          ? '当前源不可搜索或已被禁用，请切换源或在「指定搜索源」里选择'
+          : '未勾选搜索源，请在「指定搜索源」里选择');
       return;
     }
     keyword.value = kw;
@@ -274,18 +282,33 @@ class SearchController extends GetxController {
     }
   }
 
+  /// 用户在「指定搜索源」面板里亲手改了勾选（全选 / 全不选 /
+  /// 勾选或取消任一源），说明他要按勾选范围搜——自动关掉
+  /// 「只搜默认源」并持久化。否则该开关默认开（未设置 = true）、
+  /// 又藏在面板底部，用户全选了仍只搜当前源 1 个、搜不到就
+  /// 显示没内容（与 Pro 0.0.48 同一定罪，基础版一直没带修复）。
+  /// 只在亲手改勾选时关：打开面板的 syncSelectionForSheet 不关，
+  /// 底部开关本身仍可手动重新打开（setOnlyDefault 不受影响）；
+  /// 面板底部开关读同一个 onlyDefault Rx，自动同步翻关。
+  void _disableOnlyDefaultForExplicitSelection() {
+    if (onlyDefault.value) setOnlyDefault(false);
+  }
+
   void setSiteSelected(T4Site site, bool selected) {
+    _disableOnlyDefaultForExplicitSelection();
     selectedKeys.remove(site.key);
     if (selected) selectedKeys.add(site.key);
     _persistSelection();
   }
 
   void selectAllSites() {
+    _disableOnlyDefaultForExplicitSelection();
     selectedKeys.value = searchable.map((s) => s.key).toList();
     _persistSelection();
   }
 
   void deselectAllSites() {
+    _disableOnlyDefaultForExplicitSelection();
     selectedKeys.clear();
     _persistSelection();
   }
